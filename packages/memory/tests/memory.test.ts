@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { TenantContext } from '@debo/types';
-import { DegradedMemoryProvider, MemoryService, SupermemoryAdapter } from '../src/index';
+import { createDefaultMemoryService, DegradedMemoryProvider, MemoryService, SupermemoryAdapter } from '../src/index';
 
 describe('@debo/memory subsystem', () => {
   const contextA: TenantContext = {
@@ -56,15 +56,121 @@ describe('@debo/memory subsystem', () => {
     expect(postSearch).toHaveLength(0);
   });
 
-  it('SupermemoryAdapter creates scoped container memories', async () => {
-    const adapter = new SupermemoryAdapter({ apiKey: 'sm_mock_key' });
+  it('SupermemoryAdapter creates scoped container memories via real HTTP calls', async () => {
+    let capturedUrl = '';
+    let capturedMethod = '';
+    let capturedHeaders: any = {};
+    let capturedBody: any = null;
+
+    const mockFetch = async (url: any, init?: any): Promise<Response> => {
+      capturedUrl = url.toString();
+      capturedMethod = init?.method || 'GET';
+      capturedHeaders = init?.headers;
+      capturedBody = init?.body ? JSON.parse(init.body as string) : null;
+
+      return new Response(
+        JSON.stringify({
+          id: 'doc_123',
+          status: 'success',
+          confidence: 0.99,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const adapter = new SupermemoryAdapter({ apiKey: 'sm_test_key_xyz', fetchFn: mockFetch });
     const mem = await adapter.remember(contextA, {
       content: 'Architecture decision: use LangGraph JS for agent graphs.',
     });
 
+    expect(capturedUrl).toContain('/ns/debo_wsp_alpha/document?dreaming=instant');
+    expect(capturedMethod).toBe('POST');
+    expect(capturedHeaders['Authorization']).toBe('Bearer sm_test_key_xyz');
+    expect(capturedBody.content).toContain('LangGraph JS');
+    expect(capturedBody.metadata.workspaceId).toBe('wsp_alpha');
+    expect(mem.id).toBe('doc_123');
     expect(mem.workspaceId).toBe('wsp_alpha');
     expect((mem.metadata as any).containerId).toBe('debo_wsp_alpha');
-    expect(mem.confidence).toBe(0.98);
+    expect(mem.confidence).toBe(0.99);
+  });
+
+  it('SupermemoryAdapter searches, updates, forgets, and fetches profiles correctly', async () => {
+    const requests: { url: string; method: string; body: any }[] = [];
+
+    const mockFetch = async (url: any, init?: any): Promise<Response> => {
+      const u = url.toString();
+      const method = init?.method || 'GET';
+      const body = init?.body ? JSON.parse(init.body as string) : null;
+      requests.push({ url: u, method, body });
+
+      if (u.includes('/search')) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                id: 'doc_found_1',
+                memory: 'Agent graphs require LangGraph JS checkpointer',
+                similarity: 0.94,
+                metadata: { sourceId: 'src_notes' },
+              },
+            ],
+            searchTime: 14,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (u.includes('/profile')) {
+        return new Response(
+          JSON.stringify({
+            profile: {
+              static: [{ id: 's1', memory: 'Prefers TypeScript' }],
+              dynamic: [{ id: 'd1', memory: 'Working on Debo memory OS' }],
+              buckets: { people: ['Kunal'] },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (method === 'PATCH') {
+        return new Response(JSON.stringify({ id: 'doc_found_1' }), { status: 200 });
+      }
+
+      if (method === 'DELETE') {
+        return new Response(JSON.stringify({ count: 1, errors: [], matches: [] }), { status: 200 });
+      }
+
+      return new Response('{}', { status: 200 });
+    };
+
+    const adapter = new SupermemoryAdapter({ apiKey: 'sm_test_key_xyz', fetchFn: mockFetch });
+
+    // Search
+    const searchResults = await adapter.search(contextA, { query: 'LangGraph' });
+    expect(searchResults).toHaveLength(1);
+    expect(searchResults[0]!.memory.content).toContain('Agent graphs require LangGraph');
+    expect(searchResults[0]!.score).toBe(0.94);
+
+    // Profile
+    const profile = await adapter.profile(contextA);
+    expect(profile.summary).toContain('Working on Debo memory OS');
+    expect(profile.preferences['item_0']).toBe('Prefers TypeScript');
+    expect(profile.activeProjects).toContain('Working on Debo memory OS');
+    expect(profile.keyPeople).toContain('Kunal');
+
+    // Update
+    const updated = await adapter.update(contextA, 'doc_found_1', { content: 'Updated memory text' });
+    expect(updated.content).toBe('Updated memory text');
+
+    // Forget
+    const forgotten = await adapter.forget(contextA, 'doc_found_1');
+    expect(forgotten).toBe(true);
+
+    expect(requests.some(r => r.url.includes('/search') && r.method === 'POST')).toBe(true);
+    expect(requests.some(r => r.url.includes('/profile') && r.method === 'POST')).toBe(true);
+    expect(requests.some(r => r.url.includes('/document/doc_found_1') && r.method === 'PATCH')).toBe(true);
+    expect(requests.some(r => r.url.includes('/memories') && r.method === 'DELETE')).toBe(true);
   });
 
   it('MemoryService handles fallback gracefully on failure', async () => {
@@ -103,5 +209,25 @@ describe('@debo/memory subsystem', () => {
     const recalled = await service.recall(contextA, 'outage');
     expect(recalled).toHaveLength(1);
     expect(recalled[0]!.content).toContain('Important note');
+  });
+
+  it('createDefaultMemoryService initializes SupermemoryAdapter when API key is provided and DegradedMemoryProvider when not', () => {
+    const prevKey = process.env.SUPERMEMORY_API_KEY;
+
+    try {
+      process.env.SUPERMEMORY_API_KEY = 'sm_live_secret';
+      const smService = createDefaultMemoryService();
+      expect(smService.primaryProvider.name).toBe('supermemory');
+
+      delete process.env.SUPERMEMORY_API_KEY;
+      const degService = createDefaultMemoryService();
+      expect(degService.primaryProvider.name).toBe('degraded_fallback');
+    } finally {
+      if (prevKey) {
+        process.env.SUPERMEMORY_API_KEY = prevKey;
+      } else {
+        delete process.env.SUPERMEMORY_API_KEY;
+      }
+    }
   });
 });

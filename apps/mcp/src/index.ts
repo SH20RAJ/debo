@@ -1,9 +1,9 @@
 import { createMcpAuthResolver } from '@debo/auth';
 import { DeboMcpServer } from '@debo/mcp';
-import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
+import { createDefaultMemoryService } from '@debo/memory';
 
 const port = Number(process.env.PORT || process.env.MCP_PORT || 8080);
-const memoryService = new MemoryService(new DegradedMemoryProvider());
+const memoryService = createDefaultMemoryService();
 
 const authSecret =
   process.env.DEBO_MCP_AUTH_SECRET ||

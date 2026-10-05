@@ -27,6 +27,10 @@ export class MemoryService implements MemoryProvider {
     return this.isDegraded;
   }
 
+  get primaryProvider(): MemoryProvider {
+    return this.primary;
+  }
+
   async remember(context: TenantContext, params: RememberParams): Promise<Memory> {
     try {
       return await this.primary.remember(context, params);
@@ -84,4 +88,24 @@ export class MemoryService implements MemoryProvider {
       return await this.fallback.update(context, memoryId, updates);
     }
   }
+}
+
+/**
+ * Creates standard MemoryService using Supermemory when credentials are present,
+ * and DegradedMemoryProvider when offline or unconfigured.
+ */
+export function createDefaultMemoryService(options?: {
+  supermemoryApiKey?: string;
+  supermemoryBaseUrl?: string;
+}): MemoryService {
+  const apiKey = options?.supermemoryApiKey || process.env.SUPERMEMORY_API_KEY;
+  if (apiKey) {
+    const { SupermemoryAdapter } = require('./supermemory');
+    const primary = new SupermemoryAdapter({
+      apiKey,
+      baseUrl: options?.supermemoryBaseUrl || process.env.SUPERMEMORY_BASE_URL,
+    });
+    return new MemoryService(primary);
+  }
+  return new MemoryService(new DegradedMemoryProvider());
 }
