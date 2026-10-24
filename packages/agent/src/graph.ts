@@ -1,6 +1,8 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import type { MemoryService } from '@debo/memory';
+import { UnauthorizedError } from '@debo/types';
 import { AgentCheckpointer, MemoryCheckpointer } from './checkpointer';
+import { verifyApprovalToken } from './safety/approval';
 import { planNode } from './nodes/plan';
 import { reasonNode } from './nodes/reason';
 import { respondNode } from './nodes/respond';
@@ -15,9 +17,23 @@ import {
   RetrievedChunk,
 } from './state';
 
+export interface ApprovedActionRequest {
+  /** Stable idempotency key: executors must deduplicate retries by this ID. */
+  approvalId: string;
+  workspaceId: string;
+  userId: string;
+  toolName: string;
+  riskTier: PendingApproval['riskTier'];
+  parameters: Record<string, unknown>;
+}
+
 export interface GraphExecutionOptions {
   maxSteps?: number;
   checkpointer?: AgentCheckpointer;
+  /** HMAC secret shared with the server-side approval issuer. Must be 32+ chars. */
+  approvalSecret?: string;
+  /** Real executor; omitted means approval cannot resume into a fake success. */
+  executeApprovedAction?: (request: ApprovedActionRequest) => Promise<string>;
 }
 
 /**
@@ -75,12 +91,16 @@ export class DeboAgentGraph {
   private readonly memoryService: MemoryService;
   private readonly checkpointer: AgentCheckpointer;
   private readonly maxSteps: number;
+  private readonly approvalSecret: string | undefined;
+  private readonly executeApprovedAction: GraphExecutionOptions['executeApprovedAction'];
   private readonly compiledGraph: ReturnType<typeof this.buildGraph>;
 
   constructor(memoryService: MemoryService, options: GraphExecutionOptions = {}) {
     this.memoryService = memoryService;
     this.checkpointer = options.checkpointer ?? new MemoryCheckpointer();
     this.maxSteps = options.maxSteps ?? 25;
+    this.approvalSecret = options.approvalSecret ?? process.env.DEBO_APPROVAL_SECRET;
+    this.executeApprovedAction = options.executeApprovedAction;
     this.compiledGraph = this.buildGraph();
   }
 
@@ -151,7 +171,7 @@ export class DeboAgentGraph {
   async resumeWithApproval(
     threadId: string,
     workspaceId: string,
-    approvalId: string,
+    approvalToken: string,
   ): Promise<AgentState> {
     const savedState = await this.checkpointer.getLatest(workspaceId, threadId);
     if (!savedState) {
@@ -164,14 +184,56 @@ export class DeboAgentGraph {
       throw new Error(`Thread '${threadId}' is not currently paused on approval`);
     }
 
-    const toolName = savedState.pendingApproval.toolName;
+    const pending = savedState.pendingApproval;
+    const secret = this.approvalSecret;
+    if (!secret || secret.length < 32) {
+      throw new Error('DEBO_APPROVAL_SECRET must be configured with at least 32 characters');
+    }
 
-    // Resumption graph continuing through validate_node and respond_node
+    const riskTier =
+      pending.riskTier === 'DESTRUCTIVE'
+        ? 'destructive'
+        : pending.riskTier === 'EXTERNAL_WRITE'
+          ? 'high'
+          : pending.riskTier === 'LOW_WRITE'
+            ? 'low'
+            : 'read';
+    const verification = verifyApprovalToken(approvalToken, secret, {
+      workspaceId,
+      userId: savedState.userId,
+      toolName: pending.toolName,
+      riskTier,
+      parameters: pending.parameters,
+    });
+    if (!verification.valid || !verification.payload) {
+      throw new UnauthorizedError(`Approval verification failed: ${verification.reason ?? 'invalid token'}`);
+    }
+    if (verification.payload.approvalId !== pending.approvalId) {
+      throw new UnauthorizedError('Approval token does not match the pending approval request');
+    }
+
+    if (!this.executeApprovedAction) {
+      throw new Error('Approved action executor is not configured; no action was executed');
+    }
+
+    // The executor receives the stable approval ID as an idempotency key. It must
+    // deduplicate retries because the action may succeed before a later graph step fails.
+    const actionResult = await this.executeApprovedAction({
+      approvalId: pending.approvalId,
+      workspaceId,
+      userId: savedState.userId,
+      toolName: pending.toolName,
+      riskTier: pending.riskTier,
+      parameters: pending.parameters,
+    });
+    const toolName = pending.toolName;
+
+    // Resumption graph continues only after verified approval and real execution.
     const resumeBuilder = new StateGraph(AgentStateAnnotation)
       .addNode('approval_execution_node', async (state: AgentState) => {
         const patch = {
           isInterrupted: false,
-          finalResponse: `Action '${toolName}' was approved (ID: ${approvalId}) and executed successfully.`,
+          finalResponse: actionResult,
           pendingApproval: null,
           stepCount: state.stepCount + 1,
         };
