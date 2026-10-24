@@ -53,6 +53,31 @@ The service deployments also need their own production config, including `DATABA
 - Some routes and connectors may still contain mock or degraded implementations; the full subsystem-by-subsystem audit is not complete.
 - `PROJECT_STATUS.md` contains previous test-count claims, but no fresh CI run/build verification was available for the current head during this pass.
 
+
+## Follow-up source audit — memory provider (2026-10-25)
+
+### Findings in the main-branch source inspected
+
+- `SupermemoryAdapter.search()` accepted `types`, `sourceId`, and `minConfidence` in its public parameter type but ignored all three. It also invented a fallback ID for result rows without a stable provider ID and assigned synthetic relevance/confidence values when the provider omitted them.
+- `SupermemoryAdapter.profile()` swallowed network and non-2xx failures and returned a generated workspace summary. This concealed provider outages from `MemoryService`, whose documented behavior is to surface the failure and mark the subsystem degraded rather than silently presenting degraded data as a real profile.
+- The memory implementation does not yet demonstrate the canonical Neon persistence required by ADR-0003: `SupermemoryAdapter` writes and reads the provider API, while the adapter itself has no database dependency or canonical-record write path.
+- Contract drift remains unresolved. `docs/contracts/memory-provider.md` and `docs/memory/provider-abstraction.md` describe signatures and DTO fields that differ from `packages/memory/src/provider.ts`. The normative memory spec additionally requires source/chunk attribution, temporal validity/supersession, and purge guarantees that have not been verified end-to-end.
+
+### Candidate changes on `audit/memory-provider-fail-closed-2026-10-25`
+
+- Search now applies the declared type/source/confidence filters before returning results, clamps the provider result limit to 1–100, rejects malformed top-level payloads, skips malformed rows without stable IDs, and uses a neutral score of zero when the provider supplies no relevance score.
+- Profile HTTP failures and malformed responses now throw instead of fabricating an empty profile. `MemoryService.profile()` can consequently mark the provider degraded and surface the failure.
+- Added regression coverage for search filtering/malformed rows/missing scores and for profile outage propagation.
+
+These changes are candidate-only. They have not been merged into `main`.
+
+### Verification limits for this follow-up
+
+- Rechecked the local runtime: Node.js `v22.16.0` and Git `2.47.3` are present; Bun is absent.
+- `getent hosts github.com` returned no address, so local clone/install/build execution remains blocked by DNS/network availability.
+- A fresh GitHub Actions workflow-runs query returned `total_count: 0`; no current-head run was available.
+- Regression tests were added but not executed. Typecheck, lint, full test suites, production build, and deployment smoke tests remain unverified.
+
 ## Verification status
 
 - Static/source assertions completed for gateway mock removal, trusted upstream names and fail-closed routing, auth fallback removal, memory durability changes, and the new test coverage.
