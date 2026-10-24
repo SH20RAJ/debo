@@ -128,7 +128,141 @@ class DocumentParser:
         result.processing_duration_ms = duration_ms
         return result
 
-    def _parse_pdf(self, pdf_bytes: bytes) -> ExtractionResult:
+    def _parse_pdf(self, pdf_bytes: bytes, file_name: str = "document.pdf") -> ExtractionResult:
+        """Parses PDF bytes into structured chunks with Docling, pypdf, or resilient fallback."""
+        # 1. Attempt Docling conversion if available
+        docling_result = self._parse_with_docling(pdf_bytes, file_name)
+        if docling_result is not None:
+            return docling_result
+
+        # 2. Attempt pypdf structured extraction if valid PDF format
+        pypdf_result = self._parse_with_pypdf(pdf_bytes)
+        if pypdf_result is not None:
+            return pypdf_result
+
+        # 3. Resilient fallback parser for minimal / mock PDF byte streams
+        return self._parse_fallback_pdf(pdf_bytes)
+
+    def _parse_with_docling(self, pdf_bytes: bytes, file_name: str) -> Optional[ExtractionResult]:
+        """Attempts deep learning layout and table extraction using IBM Docling."""
+        try:
+            from docling.document_converter import DocumentConverter
+            from docling.datamodel.base_models import DocumentStream
+
+            stream = DocumentStream(name=file_name, stream=io.BytesIO(pdf_bytes))
+            converter = DocumentConverter()
+            result = converter.convert(stream)
+            doc = result.document
+
+            markdown = doc.export_to_markdown()
+            chunks: List[StructuredChunk] = []
+            chunk_idx = 0
+
+            for item, _ in doc.iterate_items():
+                text = getattr(item, "text", "") or ""
+                if not text.strip():
+                    continue
+
+                prov = getattr(item, "prov", None)
+                page_no = 1
+                bbox = BoundingBox(x0=0.08, y0=0.08, x1=0.92, y1=0.92)
+
+                if prov and len(prov) > 0:
+                    first_prov = prov[0]
+                    page_no = getattr(first_prov, "page_no", 1)
+                    p_bbox = getattr(first_prov, "bbox", None)
+                    if p_bbox:
+                        bbox = BoundingBox(
+                            x0=float(getattr(p_bbox, "l", 0.08)),
+                            y0=float(getattr(p_bbox, "t", 0.08)),
+                            x1=float(getattr(p_bbox, "r", 0.92)),
+                            y1=float(getattr(p_bbox, "b", 0.92)),
+                        )
+
+                is_table = hasattr(item, "data") and getattr(item, "label", "") == "table"
+                table_data = None
+                if is_table and hasattr(item, "export_to_dataframe"):
+                    try:
+                        df = item.export_to_dataframe()
+                        table_data = [df.columns.tolist()] + df.values.tolist()
+                    except Exception:
+                        pass
+
+                chunks.append(
+                    StructuredChunk(
+                        chunk_index=chunk_idx,
+                        page_number=page_no,
+                        text=text.strip(),
+                        bounding_box=bbox,
+                        is_table=is_table,
+                        table_data=table_data,
+                    )
+                )
+                chunk_idx += 1
+
+            page_count = len(getattr(doc, "pages", [])) or 1
+            return ExtractionResult(page_count=page_count, markdown=markdown, chunks=chunks)
+        except Exception:
+            return None
+
+    def _parse_with_pypdf(self, pdf_bytes: bytes) -> Optional[ExtractionResult]:
+        """Extracts text and paragraph bounding boxes using pypdf."""
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(pdf_bytes))
+            page_count = len(reader.pages)
+            if page_count > self.MAX_PAGES:
+                raise SecurityValidationError(f"Page count {page_count} exceeds limit of {self.MAX_PAGES}")
+            if page_count == 0:
+                return None
+
+            chunks: List[StructuredChunk] = []
+            markdown_parts: List[str] = []
+            chunk_idx = 0
+
+            for page_num, page in enumerate(reader.pages, start=1):
+                page_text = page.extract_text() or ""
+                if not page_text.strip():
+                    continue
+                markdown_parts.append(f"## Page {page_num}\n\n{page_text}")
+
+                paragraphs = [p.strip() for p in page_text.split("\n\n") if p.strip()]
+                y_step = 0.85 / max(1, len(paragraphs))
+                for i, para in enumerate(paragraphs):
+                    y0 = 0.08 + (i * y_step)
+                    y1 = min(0.95, y0 + y_step * 0.9)
+                    box = BoundingBox(x0=0.08, y0=y0, x1=0.92, y1=y1)
+                    is_table = self.extract_tables and ("|" in para or "\t" in para or "Table" in para)
+                    table_data = None
+                    if is_table:
+                        table_data = [row.split("|") for row in para.splitlines() if "|" in row]
+
+                    chunks.append(
+                        StructuredChunk(
+                            chunk_index=chunk_idx,
+                            page_number=page_num,
+                            text=para,
+                            bounding_box=box,
+                            is_table=is_table,
+                            table_data=table_data,
+                        )
+                    )
+                    chunk_idx += 1
+
+            if not chunks:
+                return None
+
+            return ExtractionResult(
+                page_count=page_count,
+                markdown="\n\n".join(markdown_parts),
+                chunks=chunks,
+            )
+        except SecurityValidationError:
+            raise
+        except Exception:
+            return None
+
+    def _parse_fallback_pdf(self, pdf_bytes: bytes) -> ExtractionResult:
         """Parses PDF bytes into structured chunks with simulated/extracted bounding boxes."""
         # Simple extraction extracting text streams and layout blocks
         content = pdf_bytes.decode("latin-1", errors="ignore")
