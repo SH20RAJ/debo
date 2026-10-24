@@ -1,10 +1,10 @@
-import { NextResponse } from 'next/server';
 import { resolveTenantContext } from '@/lib/auth';
 import { getJournalRepository } from '@/lib/db';
+import { apiErrorResponse } from '@/lib/api-error';
 
 export async function GET(request: Request) {
   try {
-    const tenantCtx = await resolveTenantContext(request);
+    const tenantCtx = await resolveTenantContext(request, { requiredRole: 'owner' });
     const repo = getJournalRepository();
     const entries = await repo.listEntries(tenantCtx);
 
@@ -33,7 +33,6 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Export failed';
-    return NextResponse.json({ error: message }, { status: 401 });
+    return apiErrorResponse(error, 'Privacy export failed');
   }
 }
