@@ -226,7 +226,6 @@ export class DeboAgentGraph {
       riskTier: pending.riskTier,
       parameters: pending.parameters,
     });
-    const toolName = pending.toolName;
 
     // Resumption graph continues only after verified approval and real execution.
     const resumeBuilder = new StateGraph(AgentStateAnnotation)
