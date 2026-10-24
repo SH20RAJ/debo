@@ -82,7 +82,7 @@ These changes are candidate-only. They have not been merged into `main`.
 ## Verification status
 
 - Static/source assertions completed for gateway mock removal, trusted upstream names and fail-closed routing, auth fallback removal, memory durability changes, and the new test coverage.
-- **Build/typecheck/tests/lint have not been run by this pass.** GitHub Actions has not exposed a run for the most recent commits. The workflow is configured to run those gates; inspect its actual result before claiming success.
+- **Build/typecheck/tests/lint have not been run by this pass.** Draft PR [#46](https://github.com/SH20RAJ/debo/pull/46) is open and unmerged to expose the candidate to the configured `pull_request` workflow. Rechecked after opening: the GitHub Actions runs endpoint returned zero runs for the branch and the commit has no status checks. Do not infer that checks passed; investigate repository Actions availability/permissions separately.
 - Cloudflare/Vercel/VPS deployment, origin configuration, real sign-in/session handling, provider persistence, and end-to-end user journeys remain unverified.
 
 ## Next audit sequence
