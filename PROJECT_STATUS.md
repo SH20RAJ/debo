@@ -89,3 +89,15 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 - **Recorded baseline verification command**: `bun test && bun run test:python && bun run typecheck`
 - **Recorded baseline result**: 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 packages typecheck clean, Next.js build succeeding across 22 routes.
 - **Current readiness**: **NOT VERIFIED — the feature inventory and historical phase ledger are not production evidence. Approval-gate bypasses were found in the audited application-code revision; no current-head CI run, complete build/test gates, or deployment smoke tests are available. See the current audit override above.**
+
+
+## Follow-up security audit — approval parameter canonicalization (2026-10-25)
+
+- Candidate branch: `audit/approval-gate-hardening-2026-10-25`; remains unmerged and unverified.
+- Source commit: `cc57e0b24aab4e70eef8175e0bf454816abf945b`. Regression test commit: `97189563cdd0ade4e0f5759e4b2ead52442db682`.
+- Finding: `hashParameters()` sorted only top-level keys and copied them into a normal object. A JSON `__proto__` property can be lost during assignment, making a parameter object hash the same as an object without that key. Nested object key ordering was also not canonicalized.
+- Candidate fix: recursively sort object keys and use null-prototype objects so `__proto__` remains ordinary parameter data. Added a regression test for nested-key order and for rejecting a signed approval when the parameters contain a `__proto__` key not present at signing time.
+- Verification: source assertions confirm the recursive canonicalizer and regression test are present. **The test has not executed**; Bun is absent, repository DNS/clone access is blocked, and the candidate has no reported CI run/status. Typecheck, lint, full tests, build, and smoke tests remain unverified.
+- Other approval blockers remain: there is no verified server-owned approval issuance/UI flow, no production sensitive-action executor with enforced idempotency, and the default graph checkpointer is in-memory. The branch was already 2 commits behind `main` before this follow-up; it must be synchronized and reviewed after executable checks are restored.
+
+**Readiness remains NOT VERIFIED. Do not merge this branch until the new regression test and all relevant security/build gates pass.**
