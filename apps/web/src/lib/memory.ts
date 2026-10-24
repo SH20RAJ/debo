@@ -1,17 +1,15 @@
-import { DegradedMemoryProvider, MemoryService, SupermemoryAdapter } from '@debo/memory';
+import { createDefaultMemoryService, MemoryService } from '@debo/memory';
 
 let memoryServiceInstance: MemoryService | null = null;
 
+/**
+ * Use the configured persistent provider in production. The package only
+ * selects volatile in-memory storage in non-production environments; it will
+ * throw if production is missing SUPERMEMORY_API_KEY.
+ */
 export function getMemoryService(): MemoryService {
   if (!memoryServiceInstance) {
-    const supermemoryKey = process.env.SUPERMEMORY_API_KEY;
-    if (supermemoryKey) {
-      memoryServiceInstance = new MemoryService(
-        new SupermemoryAdapter({ apiKey: supermemoryKey }),
-      );
-    } else {
-      memoryServiceInstance = new MemoryService(new DegradedMemoryProvider());
-    }
+    memoryServiceInstance = createDefaultMemoryService();
   }
   return memoryServiceInstance;
 }
