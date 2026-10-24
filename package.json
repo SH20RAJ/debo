@@ -13,8 +13,8 @@
     "test": "turbo run test --cache=local:r,remote:r",
     "test:python": "PYTHONPATH=apps/document-worker python -m pytest -o cache_dir=/tmp/pytest_cache apps/document-worker/tests",
     "typecheck": "turbo run typecheck --cache=local:r,remote:r",
-    "lint": "bun node_modules/prettier/bin/prettier.cjs --check \"{packages,apps}/**/*.{ts,tsx,js,json}\"",
-    "format": "bun node_modules/prettier/bin/prettier.cjs --write \"{packages,apps}/**/*.{ts,tsx,js,json}\""
+    "lint": "bun node_modules/prettier/bin/prettier.cjs --check \"{packages,apps}/**/*.{ts,tsx,js,json}\" \"tests/**/*.ts\"",
+    "format": "bun node_modules/prettier/bin/prettier.cjs --write \"{packages,apps}/**/*.{ts,tsx,js,json}\" \"tests/**/*.ts\""
   },
   "devDependencies": {
     "@better-auth/cli": "^1.4.21",
