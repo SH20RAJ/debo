@@ -183,3 +183,16 @@ Copyright (c) 2026 Debo Contributors.
 
 
 > **Documentation status:** research and architecture pages distinguish official evidence, vendor claims, repo observations, independent benchmarks, and future Debo-measured results. See `docs/audits/documentation-audit.md`.
+
+
+## Engineering Research & Integration Plan
+
+The current OSS evaluation and proposed implementation work are documented separately from shipped capabilities:
+
+- [OpenUI Lang evaluation](docs/research/openui.md) — bounded generative UI candidate and security gates.
+- [CowAgent evaluation](docs/research/cowagent.md) — agent-harness patterns to adapt, not a wholesale runtime replacement.
+- [OSS integration scorecard](docs/research/oss-integration-scorecard.md) — focused dependency choices and explicit deferrals.
+- [Generative UI architecture](docs/architecture/generative-ui.md) and [agent harness architecture](docs/architecture/agent-harness.md).
+- [ADR-0018 — proposed](docs/adr/ADR-0018-openui-and-agent-harness.md).
+
+These docs do not mean the integrations are shipped. Verify the [project status](PROJECT_STATUS.md), current tests, lockfile and deployed commit before relying on a feature.

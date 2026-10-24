@@ -64,3 +64,17 @@ All host daemon ingress is configured via Cloudflare Custom Domains on Cloudflar
 - **Recorded baseline verification command**: `bun test && bun run test:python && bun run typecheck`
 - **Recorded baseline result**: 118 TypeScript tests passing (606 assertions), 7 Python tests passing, 16 packages typecheck clean.
 - **Current readiness**: **VERIFIED — Supermemory real OpenAPI, LangGraph StateGraph, Trigger.dev 4.x workflows, Composio/Nango HTTP connectors, BlockNote rich journal, and unforgeable Better Auth MCP authentication operational.**
+
+
+## Research addendum — 2026-10-25
+
+The OpenUI/CowAgent OSS research branch adds:
+- `docs/research/openui.md`
+- `docs/research/cowagent.md`
+- `docs/research/oss-integration-scorecard.md`
+- `docs/architecture/generative-ui.md`
+- `docs/architecture/agent-harness.md`
+- `docs/security/generated-ui-and-skills.md`
+- Proposed [ADR-0018](docs/adr/ADR-0018-openui-and-agent-harness.md)
+
+This is a **documentation/research update only**. It does not claim that OpenUI is installed, CowAgent code has been imported, new runtime dependencies have been added, the current build passes, or production has been fixed. Those claims require implementation and fresh verification evidence. Existing phase-ledger entries and historical verification dates should not be treated as proof of current production behavior without rechecking the deployed revision and actual routes.
