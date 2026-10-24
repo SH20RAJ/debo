@@ -137,32 +137,37 @@ export async function POST(request: Request) {
             })),
           };
         } catch {
-          resultData = {
-            query,
-            totalFound: 0,
-            items: [],
-            note: 'Search index currently idle',
-          };
+          // Provider failure is not an empty search result. Fail closed so callers
+          // cannot mistake an outage for an authoritative statement that no memories exist.
+          return NextResponse.json(
+            {
+              success: false,
+              status: 'unavailable',
+              actionId: action.actionId,
+              actionName: action.name,
+              error: 'Memory search is temporarily unavailable; no result set was returned.',
+              code: 'MEMORY_PROVIDER_UNAVAILABLE',
+            },
+            { status: 503 },
+          );
         }
         break;
       }
 
       case 'inspect_citation': {
-        const chunkId = typeof action.payload['chunkId'] === 'string' ? action.payload['chunkId'] : action.actionId;
-        const quote = typeof action.payload['quote'] === 'string' ? action.payload['quote'] : '';
-        const sourceTitle = typeof action.payload['sourceTitle'] === 'string' ? action.payload['sourceTitle'] : 'Saved Memory';
-        const index = action.payload['index'] ?? 1;
-
-        resultData = {
-          chunkId,
-          quote,
-          sourceTitle,
-          index,
-          verified: true,
-          matchConfidence: 1.0,
-          inspectedAt: new Date().toISOString(),
-        };
-        break;
+        // No canonical source resolver is wired into this route yet. Never manufacture
+        // verified=true or a perfect confidence score from caller-supplied quote text.
+        return NextResponse.json(
+          {
+            success: false,
+            status: 'not_implemented',
+            actionId: action.actionId,
+            actionName: action.name,
+            error: 'Citation verification is unavailable until a canonical source resolver is configured.',
+            code: 'CITATION_VERIFICATION_NOT_IMPLEMENTED',
+          },
+          { status: 501 },
+        );
       }
 
       case 'timeline_navigate': {
