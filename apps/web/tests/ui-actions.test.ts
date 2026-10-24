@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { createApprovalPayload, signApprovalToken } from '@debo/agent';
 import { DeboError } from '@debo/types';
 import { createUIActionEvent } from '@debo/ui';
 
@@ -32,6 +33,53 @@ mock.module('@/lib/auth', () => ({
 
 // Import route handler after mocking
 const { POST } = await import('../src/app/api/agent/ui-actions/route');
+
+const TEST_APPROVAL_SECRET = 'debo_test_approval_secret_with_more_than_32_chars';
+
+async function withApprovalSecret<T>(secret: string | undefined, run: () => Promise<T>): Promise<T> {
+  const previous = process.env.DEBO_APPROVAL_SECRET;
+  if (secret === undefined) {
+    delete process.env.DEBO_APPROVAL_SECRET;
+  } else {
+    process.env.DEBO_APPROVAL_SECRET = secret;
+  }
+
+  try {
+    return await run();
+  } finally {
+    if (previous === undefined) {
+      delete process.env.DEBO_APPROVAL_SECRET;
+    } else {
+      process.env.DEBO_APPROVAL_SECRET = previous;
+    }
+  }
+}
+
+function makeDestructiveEvent(options?: { userId?: string; approvalToken?: string }) {
+  const payload = { target: 'all_memories' };
+  const actionId = 'act_purge_workspace';
+  const approvalToken =
+    options?.approvalToken ??
+    signApprovalToken(
+      createApprovalPayload({
+        approvalId: actionId,
+        workspaceId: 'ws_test_123',
+        userId: options?.userId ?? 'usr_test_456',
+        toolName: 'purge_workspace',
+        riskTier: 'destructive',
+        parameters: payload,
+      }),
+      TEST_APPROVAL_SECRET,
+    );
+
+  return createUIActionEvent({
+    actionId,
+    name: 'purge_workspace',
+    payload,
+    isDestructive: true,
+    approvalToken,
+  });
+}
 
 describe('POST /api/agent/ui-actions', () => {
   it('returns 401 for unauthenticated requests with no session or API key', async () => {
@@ -116,29 +164,82 @@ describe('POST /api/agent/ui-actions', () => {
     expect(data.message).toContain('explicit human confirmation approval token');
   });
 
-  it('executes destructive actions when a valid approval token is provided', async () => {
-    const destructiveEvent = createUIActionEvent({
-      actionId: 'act_purge_workspace',
-      name: 'purge_workspace',
-      payload: { target: 'all_memories' },
-      isDestructive: true,
-      approvalToken: 'appr_valid_token_secret_1234567890',
-    });
+  it('rejects a forged token even when it has the expected approval prefix', async () => {
+    await withApprovalSecret(TEST_APPROVAL_SECRET, async () => {
+      const destructiveEvent = makeDestructiveEvent({
+        approvalToken: 'appr_valid_token_secret_1234567890',
+      });
+      const req = new Request('http://localhost:3000/api/agent/ui-actions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test_key',
+        },
+        body: JSON.stringify(destructiveEvent),
+      });
 
-    const req = new Request('http://localhost:3000/api/agent/ui-actions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer test_key',
-      },
-      body: JSON.stringify(destructiveEvent),
+      const res = await POST(req);
+      expect(res.status).toBe(403);
+      const data = await res.json();
+      expect(data.code).toBe('INVALID_APPROVAL_TOKEN');
     });
+  });
 
-    const res = await POST(req);
-    expect(res.status).toBe(200);
-    const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(data.status).toBe('completed');
+  it('rejects an approval token signed for another user in the same workspace', async () => {
+    await withApprovalSecret(TEST_APPROVAL_SECRET, async () => {
+      const req = new Request('http://localhost:3000/api/agent/ui-actions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test_key',
+        },
+        body: JSON.stringify(makeDestructiveEvent({ userId: 'usr_other_user' })),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(403);
+      const data = await res.json();
+      expect(data.code).toBe('INVALID_APPROVAL_TOKEN');
+    });
+  });
+
+  it('fails closed when a signed token is supplied but no approval secret is configured', async () => {
+    await withApprovalSecret(undefined, async () => {
+      const req = new Request('http://localhost:3000/api/agent/ui-actions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test_key',
+        },
+        body: JSON.stringify(makeDestructiveEvent()),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(503);
+      const data = await res.json();
+      expect(data.code).toBe('APPROVAL_NOT_CONFIGURED');
+    });
+  });
+
+  it('does not report success for a signed destructive action without a server-side executor', async () => {
+    await withApprovalSecret(TEST_APPROVAL_SECRET, async () => {
+      const req = new Request('http://localhost:3000/api/agent/ui-actions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test_key',
+        },
+        body: JSON.stringify(makeDestructiveEvent()),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(501);
+      const data = await res.json();
+      expect(data.success).toBe(false);
+      expect(data.status).toBe('not_implemented');
+      expect(data.code).toBe('ACTION_NOT_IMPLEMENTED');
+      expect(data.error).toContain('No action was executed');
+    });
   });
 
   it('executes safe action handlers (inspect_citation, timeline_navigate, filter_memories)', async () => {
