@@ -4,6 +4,7 @@ import { apiErrorResponse } from '@/lib/api-error';
 import { getMemoryService } from '@/lib/memory';
 import { UIActionPayloadSchema, UIActionEvent } from '@debo/ui';
 import { DeboError } from '@debo/types';
+import { verifyApprovalToken } from '@debo/agent';
 
 const SENSITIVE_ACTIONS = new Set([
   'purge_memories',
@@ -11,15 +12,6 @@ const SENSITIVE_ACTIONS = new Set([
   'delete_account',
   'destructive_confirm',
 ]);
-
-/**
- * Validates an approval token format (must be non-empty and start with valid token prefix or hash)
- */
-function isValidApprovalToken(token?: string): boolean {
-  if (!token || typeof token !== 'string') return false;
-  const trimmed = token.trim();
-  return trimmed.length >= 16 && (trimmed.startsWith('appr_') || trimmed.startsWith('token_') || /^[a-f0-9]{32,}$/i.test(trimmed));
-}
 
 export async function POST(request: Request) {
   try {
@@ -55,11 +47,13 @@ export async function POST(request: Request) {
 
     const action: UIActionEvent = validation.data;
 
-    // 3. Human Approval Gate for Sensitive or Destructive Actions
+    // 3. Human Approval Gate for Sensitive or Destructive Actions.
+    // A token prefix is not proof of approval: verify HMAC, expiry, tenant, user,
+    // action, risk tier, and exact parameters before considering the request approved.
     const isDestructive = action.isDestructive || SENSITIVE_ACTIONS.has(action.name);
 
     if (isDestructive) {
-      if (!isValidApprovalToken(action.approvalToken)) {
+      if (!action.approvalToken) {
         return NextResponse.json(
           {
             status: 'pending_approval',
@@ -71,6 +65,50 @@ export async function POST(request: Request) {
           { status: 200 },
         );
       }
+
+      const approvalSecret = process.env.DEBO_APPROVAL_SECRET;
+      if (!approvalSecret || approvalSecret.length < 32) {
+        return NextResponse.json(
+          {
+            error: 'Destructive action execution is disabled because DEBO_APPROVAL_SECRET is not configured.',
+            code: 'APPROVAL_NOT_CONFIGURED',
+          },
+          { status: 503 },
+        );
+      }
+
+      const verification = verifyApprovalToken(action.approvalToken, approvalSecret, {
+        workspaceId: tenantCtx.workspaceId,
+        userId: tenantCtx.userId,
+        toolName: action.name,
+        riskTier: 'destructive',
+        parameters: action.payload,
+      });
+
+      if (
+        !verification.valid ||
+        !verification.payload ||
+        verification.payload.approvalId !== action.actionId
+      ) {
+        return NextResponse.json(
+          { error: 'Approval token is invalid, expired, or does not match this action.', code: 'INVALID_APPROVAL_TOKEN' },
+          { status: 403 },
+        );
+      }
+
+      // Sensitive action handlers are not implemented yet. Never report a
+      // generic acknowledgement as successful destructive execution.
+      return NextResponse.json(
+        {
+          success: false,
+          status: 'not_implemented',
+          actionId: action.actionId,
+          actionName: action.name,
+          error: 'Approval verified, but no server-side executor is registered. No action was executed.',
+          code: 'ACTION_NOT_IMPLEMENTED',
+        },
+        { status: 501 },
+      );
     }
 
     // 4. Safe Action Execution Dispatcher
