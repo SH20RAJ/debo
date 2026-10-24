@@ -1,4 +1,5 @@
 import { createDbClient, JournalRepository } from '@debo/db';
+import { DeboError } from '@debo/types';
 import type { DeboDatabase } from '@debo/db';
 
 let dbInstance: DeboDatabase | null = null;
@@ -77,7 +78,11 @@ export function getJournalRepository(): JournalRepository | InMemoryJournalStore
     return journalRepoInstance;
   }
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('Database service unavailable: DATABASE_URL is not configured');
+    throw new DeboError({
+      code: 'DEGRADED_MODE',
+      message: 'Database service unavailable: DATABASE_URL is not configured',
+      statusCode: 503,
+    });
   }
   return memoryStore;
 }
