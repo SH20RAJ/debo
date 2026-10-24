@@ -6,12 +6,17 @@ This directory defines the high-level system architecture, operational boundarie
 
 ## Architecture Documents Index
 
-1. **[System Overview & Boundaries](file:///home/kunalkashyap8024/sop/debo/docs/architecture/system-overview.md)**
+1. **[System Overview & Boundaries](./system-overview.md)**
    - Monorepo structure, deployable applications, shared internal packages, network boundaries, synchronous vs asynchronous flows, and failure isolation.
-2. **[Vendor Lock-in & Portability Policy](file:///home/kunalkashyap8024/sop/debo/docs/architecture/vendor-lock-in.md)**
+2. **[Vendor Lock-in & Portability Policy](./vendor-lock-in.md)**
    - Strict abstraction layers, migration strategies, and fallback paths for Memory, Workflows, Database, Connectors, LLM inference, and Storage.
-3. **[Architecture vs Specification vs Plan](file:///home/kunalkashyap8024/sop/debo/docs/architecture/adr-spec-plan-distinction.md)**
+3. **[Architecture vs Specification vs Plan](./adr-spec-plan-distinction.md)**
    - Formal separation between ADRs (Why), Specifications (What), Plans (How/When), Tickets (Units of Work), and Status Ledgers (What Is Verified).
+
+4. **[Generative UI Architecture](generative-ui.md)**
+   - Proposed OpenUI Lang renderer with component allowlists, schema validation, server-authorized actions and safe fallbacks.
+5. **[Agent Harness Architecture](agent-harness.md)**
+   - LangGraph-based planning, skills/tool registry, bounded specialists, approvals, memory lifecycle and observability.
 
 ---
 

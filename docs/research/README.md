@@ -2,7 +2,16 @@
 
 Debo follows a **Research-Before-Architecture** process. Research pages are decision support, not benchmark reports, unless a result is explicitly labelled as a Debo-run measurement.
 
-## 1. Evidence Classes
+## 1. Current Research Index
+
+- [OpenUI Lang](openui.md) — bounded generative UI renderer evaluation; implementation is pending.
+- [CowAgent](cowagent.md) — agent-harness pattern review and safe adaptation plan.
+- [OSS Integration Scorecard](oss-integration-scorecard.md) — selected, prototype, deferred and rejected OSS candidates with adoption gates.
+- [LangGraph JS](langgraph.md), [assistant-ui](assistant-ui.md), [AG-UI](ag-ui.md), [Composio](composio.md), [Docling](docling.md), and other evaluations remain useful background; verify versions and capabilities again when implementing.
+
+These new OpenUI/CowAgent documents are research artifacts, not proof that the packages are installed, features implemented, or production verified.
+
+## 2. Evidence Classes
 
 Every material claim should be traceable to one of these classes:
 
@@ -16,7 +25,7 @@ Every material claim should be traceable to one of these classes:
 
 Never describe a vendor claim or engineering assessment as an empirical Debo finding.
 
-## 2. Mandatory Evaluation Vectors
+## 3. Mandatory Evaluation Vectors
 
 Each serious technology evaluation should cover:
 
@@ -41,7 +50,7 @@ Each serious technology evaluation should cover:
 19. Cost implications
 20. Exit strategy and migration path
 
-## 3. Weighted Assessment
+## 4. Weighted Assessment
 
 Comparative scorecards use **eight** weighted categories:
 
@@ -61,7 +70,7 @@ The weights sum to 1.00. Scores from 1–5 are **engineering assessments**, not 
 
 See [scorecard.md](scorecard.md) for the comparison matrix.
 
-## 4. Decision States
+## 5. Decision States
 
 - **Accepted** — selected for the current architecture.
 - **Evaluated alternative** — researched but not selected.

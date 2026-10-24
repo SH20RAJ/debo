@@ -1,13 +1,15 @@
-# Debo Engineering Roadmap (Phases 0 — 16)
+# Debo Engineering Roadmap (Historical Phases 0–16 + Current Hardening)
 
-This document outlines the sequential engineering phases leading from clean-room documentation to public launch.
+This document preserves the original phase sequence as historical planning context. It is not a live implementation or deployment status source. Use [PROJECT_STATUS.md](../../PROJECT_STATUS.md) for the current ledger and require fresh build, security and deployment evidence before trusting a phase as verified.
+
+The repository now contains application code and multiple implementation paths; therefore the historical “zero application code” statement below must not be used as a current description.
 
 ---
 
 ## Roadmap Phases Overview
 
 ```text
-Phase 0  ── Clean-Room Documentation & Architecture (CURRENT)
+Phase 0  ── Clean-Room Documentation & Architecture (historical baseline)
    │
 Phase 1  ── Monorepo Tooling & Repository Bootstrap
    │
@@ -46,9 +48,9 @@ Phase 16 ── Public Launch
 
 ## Phase Schedule & Focus
 
-- **Phase 0 — Clean-Room Documentation (Current)**:
-  - Deliverable: Comprehensive architecture, research scorecards, ADRs 0001-0015, normative specs, domain data models, and ticket backlog.
-  - Zero application code written.
+- **Phase 0 — Clean-Room Documentation (historical milestone)**:
+  - Original deliverable: architecture, research scorecards, ADRs, specs, data models, and backlog.
+  - Historical statement only: "zero application code written" described the initial clean-room stage, not the current repository. Confirm present-day implementation from source and tests.
 - **Phase 1 — Repository Bootstrap**:
   - Deliverable: Bun workspaces, Turborepo setup, TypeScript project configs, Biome linter, initial GitHub CI.
 - **Phase 2 — Identity & Tenancy**:
@@ -81,3 +83,11 @@ Phase 16 ── Public Launch
   - Deliverable: Invitation-only deployment to 100 power users; performance and latency tuning.
 - **Phase 16 — Public Launch**:
   - Deliverable: Production deployment at `app.debo.life` and open-source release announcement.
+
+
+## Current follow-up work (research added 2026-10-25)
+
+- Treat the current repository/security audit and production-build reproducibility as release blockers before adding features.
+- [OpenUI research](../research/openui.md), [CowAgent research](../research/cowagent.md), and the [OSS integration scorecard](../research/oss-integration-scorecard.md) describe candidates and acceptance gates; no package installation or runtime integration is implied by those documents.
+- [Generative UI architecture](../architecture/generative-ui.md), [agent harness architecture](../architecture/agent-harness.md), and [ADR-0018](../adr/ADR-0018-openui-and-agent-harness.md) describe a proposed direction pending compatibility, license, security and build validation.
+- Keep LangGraph JS as the primary agent runtime unless ADR-0004 is formally reconsidered with evidence. Do not add overlapping agent/workflow/telemetry packages just to maximize the dependency count.
