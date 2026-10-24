@@ -88,3 +88,15 @@ A candidate remediation is staged on branch `audit/approval-gate-hardening-2026-
 - Implement a server-owned approval-issuance endpoint/UI that creates tokens only after an authenticated human confirmation; do not expose the signing secret to clients.
 - Register real, authorized handlers for destructive UI actions and a production action executor with idempotency enforcement.
 - Add integration tests for approval issuance, expiry, cross-tenant replay, duplicate execution, and failure/retry behavior.
+
+
+## Follow-up source audit — approval parameter hash collision (2026-10-25)
+
+The approval-token parameter hash was not a fully canonical representation. It sorted only top-level keys and copied values into an ordinary object. A JSON object with an own `__proto__` key can lose that key during assignment, so a token issued for parameters without that key could validate against a parameter object that contains it. Nested key order also remained dependent on serialization order.
+
+Candidate commits:
+- `cc57e0b24aab4e70eef8175e0bf454816abf945b` — recursively canonicalize JSON-like parameter values and preserve special keys with null-prototype objects.
+- `97189563cdd0ade4e0f5759e4b2ead52442db682` — add tests for nested-key order and token rejection after `__proto__` parameter mutation.
+- `f18eb46e477ca56dc9a3c23c7d157838a79bfbf2` — record the finding in `PROJECT_STATUS.md`.
+
+The tests are written but not executed. Bun is unavailable; repository DNS/clone access remains blocked; and no CI run/status exists for this candidate head. The approval branch also remains behind current `main` and is not merge-ready. The server-owned approval issuance flow, real idempotent sensitive-action executor, and durable tenant-bound checkpointer remain open blockers.
