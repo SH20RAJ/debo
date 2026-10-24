@@ -316,4 +316,24 @@ describe('@debo/memory subsystem', () => {
     expect(service.isInDegradedMode).toBe(true);
   });
 
+
+  it('does not fabricate confidence when Supermemory omits confidence on writes', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key_xyz',
+      fetchFn: async (_input, init) =>
+        new Response(
+          JSON.stringify({ id: 'doc_without_confidence' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+
+    const created = await adapter.remember(contextA, { content: 'A saved memory.' });
+    expect(created.confidence).toBe(0);
+
+    const updated = await adapter.update(contextA, 'doc_without_confidence', {
+      content: 'Updated saved memory.',
+    });
+    expect(updated.confidence).toBe(0);
+  });
+
 });
