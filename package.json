@@ -11,7 +11,7 @@
     "build": "bun run build:gateway && turbo run build",
     "dev": "turbo run dev --parallel",
     "test": "turbo run test --cache=local:r,remote:r",
-    "test:python": "PYTHONPATH=apps/document-worker python -m pytest -o cache_dir=/tmp/pytest_cache apps/document-worker/tests",
+    "test:python": "PYTHONPATH=apps/document-worker $([ -f ~/.venvs/debo-docworker/bin/pytest ] && echo ~/.venvs/debo-docworker/bin/pytest || ([ -x \"$(command -v pytest)\" ] && echo pytest || echo 'python -m pytest')) -o cache_dir=/tmp/pytest_cache apps/document-worker/tests",
     "typecheck": "bun run typecheck:gateway && turbo run typecheck --cache=local:r,remote:r",
     "lint": "bun node_modules/prettier/bin/prettier.cjs --check \"{packages,apps}/**/*.{ts,tsx,js,json}\"",
     "format": "bun node_modules/prettier/bin/prettier.cjs --write \"{packages,apps}/**/*.{ts,tsx,js,json}\"",
