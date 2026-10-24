@@ -100,47 +100,99 @@ export class SupermemoryAdapter implements MemoryProvider {
     params: MemorySearchParams,
   ): Promise<MemorySearchResult[]> {
     const namespace = this.getContainerId(context.workspaceId);
-    const limit = params.limit || 10;
-    const payload = {
-      query: params.query,
-    };
+    const requestedLimit = params.limit ?? 10;
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.max(1, Math.min(100, Math.floor(requestedLimit)))
+      : 10;
 
     const res = await this.fetch(
-      `${this.baseUrl}/ns/${encodeURIComponent(namespace)}/search?searchMode=hybrid&limit=${encodeURIComponent(limit)}`,
+      this.baseUrl + '/ns/' + encodeURIComponent(namespace) + '/search?searchMode=hybrid&limit=' + encodeURIComponent(limit),
       {
         method: 'POST',
         headers: this.getHeaders(),
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ query: params.query }),
       },
     );
 
     if (!res.ok) {
       const errText = await res.text().catch(() => 'Unknown network error');
-      throw new Error(`Supermemory search failed (${res.status}): ${errText}`);
+      throw new Error('Supermemory search failed (' + res.status + '): ' + errText);
     }
 
-    const data = (await res.json().catch(() => ({}))) as any;
-    const items = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
+    let data: any;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error('Supermemory search returned invalid JSON');
+    }
 
-    return items.map((item: any) => ({
-      memory: {
-        id: item.id || `mem_${Date.now()}`,
-        workspaceId: context.workspaceId,
-        sourceId: item.metadata?.sourceId,
-        type: item.metadata?.type || 'semantic',
-        content: item.memory || item.content || item.text || '',
-        confidence: typeof item.similarity === 'number' ? item.similarity : 0.95,
-        metadata: {
-          ...item.metadata,
-          containerId: namespace,
-          provider: 'supermemory',
-          endpoint: this.baseUrl,
+    const items = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : null;
+    if (!items) {
+      throw new Error('Supermemory search returned an invalid result payload');
+    }
+
+    // The provider namespace is workspace-scoped. Apply the remaining requested filters
+    // locally as well, rather than silently ignoring fields in MemorySearchParams.
+    return items.flatMap((item: any): MemorySearchResult[] => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return [];
+      }
+
+      const id = typeof item.id === 'string' && item.id.trim() ? item.id : null;
+      const content = [item.memory, item.content, item.text].find(
+        (value: unknown) => typeof value === 'string' && value.trim().length > 0,
+      ) as string | undefined;
+      if (!id || !content) {
+        // Never manufacture IDs for malformed provider records.
+        return [];
+      }
+
+      const metadata =
+        item.metadata && typeof item.metadata === 'object' && !Array.isArray(item.metadata)
+          ? item.metadata
+          : {};
+      const type = typeof metadata.type === 'string' ? metadata.type : 'semantic';
+      const sourceId = typeof metadata.sourceId === 'string' ? metadata.sourceId : undefined;
+      const rawScore = typeof item.similarity === 'number' ? item.similarity : item.score;
+      const score =
+        typeof rawScore === 'number' && Number.isFinite(rawScore)
+          ? Math.max(0, Math.min(1, rawScore))
+          : 0;
+
+      if (params.types && !params.types.includes(type as Memory['type'])) {
+        return [];
+      }
+      if (params.sourceId && sourceId !== params.sourceId) {
+        return [];
+      }
+      if (params.minConfidence !== undefined && score < params.minConfidence) {
+        return [];
+      }
+
+      const now = new Date().toISOString();
+      const createdAt = typeof item.createdAt === 'string' ? item.createdAt : now;
+      const updatedAt = typeof item.updatedAt === 'string' ? item.updatedAt : now;
+
+      return [{
+        memory: {
+          id,
+          workspaceId: context.workspaceId,
+          sourceId,
+          type: type as Memory['type'],
+          content,
+          confidence: score,
+          metadata: {
+            ...metadata,
+            containerId: namespace,
+            provider: 'supermemory',
+            endpoint: this.baseUrl,
+          },
+          createdAt,
+          updatedAt,
         },
-        createdAt: item.createdAt || new Date().toISOString(),
-        updatedAt: item.updatedAt || new Date().toISOString(),
-      },
-      score: typeof item.similarity === 'number' ? item.similarity : item.score ?? 0.9,
-    }));
+        score,
+      }];
+    });
   }
 
   async recall(context: TenantContext, query: string, limit = 5): Promise<Memory[]> {
@@ -150,37 +202,55 @@ export class SupermemoryAdapter implements MemoryProvider {
 
   async profile(context: TenantContext): Promise<UserProfileContext> {
     const namespace = this.getContainerId(context.workspaceId);
-    try {
-      const res = await this.fetch(`${this.baseUrl}/ns/${encodeURIComponent(namespace)}/profile`, {
+    const res = await this.fetch(
+      this.baseUrl + '/ns/' + encodeURIComponent(namespace) + '/profile',
+      {
         method: 'POST',
         headers: this.getHeaders(),
         body: JSON.stringify({}),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as any;
-        const profileObj = data.profile || {};
-        const staticList = Array.isArray(profileObj.static) ? profileObj.static.map((s: any) => s.memory || s.id) : [];
-        const dynamicList = Array.isArray(profileObj.dynamic) ? profileObj.dynamic.map((d: any) => d.memory || d.id) : [];
+      },
+    );
 
-        return {
-          summary: dynamicList.join(' ') || staticList.join(' ') || `Supermemory profile for workspace ${context.workspaceId}`,
-          preferences: staticList.reduce((acc: Record<string, string>, item: string, idx: number) => {
-            acc[`item_${idx}`] = item;
-            return acc;
-          }, {}),
-          activeProjects: dynamicList,
-          keyPeople: profileObj.buckets?.people || [],
-        };
-      }
-    } catch {
-      // Degrade to fallback profile on network failure
+    // Surface provider failures so MemoryService can mark the subsystem degraded.
+    // A fabricated empty profile would be indistinguishable from a real profile with no facts.
+    if (!res.ok) {
+      throw new Error('Supermemory profile failed (' + res.status + ')');
     }
 
+    let data: any;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error('Supermemory profile returned invalid JSON');
+    }
+
+    const profileObj = data?.profile;
+    if (!profileObj || typeof profileObj !== 'object' || Array.isArray(profileObj)) {
+      throw new Error('Supermemory profile returned an invalid response payload');
+    }
+
+    const staticList = Array.isArray(profileObj.static)
+      ? profileObj.static
+          .map((item: any) => item?.memory || item?.id)
+          .filter((item: unknown): item is string => typeof item === 'string')
+      : [];
+    const dynamicList = Array.isArray(profileObj.dynamic)
+      ? profileObj.dynamic
+          .map((item: any) => item?.memory || item?.id)
+          .filter((item: unknown): item is string => typeof item === 'string')
+      : [];
+    const keyPeople = Array.isArray(profileObj.buckets?.people)
+      ? profileObj.buckets.people.filter((item: unknown): item is string => typeof item === 'string')
+      : [];
+
     return {
-      summary: `Supermemory profile for workspace ${context.workspaceId}`,
-      preferences: {},
-      activeProjects: [],
-      keyPeople: [],
+      summary: dynamicList.join(' ') || staticList.join(' '),
+      preferences: staticList.reduce((acc: Record<string, string>, item: string, idx: number) => {
+        acc['item_' + idx] = item;
+        return acc;
+      }, {}),
+      activeProjects: dynamicList,
+      keyPeople,
     };
   }
 
