@@ -25,14 +25,29 @@ export interface CreateApprovalParams {
   ttlMs?: number; // default 15 minutes
 }
 
-export function hashParameters(parameters: Record<string, unknown>): string {
-  // Canonical JSON representation sorted by keys for deterministic hashing
-  const sortedKeys = Object.keys(parameters).sort();
-  const canonicalObj: Record<string, unknown> = {};
-  for (const k of sortedKeys) {
-    canonicalObj[k] = parameters[k];
+function canonicalizeParameterValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeParameterValue);
   }
-  return createHash('sha256').update(JSON.stringify(canonicalObj)).digest('hex');
+
+  if (value !== null && typeof value === 'object') {
+    const input = value as Record<string, unknown>;
+    // A null-prototype object preserves keys such as "__proto__" as ordinary data.
+    const canonical: Record<string, unknown> = Object.create(null);
+    for (const key of Object.keys(input).sort()) {
+      canonical[key] = canonicalizeParameterValue(input[key]);
+    }
+    return canonical;
+  }
+
+  return value;
+}
+
+export function hashParameters(parameters: Record<string, unknown>): string {
+  // Sort keys recursively and preserve all JSON object keys for deterministic hashing.
+  return createHash('sha256')
+    .update(JSON.stringify(canonicalizeParameterValue(parameters)))
+    .digest('hex');
 }
 
 /**
