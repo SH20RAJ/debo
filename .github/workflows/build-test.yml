@@ -1,0 +1,58 @@
+name: Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    name: TypeScript build, tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck all workspaces
+        run: bun run typecheck
+      - name: Run TypeScript tests
+        run: bun run test
+      - name: Check formatting and lint
+        run: bun run lint
+      - name: Build all workspaces and applications
+        run: bun run build
+
+  python-worker:
+    name: Document worker tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/document-worker/requirements.txt
+      - name: Install document worker dependencies
+        run: python -m pip install -r apps/document-worker/requirements.txt
+      - name: Run document worker tests
+        env:
+          PYTHONPATH: apps/document-worker
+        run: python -m pytest -q apps/document-worker/tests
