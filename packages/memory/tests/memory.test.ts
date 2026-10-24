@@ -94,6 +94,32 @@ describe('@debo/memory subsystem', () => {
     expect(mem.confidence).toBe(0.99);
   });
 
+  it('rejects malformed successful provider responses instead of fabricating saved memories', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key_xyz',
+      fetchFn: async () => new Response('not-json', { status: 200 }),
+    });
+
+    await expect(
+      adapter.remember(contextA, { content: 'Should not be reported as saved.' }),
+    ).rejects.toThrow('Supermemory remember returned invalid JSON');
+  });
+
+  it('rejects a successful write response that omits the provider memory ID', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key_xyz',
+      fetchFn: async () =>
+        new Response(JSON.stringify({ status: 'queued' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+
+    await expect(
+      adapter.remember(contextA, { content: 'Must have a provider-confirmed ID.' }),
+    ).rejects.toThrow('Supermemory remember returned an invalid response payload');
+  });
+
   it('SupermemoryAdapter searches, updates, forgets, and fetches profiles correctly', async () => {
     const requests: { url: string; method: string; body: any }[] = [];
 
