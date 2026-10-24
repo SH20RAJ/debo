@@ -82,7 +82,9 @@ export class SupermemoryAdapter implements MemoryProvider {
       sourceId: params.sourceId,
       type: params.type || 'semantic',
       content: params.content,
-      confidence: typeof data.confidence === 'number' ? data.confidence : 0.98,
+      confidence: typeof data.confidence === 'number' && Number.isFinite(data.confidence)
+        ? Math.max(0, Math.min(1, data.confidence))
+        : 0,
       metadata: {
         ...params.metadata,
         containerId: namespace,
@@ -302,7 +304,9 @@ export class SupermemoryAdapter implements MemoryProvider {
       sourceId: updates.sourceId,
       type: updates.type || 'semantic',
       content: updates.content || '',
-      confidence: typeof data.confidence === 'number' ? data.confidence : 0.98,
+      confidence: typeof data.confidence === 'number' && Number.isFinite(data.confidence)
+        ? Math.max(0, Math.min(1, data.confidence))
+        : 0,
       metadata: { ...updates.metadata, provider: 'supermemory', containerId: namespace },
       createdAt: data.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
