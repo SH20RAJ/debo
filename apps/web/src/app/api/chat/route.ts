@@ -1,91 +1,105 @@
+import { createDeboAgentGraph, createInitialAgentState } from '@debo/agent';
 import { NextResponse } from 'next/server';
 import { getMemoryService } from '@/lib/memory';
 import { resolveTenantContext } from '@/lib/auth';
+import { apiErrorResponse } from '@/lib/api-error';
+
+const MAX_MESSAGES = 50;
+const MAX_QUERY_LENGTH = 8_000;
+const STREAM_CHUNK_SIZE = 96;
+
+interface IncomingMessage {
+  role: string;
+  content: string;
+}
+
+function isIncomingMessage(value: unknown): value is IncomingMessage {
+  if (typeof value !== 'object' || value === null) return false;
+  const message = value as Record<string, unknown>;
+  return typeof message.role === 'string' && typeof message.content === 'string';
+}
 
 export async function POST(request: Request) {
   try {
+    // Identity and workspace scope always come from the verified session/API key.
     const tenantCtx = await resolveTenantContext(request);
-    const { messages } = await request.json();
-    const lastUserMessage = messages?.filter((m: any) => m.role === 'user').pop();
-    const userQuery = lastUserMessage?.content || 'Hello';
+    const body = await request.json() as { messages?: unknown };
 
+    if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
+      return NextResponse.json(
+        { error: `messages must be a non-empty array with at most ${MAX_MESSAGES} items` },
+        { status: 400 },
+      );
+    }
+
+    const messages = body.messages.filter(isIncomingMessage);
+    const lastUserMessage = [...messages].reverse().find(message => message.role === 'user');
+    const userQuery = lastUserMessage?.content.trim();
+
+    if (!userQuery) {
+      return NextResponse.json({ error: 'A user message is required' }, { status: 400 });
+    }
+    if (userQuery.length > MAX_QUERY_LENGTH) {
+      return NextResponse.json({ error: `User message must be at most ${MAX_QUERY_LENGTH} characters` }, { status: 413 });
+    }
+
+    // Run Debo's LangGraph StateGraph; don't manufacture an answer from the
+    // first search result or claim grounding before the citation gate completes.
     const memoryService = getMemoryService();
-
-    // Search memories and journal entries for grounded context
-    const searchResults = await memoryService.search(tenantCtx, {
+    const graph = createDeboAgentGraph(memoryService);
+    const initialState = createInitialAgentState({
+      workspaceId: tenantCtx.workspaceId,
+      userId: tenantCtx.userId,
       query: userQuery,
-      limit: 5,
     });
+    const result = await graph.invoke(initialState);
 
-    // Create readable stream for AG-UI events
+    const finalText = result.isInterrupted
+      ? `This request requires explicit human approval before any action can be taken. No action was executed. ${result.pendingApproval?.toolName ? `Pending action: ${result.pendingApproval.toolName}.` : ''}`.trim()
+      : (result.finalResponse || 'No response was generated.');
+
     const stream = new ReadableStream({
-      async start(controller) {
+      start(controller) {
         const encoder = new TextEncoder();
         const sendEvent = (event: Record<string, unknown>) => {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
         };
 
-        try {
-          if (searchResults.length > 0) {
-            // Stream citations
-            for (const res of searchResults) {
-              sendEvent({
-                type: 'citation',
-                chunkId: res.memory.id,
-                quote: res.memory.content.substring(0, 140),
-                confidence: res.score,
-                sourceTitle: (res.memory.metadata as any)?.title || 'Journal Entry',
-              });
-            }
-
-            // Stream response
-            const intro = `Based on your private memory graph and journal records:\n\n`;
-            sendEvent({ type: 'text-delta', text: intro });
-
-            const topContent = searchResults.map(r => r.memory.content).join('\n\n');
-            const summary = `Found relevant context:\n"${topContent}" [^1]\n\nYour journal and memories directly verify this detail.`;
-
-            // Stream words smoothly
-            const words = summary.split(' ');
-            for (const word of words) {
-              sendEvent({ type: 'text-delta', text: word + ' ' });
-              await new Promise(r => setTimeout(r, 20));
-            }
-
-            sendEvent({
-              type: 'finish',
-              totalSteps: 2,
-              finalText: intro + summary,
-            });
-          } else {
-            const noContext = `I searched your workspace memory graph for "${userQuery}", but found no matching journal entries or documents yet. Capture an entry in your Rich Journal or upload a source to index it.`;
-            const words = noContext.split(' ');
-            for (const word of words) {
-              sendEvent({ type: 'text-delta', text: word + ' ' });
-              await new Promise(r => setTimeout(r, 20));
-            }
-            sendEvent({ type: 'finish', totalSteps: 1, finalText: noContext });
-          }
-        } catch (err) {
-          sendEvent({ type: 'error', message: err instanceof Error ? err.message : String(err) });
-        } finally {
-          controller.close();
+        for (const citation of result.citations.filter(item => item.verified)) {
+          sendEvent({
+            type: 'citation',
+            chunkId: citation.chunkId,
+            quote: citation.quote,
+            confidence: citation.confidence,
+            sourceTitle: 'Saved memory',
+            verified: true,
+          });
         }
+
+        for (let offset = 0; offset < finalText.length; offset += STREAM_CHUNK_SIZE) {
+          sendEvent({
+            type: 'text-delta',
+            text: finalText.slice(offset, offset + STREAM_CHUNK_SIZE),
+          });
+        }
+
+        sendEvent({
+          type: 'finish',
+          totalSteps: result.stepCount,
+          finalText,
+        });
+        controller.close();
       },
     });
 
     return new Response(stream, {
       headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch (error) {
-    console.error('Chat API error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 },
-    );
+    return apiErrorResponse(error, 'Chat API failed');
   }
 }
