@@ -31,6 +31,18 @@ mock.module('@/lib/auth', () => ({
   },
 }));
 
+let memorySearchError: Error | null = null;
+let memorySearchResults: any[] = [];
+
+mock.module('@/lib/memory', () => ({
+  getMemoryService: () => ({
+    search: async () => {
+      if (memorySearchError) throw memorySearchError;
+      return memorySearchResults;
+    },
+  }),
+}));
+
 // Import route handler after mocking
 const { POST } = await import('../src/app/api/agent/ui-actions/route');
 
@@ -242,6 +254,33 @@ describe('POST /api/agent/ui-actions', () => {
     });
   });
 
+  it('returns 503 instead of treating a memory provider outage as zero results', async () => {
+    memorySearchError = new Error('provider unavailable');
+    try {
+      const event = createUIActionEvent({
+        actionId: 'filter_outage',
+        name: 'filter_memories',
+        payload: { query: 'should return unavailable' },
+      });
+      const req = new Request('http://localhost:3000/api/agent/ui-actions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer test_key',
+        },
+        body: JSON.stringify(event),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(503);
+      const data = await res.json();
+      expect(data.success).toBe(false);
+      expect(data.code).toBe('MEMORY_PROVIDER_UNAVAILABLE');
+    } finally {
+      memorySearchError = null;
+    }
+  });
+
   it('executes safe action handlers (inspect_citation, timeline_navigate, filter_memories)', async () => {
     // 1. inspect_citation
     const citationEvent = createUIActionEvent({
@@ -260,11 +299,10 @@ describe('POST /api/agent/ui-actions', () => {
     });
 
     const resCitation = await POST(reqCitation);
-    expect(resCitation.status).toBe(200);
+    expect(resCitation.status).toBe(501);
     const citationData = await resCitation.json();
-    expect(citationData.success).toBe(true);
-    expect(citationData.data.chunkId).toBe('chk_101');
-    expect(citationData.data.verified).toBe(true);
+    expect(citationData.success).toBe(false);
+    expect(citationData.code).toBe('CITATION_VERIFICATION_NOT_IMPLEMENTED');
 
     // 2. timeline_navigate
     const timelineEvent = createUIActionEvent({
