@@ -1,37 +1,24 @@
 import { resolveTenantContext } from '@/lib/auth';
-import { getJournalRepository } from '@/lib/db';
 import { apiErrorResponse } from '@/lib/api-error';
+import { NextResponse } from 'next/server';
 
+/**
+ * Full workspace export is intentionally fail-closed until it includes every
+ * canonical data store (PostgreSQL, R2, and derived memory/provider records).
+ * Returning a journal-only JSON file under an "archive" endpoint would imply
+ * completeness that the current implementation cannot guarantee.
+ */
 export async function GET(request: Request) {
   try {
-    const tenantCtx = await resolveTenantContext(request, { requiredRole: 'owner' });
-    const repo = getJournalRepository();
-    const entries = await repo.listEntries(tenantCtx);
+    await resolveTenantContext(request, { requiredRole: 'owner' });
 
-    const exportData = {
-      exportVersion: '1.0',
-      exportedAt: new Date().toISOString(),
-      workspaceId: tenantCtx.workspaceId,
-      userId: tenantCtx.userId,
-      totalEntries: entries.length,
-      entries: entries.map(e => ({
-        id: e.id,
-        title: e.title,
-        contentText: e.contentText,
-        contentJson: e.contentJson,
-        tags: e.tags,
-        createdAt: e.createdAt,
-        updatedAt: e.updatedAt,
-      })),
-    };
-
-    return new Response(JSON.stringify(exportData, null, 2), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Disposition': `attachment; filename="debo-export-${tenantCtx.workspaceId}-${Date.now()}.json"`,
+    return NextResponse.json(
+      {
+        error: 'Complete workspace export is not implemented. No export was generated.',
+        code: 'NOT_IMPLEMENTED',
       },
-    });
+      { status: 501 },
+    );
   } catch (error) {
     return apiErrorResponse(error, 'Privacy export failed');
   }
