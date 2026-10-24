@@ -1,26 +1,23 @@
 import { resolveTenantContext } from '@/lib/auth';
-import { getJournalRepository } from '@/lib/db';
 import { apiErrorResponse } from '@/lib/api-error';
 import { NextResponse } from 'next/server';
 
+/**
+ * Workspace erasure spans PostgreSQL, R2, Supermemory, and connected-provider
+ * state. Until that workflow is durable, idempotent, and verified end-to-end,
+ * deleting only journal entries must not be reported as a successful purge.
+ */
 export async function POST(request: Request) {
   try {
-    const tenantCtx = await resolveTenantContext(request, { requiredRole: 'owner' });
-    const repo = getJournalRepository();
-    const entries = await repo.listEntries(tenantCtx);
+    await resolveTenantContext(request, { requiredRole: 'owner' });
 
-    let deletedCount = 0;
-    for (const entry of entries) {
-      const deleted = await repo.deleteEntry(tenantCtx, entry.id);
-      if (deleted) deletedCount++;
-    }
-
-    return NextResponse.json({
-      success: true,
-      workspaceId: tenantCtx.workspaceId,
-      deletedEntries: deletedCount,
-      purgedAt: new Date().toISOString(),
-    });
+    return NextResponse.json(
+      {
+        error: 'Complete workspace purge is not implemented. No data was deleted.',
+        code: 'NOT_IMPLEMENTED',
+      },
+      { status: 501 },
+    );
   } catch (error) {
     return apiErrorResponse(error, 'Privacy purge failed');
   }
