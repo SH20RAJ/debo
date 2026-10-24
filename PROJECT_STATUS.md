@@ -17,6 +17,12 @@ Earlier records claim 198 TypeScript tests, 7 Python tests, 16 package typecheck
 
 **Current readiness: NOT VERIFIED — production use is blocked until approval verification is enforced, regression tests pass, all build gates run successfully, and deployment smoke tests are completed.**
 
+### Candidate approval-gate remediation — unverified branch only
+- Branch: `audit/approval-gate-hardening-2026-10-25`.
+- Candidate code commits: `c2715c9` (user/risk binding), `7be3676` (graph approval verification and real-executor requirement), `d8feb60` (UI route fail-closed verification), `1a5231a` (UI regression tests), `ff6d3cc` (cleanup), and `363111d` (agent regression tests).
+- The candidate closes the token-prefix acceptance path and removes synthetic success from approval resumption. It also deliberately returns HTTP 501 where no sensitive-action executor exists.
+- Static source assertions passed, but the new tests and all build gates remain unexecuted. These commits are **not merged to main** and must not be counted as completed or verified until Bun tests, typecheck, lint, build, and deployment smoke tests pass.
+
 ## Current Phase
 **Production Build / Post-Phase-16 Hardening — OpenUI Generative UI & CowAgent Harness Integration Completed**
 
