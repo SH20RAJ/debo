@@ -101,3 +101,14 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 - Other approval blockers remain: there is no verified server-owned approval issuance/UI flow, no production sensitive-action executor with enforced idempotency, and the default graph checkpointer is in-memory. The branch was already 2 commits behind `main` before this follow-up; it must be synchronized and reviewed after executable checks are restored.
 
 **Readiness remains NOT VERIFIED. Do not merge this branch until the new regression test and all relevant security/build gates pass.**
+
+
+## Follow-up audit — UI action evidence and provider failure truthfulness (2026-10-25)
+
+- Candidate route commit: `8f263d8881f516009e93985907564f6fd313e166`. Regression tests: `09a2d405e4178a241562d7a30d28310ecec0bd99`.
+- Finding: `inspect_citation` returned `verified: true` and confidence `1.0` using only caller-supplied quote fields, without resolving a canonical source. Memory search errors were caught and converted into a successful empty result set, which could mislead the UI into presenting a provider outage as “no memories found.”
+- Candidate fix: citation inspection returns HTTP 501 until a canonical source resolver exists; memory search failures return HTTP 503 with `MEMORY_PROVIDER_UNAVAILABLE`. Regression tests cover both behaviors.
+- Verification: static source assertions confirm the fabricated verification fields are removed and the error paths/tests are present. Tests have **not** run because Bun is unavailable. No current-head CI run/status has been observed; typecheck, lint, full tests, build, and smoke tests remain unverified.
+- This candidate branch also contains approval-token hardening and the parameter-hash canonicalization fix. It is still 2 commits behind `main` and must be synchronized after executable verification is available.
+
+**Readiness remains NOT VERIFIED. Keep the branch unmerged.**
