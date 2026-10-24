@@ -244,4 +244,96 @@ describe('@debo/memory subsystem', () => {
       }
     }
   });
+
+  it('SupermemoryAdapter applies source, type, and confidence filters without inventing result IDs or scores', async () => {
+    const mockFetch = async (): Promise<Response> =>
+      new Response(
+        JSON.stringify({
+          results: [
+            {
+              id: 'allowed_high',
+              memory: 'Relevant source-grounded memory',
+              similarity: 0.91,
+              metadata: { sourceId: 'src_allowed', type: 'semantic' },
+            },
+            {
+              id: 'wrong_source',
+              memory: 'Memory from another source',
+              similarity: 0.99,
+              metadata: { sourceId: 'src_other', type: 'semantic' },
+            },
+            {
+              id: 'low_confidence',
+              memory: 'Low confidence result',
+              similarity: 0.2,
+              metadata: { sourceId: 'src_allowed', type: 'semantic' },
+            },
+            {
+              id: 'wrong_type',
+              memory: 'Different category',
+              similarity: 0.99,
+              metadata: { sourceId: 'src_allowed', type: 'episodic' },
+            },
+            {
+              memory: 'Malformed result without a stable provider ID',
+              similarity: 0.99,
+              metadata: { sourceId: 'src_allowed', type: 'semantic' },
+            },
+            {
+              id: 'missing_score',
+              memory: 'Provider omitted a score',
+              metadata: { sourceId: 'src_allowed', type: 'semantic' },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const adapter = new SupermemoryAdapter({ apiKey: 'sm_test_key_xyz', fetchFn: mockFetch });
+    const results = await adapter.search(contextA, {
+      query: 'relevant',
+      limit: 8,
+      types: ['semantic'],
+      sourceId: 'src_allowed',
+      minConfidence: 0.8,
+    });
+
+    expect(results).toHaveLength(1);
+    expect(results[0]!.memory.id).toBe('allowed_high');
+    expect(results[0]!.memory.sourceId).toBe('src_allowed');
+    expect(results[0]!.score).toBe(0.91);
+    expect(results[0]!.memory.confidence).toBe(0.91);
+  });
+
+  it('Supermemory profile outages propagate and mark MemoryService degraded', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key_xyz',
+      fetchFn: async () => new Response('provider unavailable', { status: 503 }),
+    });
+    const service = new MemoryService(adapter);
+
+    await expect(service.profile(contextA)).rejects.toThrow('Supermemory profile failed (503)');
+    expect(service.isInDegradedMode).toBe(true);
+  });
+
+
+  it('does not fabricate confidence when Supermemory omits confidence on writes', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key_xyz',
+      fetchFn: async () =>
+        new Response(
+          JSON.stringify({ id: 'doc_without_confidence' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    });
+
+    const created = await adapter.remember(contextA, { content: 'A saved memory.' });
+    expect(created.confidence).toBe(0);
+
+    const updated = await adapter.update(contextA, 'doc_without_confidence', {
+      content: 'Updated saved memory.',
+    });
+    expect(updated.confidence).toBe(0);
+  });
+
 });
