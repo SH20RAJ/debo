@@ -7,7 +7,7 @@ Cloudflare serves as Debo's edge security perimeter, DNS provider, immutable obj
 ## 1. Cloudflare Role Invariant
 
 > **Do not force heavy application workloads onto Cloudflare Workers.**
-> LangGraph, Docling, and complex LangChain orchestrators exceed Cloudflare Worker bundle limits (1MB/5MB) and CPU execution budgets. Workers are used strictly for edge routing, redirects, and light authentication facades. Full application logic resides in `debo-web` (Node runtime on Vercel) and compute workers (VPS/Docker).
+> LangGraph, Docling, and complex LangChain orchestrators exceed Cloudflare Worker bundle limits and CPU budgets. The gateway Worker serves only the public landing/docs pages and routes requests to the configured web, MCP, workflow and document-worker origins. Authentication, persistence and work execution belong to those upstream services.
 
 ---
 
@@ -35,7 +35,20 @@ Debo uses **Cloudflare Tunnel (`cloudflared`)** to connect public internet reque
 
 ---
 
-## 3. Cloudflare R2 (Immutable Source Storage)
+## 3. Required Gateway Upstream Configuration
+
+The gateway does **not** emulate the application or return local mock data. Set these variables in the Cloudflare Worker environment only after verifying the real HTTPS origin for each deployed service:
+
+| Variable | Upstream service |
+|---|---|
+| `DEBO_WEB_APP_ORIGIN` | Vercel/Next.js `apps/web` deployment |
+| `DEBO_MCP_SERVER_ORIGIN` | Bun `apps/mcp` deployment |
+| `DEBO_WORKER_ORIGIN` | TypeScript `apps/worker` deployment |
+| `DEBO_DOCUMENT_WORKER_ORIGIN` | Python `apps/document-worker` deployment |
+
+Origins must be valid HTTPS origin URLs without path, credentials, query or fragment, and must not point to `*.debo.life` (which would route back to the gateway). The route fails closed with HTTP 503 when an origin is missing or invalid, and 502 when its configured upstream is unreachable. Do not invent origin URLs or put secret values in `wrangler.jsonc`. The origins have not yet been verified in this audit.
+
+## 4. Cloudflare R2 (Immutable Source Storage)
 
 - **Bucket Policy**: Private by default; public read access is permanently disabled.
 - **Egress Economics**: $0.00 / GB egress fee allows continuous, high-volume document and audio streaming to processing workers without runaway bandwidth costs.
