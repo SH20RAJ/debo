@@ -17,7 +17,33 @@ export function createDeboAuth(db: DeboDatabase, config: DeboAuthConfig = {}): a
       'BETTER_AUTH_SECRET or AUTH_SECRET must be configured with at least 32 characters.',
     );
   }
-  const baseURL = config.baseURL || process.env.BETTER_AUTH_URL || 'http://localhost:3002';
+  const configuredBaseURL = config.baseURL ?? process.env.BETTER_AUTH_URL;
+  let baseURL = configuredBaseURL || 'http://localhost:3002';
+
+  if (process.env.NODE_ENV === 'production') {
+    if (!configuredBaseURL) {
+      throw new Error('BETTER_AUTH_URL must be configured in production.');
+    }
+
+    let parsedBaseURL: URL;
+    try {
+      parsedBaseURL = new URL(configuredBaseURL);
+    } catch {
+      throw new Error('BETTER_AUTH_URL must be a valid HTTPS URL in production.');
+    }
+
+    if (
+      parsedBaseURL.protocol !== 'https:' ||
+      parsedBaseURL.username ||
+      parsedBaseURL.password ||
+      parsedBaseURL.search ||
+      parsedBaseURL.hash
+    ) {
+      throw new Error('BETTER_AUTH_URL must be a valid HTTPS URL without credentials, query, or hash in production.');
+    }
+
+    baseURL = parsedBaseURL.toString().replace(/\\/+$/, '');
+  }
 
   return betterAuth({
     secret,
