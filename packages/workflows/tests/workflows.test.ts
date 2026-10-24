@@ -3,6 +3,7 @@ import { TenantMismatchError, UnauthorizedError } from '@debo/types';
 import { createDeboEvent, DeboEventSchema, SourceCreatedPayload } from '../src/events';
 import { TaskExecutor } from '../src/executor';
 import { TaskContext, WorkflowTask } from '../src/task';
+import { createTriggerDevTask } from '../src/trigger';
 
 describe('@debo/workflows engine', () => {
   it('creates and validates standard DeboEvent envelope', () => {
@@ -204,5 +205,43 @@ describe('@debo/workflows engine', () => {
         input: undefined,
       }),
     ).rejects.toThrow(TenantMismatchError);
+  });
+
+  it('createTriggerDevTask wraps workflow tasks into Trigger.dev 4.x task definitions', async () => {
+    let executed = false;
+    const taskDef: WorkflowTask<{ message: string }, { echo: string }> = {
+      id: 'trigger.echo',
+      retryPolicy: {
+        maxAttempts: 3,
+        initialIntervalMs: 200,
+        backoffFactor: 2,
+        maxIntervalMs: 2000,
+      },
+      run: async (ctx, input) => {
+        executed = true;
+        const step = await ctx.runStep('echo_step', async () => `Echo: ${input.message}`);
+        return { echo: `${step} (ws: ${ctx.workspaceId})` };
+      },
+    };
+
+    const triggerTask = createTriggerDevTask(taskDef);
+    expect(triggerTask.id).toBe('trigger.echo');
+
+    // Reject missing workspaceId
+    await expect(
+      (triggerTask as any).run(
+        { workspaceId: '', idempotencyKey: 'k1', input: { message: 'hello' } },
+        { ctx: { run: { id: 'run_1' }, attempt: { number: 1 } } },
+      ),
+    ).rejects.toThrow(UnauthorizedError);
+
+    // Successful execution under valid workspace
+    const result = await (triggerTask as any).run(
+      { workspaceId: 'ws_prod', idempotencyKey: 'k2', input: { message: 'hello' } },
+      { ctx: { run: { id: 'run_2' }, attempt: { number: 1 } } },
+    );
+
+    expect(executed).toBe(true);
+    expect(result.echo).toBe('Echo: hello (ws: ws_prod)');
   });
 });
