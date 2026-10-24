@@ -1,6 +1,18 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25 (latest source re-audit)
+## Latest audit override — 2026-10-25 (memory provider follow-up)
+
+- Main remains at `73d73da1af6806355cde03df8814f1e4e71689a7`; this candidate branch is intentionally not merged.
+- Candidate source change: `ce3164a204e6cc587a52faf0122bb35257aecfa4` updates Supermemory search filtering and profile failure behavior. Regression tests: `34073c07b786b893a48567262c1042ef24e8f893`. Audit documentation: `0fb66769361d879be5373962c9bf411846495357`. The current status update will create another documentation commit on this candidate branch.
+- Environment recheck: Node.js `v22.16.0` and Git `2.47.3` are available; Bun is absent; local DNS resolution for `github.com` returns no address; npm cache reports zero entries. GitHub Actions `/actions/runs?per_page=10` returned `total_count: 0`. No current-head CI evidence exists.
+- Source finding: `SupermemoryAdapter.search()` ignored its declared `types`, `sourceId`, and `minConfidence` filters and manufactured fallback IDs/scores for malformed or incomplete provider rows. Candidate code now applies the filters, rejects malformed top-level payloads, skips rows without stable IDs, and assigns a neutral zero score when no relevance score is provided.
+- Source finding: `SupermemoryAdapter.profile()` swallowed provider failures and synthesized a workspace profile summary. Candidate code now throws on non-2xx or malformed responses so `MemoryService` can surface the outage and mark degraded mode.
+- Open architecture blocker: ADR-0003 makes Neon canonical for memory/provenance records, but the inspected Supermemory adapter does not write canonical memory records to Neon. The memory-provider contract docs also disagree with `packages/memory/src/provider.ts`; normative provenance, temporal validity/supersession, and purge guarantees remain unverified.
+- Regression tests were added but **not executed**. Typecheck, lint, full test suites, production build, and deployment smoke tests remain unverified.
+
+**Readiness remains NOT VERIFIED.** Keep this branch unmerged until tests and all applicable build gates pass, the contract/spec drift is reconciled, and the remaining canonical persistence/temporal/provenance gaps are addressed with evidence.
+
+## Earlier audit override — 2026-10-25 (approval-gate source re-audit)
 
 The phase ledger and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
 
@@ -79,7 +91,7 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 
 ## Last Updated
 - **Date**: 2026-10-25
-- **Branch**: `main`
+- **Branch**: `audit/memory-provider-fail-closed-2026-10-25`
 - **Recorded baseline verification command**: `bun test && bun run test:python && bun run typecheck`
 - **Recorded baseline result**: 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 packages typecheck clean, Next.js build succeeding across 22 routes.
 - **Current readiness**: **NOT VERIFIED — the feature inventory and historical phase ledger are not production evidence. Approval-gate bypasses were found in the audited application-code revision; no current-head CI run, complete build/test gates, or deployment smoke tests are available. See the current audit override above.**
