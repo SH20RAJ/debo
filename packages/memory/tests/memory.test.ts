@@ -320,7 +320,7 @@ describe('@debo/memory subsystem', () => {
   it('does not fabricate confidence when Supermemory omits confidence on writes', async () => {
     const adapter = new SupermemoryAdapter({
       apiKey: 'sm_test_key_xyz',
-      fetchFn: async (_input, init) =>
+      fetchFn: async () =>
         new Response(
           JSON.stringify({ id: 'doc_without_confidence' }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
