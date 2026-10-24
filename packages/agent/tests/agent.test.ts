@@ -2,8 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
 import { TenantMismatchError } from '@debo/types';
 import { createDeboAgentGraph, createInitialAgentState } from '../src/graph';
+import { createApprovalPayload, signApprovalToken } from '../src/safety/approval';
 import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
+
+const TEST_APPROVAL_SECRET = 'debo_test_approval_secret_with_more_than_32_chars';
 
 describe('@debo/agent StateGraph runtime', () => {
   it('executes full graph pipeline: plan -> retrieve -> reason -> validate -> respond', async () => {
@@ -73,9 +76,12 @@ describe('@debo/agent StateGraph runtime', () => {
     );
   });
 
-  it('interrupts graph execution on destructive operations and pauses for human approval', async () => {
+  it('interrupts destructive operations and resumes only with signed approval plus a real executor', async () => {
     const memoryService = new MemoryService(new DegradedMemoryProvider());
-    const graph = createDeboAgentGraph(memoryService);
+    const graph = createDeboAgentGraph(memoryService, {
+      approvalSecret: TEST_APPROVAL_SECRET,
+      executeApprovedAction: async ({ toolName, approvalId }) => `Executed ${toolName} (${approvalId})`,
+    });
 
     const initialState = createInitialAgentState({
       workspaceId: 'ws_agent_test',
@@ -90,17 +96,84 @@ describe('@debo/agent StateGraph runtime', () => {
     expect(pausedState.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
     expect(pausedState.pendingApproval?.toolName).toBe('delete_resource');
 
-    // Resume with valid human approval signature
+    const pending = pausedState.pendingApproval!;
+    const approvalToken = signApprovalToken(
+      createApprovalPayload({
+        approvalId: pending.approvalId,
+        workspaceId: pausedState.workspaceId,
+        userId: pausedState.userId,
+        toolName: pending.toolName,
+        riskTier: 'destructive',
+        parameters: pending.parameters,
+      }),
+      TEST_APPROVAL_SECRET,
+    );
+
     const resumedState = await graph.resumeWithApproval(
       pausedState.threadId,
       pausedState.workspaceId,
-      'appr_signature_verified_123',
+      approvalToken,
     );
 
     expect(resumedState.isInterrupted).toBe(false);
     expect(resumedState.pendingApproval).toBeNull();
-    expect(resumedState.finalResponse).toContain('approved');
-    expect(resumedState.messages[resumedState.messages.length - 1]?.content).toContain('approved');
+    expect(resumedState.finalResponse).toContain('Executed delete_resource');
+    expect(resumedState.messages[resumedState.messages.length - 1]?.content).toContain('Executed delete_resource');
+  });
+
+  it('rejects fabricated approval strings without changing the paused state or running tools', async () => {
+    const memoryService = new MemoryService(new DegradedMemoryProvider());
+    let executed = false;
+    const graph = createDeboAgentGraph(memoryService, {
+      approvalSecret: TEST_APPROVAL_SECRET,
+      executeApprovedAction: async () => {
+        executed = true;
+        return 'should not execute';
+      },
+    });
+    const pausedState = await graph.invoke(createInitialAgentState({
+      workspaceId: 'ws_agent_test',
+      userId: 'usr_alice',
+      query: 'Please delete repo SH20RAJ/debo right now',
+    }));
+
+    await expect(
+      graph.resumeWithApproval(pausedState.threadId, pausedState.workspaceId, 'appr_signature_verified_123'),
+    ).rejects.toThrow('Approval verification failed');
+
+    const latest = await graph.getCheckpointer().getLatest(pausedState.workspaceId, pausedState.threadId);
+    expect(latest?.isInterrupted).toBe(true);
+    expect(executed).toBe(false);
+  });
+
+  it('does not synthesize action success when no executor is configured', async () => {
+    const memoryService = new MemoryService(new DegradedMemoryProvider());
+    const graph = createDeboAgentGraph(memoryService, { approvalSecret: TEST_APPROVAL_SECRET });
+    const pausedState = await graph.invoke(createInitialAgentState({
+      workspaceId: 'ws_agent_test',
+      userId: 'usr_alice',
+      query: 'Please delete repo SH20RAJ/debo right now',
+    }));
+    const pending = pausedState.pendingApproval!;
+
+    const token = signApprovalToken(
+      createApprovalPayload({
+        approvalId: pending.approvalId,
+        workspaceId: pausedState.workspaceId,
+        userId: pausedState.userId,
+        toolName: pending.toolName,
+        riskTier: 'destructive',
+        parameters: pending.parameters,
+      }),
+      TEST_APPROVAL_SECRET,
+    );
+
+    await expect(
+      graph.resumeWithApproval(pausedState.threadId, pausedState.workspaceId, token),
+    ).rejects.toThrow('Approved action executor is not configured');
+
+    const latest = await graph.getCheckpointer().getLatest(pausedState.workspaceId, pausedState.threadId);
+    expect(latest?.isInterrupted).toBe(true);
   });
 
   it('enforces tenant boundary on checkpointer state and history', async () => {
