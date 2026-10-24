@@ -45,9 +45,12 @@ export async function createSignedToken(
   if (!payload.workspaceId || !payload.userId) {
     throw new Error('SignedTokenPayload requires non-empty workspaceId and userId');
   }
+  const now = Date.now();
   const body = JSON.stringify({
     ...payload,
-    iat: payload.iat ?? Date.now(),
+    iat: payload.iat ?? now,
+    // Internal bearer tokens expire by default; never issue implicit forever-tokens.
+    exp: payload.exp ?? now + 15 * 60 * 1000,
   });
   const encodedPayload = base64UrlEncode(body);
   const signature = await hmacSha256Hex(secret, encodedPayload);
@@ -101,7 +104,18 @@ export async function verifySignedToken(
       return null;
     }
 
-    if (typeof decoded.exp === 'number' && decoded.exp < Date.now()) {
+    if (
+      typeof decoded.exp !== 'number' ||
+      !Number.isFinite(decoded.exp) ||
+      decoded.exp <= Date.now()
+    ) {
+      return null;
+    }
+
+    if (
+      typeof decoded.iat === 'number' &&
+      (!Number.isFinite(decoded.iat) || decoded.iat > Date.now() + 60_000)
+    ) {
       return null;
     }
 
