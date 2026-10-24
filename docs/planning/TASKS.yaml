@@ -475,3 +475,113 @@ tasks:
     commit: null
     pr: null
     verification: "bun test && bun run build"
+
+  - id: "DEBO-0015"
+    title: "Authentication Hardening, Tenant Isolation & Mock Gateway Retirement"
+    description: "Eliminate static HTML mock gateway and 48-char bearer bypass, consolidate on Next.js App Router, enforce fail-closed tenant context, and add regression security test suite."
+    phase: 16
+    priority: "P0"
+    status: "verified"
+    owner: "security-team"
+    agent: "security-agent"
+    depends_on: ["DEBO-0014"]
+    blocks: ["DEBO-0016", "DEBO-0017"]
+    files: ["apps/gateway/src/index.ts", "apps/web/src/lib/auth.ts", "packages/auth/src/better-auth.ts", "tests/security/auth-hardening.test.ts"]
+    packages: ["apps/gateway", "apps/web", "packages/auth", "packages/db"]
+    spec: "docs/specs/security-spec.md"
+    contract: "docs/contracts/http-api.md"
+    acceptance_criteria:
+      - "Eliminated ~1,414 lines of static mock HTML application in gateway"
+      - "Eliminated 48-char bearer bypass; enforced cryptographically signed HMAC auth"
+      - "Removed hardcoded tenant fallbacks (wsp_default, usr_primary) in auth middleware"
+      - "All 13 security regression tests in auth-hardening.test.ts pass cleanly"
+    security_requirements:
+      - "Zero tenant context derivation from query or request body parameters"
+      - "Production failure if BETTER_AUTH_SECRET is omitted"
+    test_requirements:
+      - "bun test tests/security/auth-hardening.test.ts passes with 100% assertions"
+    docs_required:
+      - "docs/audits/debo-implementation-baseline.md"
+      - "docs/audits/debo-codebase-audit-and-fixes.md"
+    research_required: []
+    risk: "critical"
+    estimated_complexity: "L"
+    branch: "main"
+    commit: "bceead7"
+    pr: null
+    verification: "bun test && cd apps/web && bun x tsc --noEmit"
+
+  - id: "DEBO-0016"
+    title: "Bounded Generative UI Prototype & Component Registry"
+    description: "Implement feature-flagged OpenUI Lang renderer with closed component allowlist in @debo/ui, AST streaming parser, and strict server-side action authorization."
+    phase: 17
+    priority: "P1"
+    status: "in_progress"
+    owner: "frontend-team"
+    agent: "frontend-agent"
+    depends_on: ["DEBO-0015"]
+    blocks: []
+    files: ["packages/ui/src/generative/**/*.tsx", "apps/web/src/app/api/agent/actions/route.ts"]
+    packages: ["packages/ui", "apps/web"]
+    spec: "docs/architecture/generative-ui.md"
+    contract: "docs/contracts/agent-state.md"
+    acceptance_criteria:
+      - "12 allowlisted components defined with strict Zod prop schemas"
+      - "Renderer streams OpenUI Lang AST with progressive skeleton loading"
+      - "Action dispatch enforces Better Auth session derivation and RBAC check"
+      - "Deterministic text fallback on parser failure"
+    security_requirements:
+      - "Zero raw HTML/JSX execution; toolProvider omitted in client"
+      - "Max nesting depth of 3; array length caps on tables and charts"
+    test_requirements:
+      - "Unit tests for AST streaming parser and XSS prop sanitization"
+    docs_required:
+      - "docs/research/openui.md"
+      - "docs/architecture/generative-ui.md"
+      - "docs/security/generated-ui-and-skills.md"
+    research_required:
+      - "docs/research/openui.md"
+    risk: "medium"
+    estimated_complexity: "L"
+    branch: "agent/frontend/generative-ui"
+    commit: null
+    pr: null
+    verification: "bun test packages/ui && bun run build --filter=web"
+
+  - id: "DEBO-0017"
+    title: "Agent Harness Pattern Adaptation & Skill Governance"
+    description: "Adapt CowAgent planner and SKILL.md manifest patterns into LangGraph JS StateGraph, multi-layer memory lifecycle, and Trigger.dev workflows without unsafe local shell execution."
+    phase: 17
+    priority: "P1"
+    status: "in_progress"
+    owner: "agent-team"
+    agent: "agent-specialist"
+    depends_on: ["DEBO-0015"]
+    blocks: []
+    files: ["packages/agent/src/**/*.ts", "skills/**/SKILL.md"]
+    packages: ["packages/agent", "packages/memory", "packages/workflows"]
+    spec: "docs/architecture/agent-harness.md"
+    contract: "docs/contracts/agent-state.md"
+    acceptance_criteria:
+      - "LangGraph JS StateGraph enforces step budget (max 8) and token budget"
+      - "SKILL.md manifests validated against Zod schema during build"
+      - "High-risk tools (DESTRUCTIVE, EXTERNAL_WRITE) trigger human approval interrupt"
+      - "Citation validation gate strips hallucinated quotes"
+    security_requirements:
+      - "Untrusted source delimiters wrapping recalled memories and documents"
+      - "Zero shell command execution on host; Stagehand browser sandboxed with SSRF filters"
+    test_requirements:
+      - "bun test packages/agent && bun test tests/security/hardening.test.ts"
+    docs_required:
+      - "docs/research/cowagent.md"
+      - "docs/architecture/agent-harness.md"
+      - "docs/security/generated-ui-and-skills.md"
+    research_required:
+      - "docs/research/cowagent.md"
+      - "docs/research/oss-integration-scorecard.md"
+    risk: "high"
+    estimated_complexity: "XL"
+    branch: "agent/agent/harness-hardening"
+    commit: null
+    pr: null
+    verification: "bun test packages/agent"

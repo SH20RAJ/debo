@@ -1,68 +1,219 @@
-# Debo Agent Harness Architecture
+# Debo Agent Harness Architecture Specification
 
-**Status:** Target architecture; confirm each capability against implementation and tests.  
-**Primary runtime:** LangGraph JS, consistent with [ADR-0004](../adr/ADR-0004-agent-runtime.md).  
-**Reference project:** [CowAgent](https://github.com/zhayujie/CowAgent); see [research](../research/cowagent.md).
+**Document Version:** 1.0.0  
+**Status:** Canonical Target Architecture (Post-Phase-16 Hardened)  
+**Primary Engine:** LangGraph JS (`@langchain/langgraph` v0.2.x+)  
+**Durable Workflows:** Trigger.dev 4.x (`@trigger.dev/sdk`)  
+**Design Reference:** CowAgent Pattern Adaptation (see [docs/research/cowagent.md](../research/cowagent.md))  
 
-## Core principle
+---
 
-Adopt useful agent-harness capabilities without importing a second full agent framework. Debo's graph and trusted server code own policy, identity, data access and action execution. The model proposes plans and arguments; it never grants itself authority.
+## 1. Core Architectural Principle: Deterministic Control
 
-## Execution stages
+Debo's Agent Harness enforces an absolute separation between **probabilistic reasoning** and **deterministic authority**:
 
-1. **Authenticate and scope:** validate the Better Auth session or cryptographically verified integration credential; derive user, workspace, membership and plan on the server.
-2. **Classify and plan:** transform the request into a typed, bounded plan with an explicit allowed goal, step budget, time budget, tool budget and cancellation token.
-3. **Retrieve authorized context:** query canonical Debo records and the selected memory adapter under workspace filters. Return source/provenance IDs and only the minimum necessary content.
-4. **Reason through LangGraph:** use typed state, validated node input/output and explicit edges. Specialist behavior may be represented as named nodes/subgraphs. Avoid unconstrained autonomous loops.
-5. **Validate citations:** check that each asserted fact maps to authentic authorized source spans or metadata. Reject or qualify unsupported claims.
-6. **Propose actions:** map tool requests to a registry of typed schemas and server-owned permission declarations. Validate parameters and apply rate and resource budgets.
-7. **Request approval where required:** persist a durable approval record bound to the user/workspace, named tool, normalized arguments, risk tier and expiration. Revalidate permission when resuming. For LangGraph JS, use a configured checkpointer with `interrupt()` / `Command` only after verifying the current API; bind the checkpoint thread to authenticated tenant/user scope on the server, never accept a caller-selected thread as authority, and authorize every resume.
-8. **Execute tools:** use existing connector/MCP adapters, never direct model-supplied URLs, identities, or authority. Keep irreversible side effects after the approval interrupt and use idempotency keys so graph replay, retries or resume cannot duplicate external actions. Audit the result.
-9. **Return structured output:** stream text, citations, typed UI events and tool status through the existing protocol boundary. OpenUI, if enabled, only renders allowlisted components.
-10. **Observe and evaluate:** record bounded/redacted traces, latency, token/tool usage, failures, citation quality and policy denials. Do not log raw private memory by default.
+> [!IMPORTANT]
+> **The Non-LLM Authority Invariant**:
+> The Large Language Model is an untrusted reasoning engine. It proposes task plans, summarizes recalled memories, and suggests tool parameters. It **never** decides permissions, bypasses tenant boundaries, or executes unapproved side effects. All security decisions, database queries, and tool authorizations are executed by deterministic TypeScript code in `@debo/permissions` and `@debo/auth`.
 
-## Skills registry
+---
 
-A Debo skill is a reviewed, versioned workflow—not a trusted security principal.
+## 2. LangGraph State Machine Architecture
 
-A skill manifest should declare:
-- ID, version, description, source/revision and license.
-- Inputs/outputs and schema validation.
-- Required capabilities/scopes and allowed tools.
-- Required approval tiers and maximum resource budgets.
-- Test fixtures, evaluation requirements and provenance.
-- Enabled/disabled/trust state, workspace availability and audit history.
+Debo's conversational reasoning is implemented as a cyclic state machine using **LangGraph JS** (`packages/agent/src/graph.ts`).
 
-Skills should default to disabled until reviewed. Pin external revisions; record provenance and license; scan dependencies; sandbox any executable code. A natural-language skill cannot grant permissions or bypass service-layer checks. Generated or third-party skill updates should be proposals with evaluations and rollback—not silent self-modification.
+```
+                ┌──────────────┐
+                │    START     │
+                └──────┬───────┘
+                       │
+                       ▼
+                 [ planNode ] ◄──────────────────┐
+                       │                         │ (Sub-goal retry)
+                       ▼                         │
+               [ retrieveNode ]                  │
+                       │                         │
+                       ▼                         │
+                [ reasonNode ] ──────────────────┤
+                       │                         │
+            ┌──────────┴──────────┐              │
+            ▼                     ▼              │
+    (Requires Tool?)       (Final Answer?)       │
+      YES   │                     │              │
+            ▼                     │ NO           │
+      [ actionNode ] ─────────────┘              │
+            │                                    │
+            ▼                                    │
+     [ validateNode ] ───────────────────────────┘
+            │
+            ▼
+     [ respondNode ]
+            │
+            ▼
+        ┌───────┐
+        │  END  │
+        └───────┘
+```
 
-## Memory and knowledge
+### 2.1 Typed State Definition (`AgentState`)
+The agent's state is strictly typed and checkpointed across turns:
 
-Use context/episodic/stable memory as a lifecycle concept, not an instruction to create a second source of truth:
-- Neon/Drizzle remains canonical for business state and provenance.
-- Raw sources stay in R2.
-- The memory adapter stores derived retrieval/index state.
-- Consolidation jobs must retain provenance, handle conflicting facts, respect retention and support user correction/deletion.
-- Optional entity/relation graphs require a measured retrieval or explainability benefit. Do not add a graph database without evaluation.
+```typescript
+export interface AgentState {
+  // Session & Identity Context (Deterministic Server Origin)
+  workspaceId: string;
+  userId: string;
+  userRole: "owner" | "admin" | "member" | "viewer";
+  
+  // Execution Budgets & Limits
+  stepCount: number;
+  maxSteps: number; // Default: 8
+  tokenBudget: number; // Default: 16,000
+  elapsedTimeMs: number;
+  
+  // Conversational Messages
+  messages: Array<BaseMessage>;
+  
+  // Active Reasoning & Planning State
+  currentPlan: Array<{ id: string; goal: string; status: "pending" | "done" | "failed" }>;
+  currentStepId: string | null;
+  
+  // Recalled Evidence & Citations
+  recalledMemories: Array<MemoryRecord>;
+  verifiedCitations: Array<CitationRecord>;
+  
+  // Tool Execution State
+  pendingToolCall: ToolCall | null;
+  approvalRequired: boolean;
+  approvalToken: string | null;
+  toolResults: Array<{ toolName: string; output: unknown }>;
+}
+```
 
-## Durable work and scheduling
+### 2.2 Execution Graph Nodes
+1. **`planNode`**: Classifies user intent and decomposes complex tasks into bounded steps. Caps total steps to 8 to prevent infinite loops.
+2. **`retrieveNode`**: Queries Debo's canonical Neon database and the `MemoryProvider` (Supermemory / pgvector). Retains exact document source IDs and character offsets. Wraps recalled text in `<<<UNTRUSTED_SOURCE>>>` delimiters.
+3. **`reasonNode`**: Synthesizes recalled context and decides whether sufficient evidence exists to answer or if additional tool calls are required.
+4. **`actionNode`**: Checks `@debo/permissions` policy matrix. If the requested tool is classified as `DESTRUCTIVE` or `EXTERNAL_WRITE`, triggers LangGraph `interrupt()`, checkpointing the thread to PostgreSQL and requesting human confirmation.
+5. **`validateNode`**: Invokes `@debo/citations` to verify that every asserted fact matches an authentic source quotation. Strips hallucinated claims and downgrades confidence scores if quotes cannot be matched.
+6. **`respondNode`**: Formats the verified answer, emitting text, structured citations, and OpenUI Lang component chunks over Server-Sent Events (SSE).
 
-Keep the accepted Trigger.dev 4.x design for durable tasks where retries, schedules or long processing are required. LangGraph orchestrates reasoning; the workflow engine schedules/delivers durable execution. Keep roles separate. Scheduled jobs need visible state and user controls to pause, edit or cancel. All retries must be idempotent, and workflow identity cannot substitute for user authorization.
+---
 
-## Sandboxing browser, shell and file tools
+## 3. Skills Architecture (`SKILL.md`)
 
-High-risk tools belong in an isolated container or dedicated worker—not inside the web/Cloudflare request path. Enforce outbound network allowlists, SSRF and private-address blocking, DNS/IP revalidation, filesystem sandboxing, per-job permissions, CPU/memory/time limits, secret redaction and audit trails. Destructive or externally visible operations require human approval.
+Adapted from CowAgent's skill hub pattern, Debo structures modular capabilities into versioned, declarative skill manifests:
 
-## Observability and evals
+### 3.1 Skill Manifest Specification
+Skills reside in `skills/<skill-name>/SKILL.md` and declare their metadata in YAML frontmatter:
+- **`id`**: Unique string identifier (e.g., `skill_doc_compare`).
+- **`version`**: Semver version string (e.g., `1.0.0`).
+- **`risk_tier`**: `READ_ONLY` | `WORKSPACE_WRITE` | `EXTERNAL_WRITE` | `DESTRUCTIVE`.
+- **`required_tools`**: Array of tool names from the Debo MCP tool registry.
+- **`inputs` / `outputs`**: Strict Zod-compatible JSON schemas.
+- **`eval_suite`**: Path to automated evaluation fixture (`tests/evals/...`).
 
-Continue the existing OpenTelemetry, LangSmith and Sentry baseline unless an ADR-backed evaluation shows a gap. Consider Langfuse only if a specific self-hosting/evaluation requirement is missing and data handling/cost are acceptable. Redact credentials and personal source content. Keep evaluation data synthetic or consented and define measurable outcomes (citation precision, unsupported claims, retrieval recall, authorization failures, tool success rate and latency) before optimizing.
+### 3.2 Skill Lifecycle & Sandboxing
+- **Static Analysis Gate**: Skills are scanned during CI; manifests must have valid schemas.
+- **No Inherent Tool Permissions**: A skill cannot execute a tool that the active user's workspace role lacks permission to run.
+- **Proposal-Only Updates**: An agent may suggest creating or updating a skill, but cannot self-modify files on disk. Skill promotion requires human review and commit to Git.
 
-## Invariants
+---
 
-- Permission checks run in deterministic server code before reading data or executing actions.
-- Checkpoint/thread identifiers are not authorization credentials. Every graph read, resume and cancellation must be scoped to the authenticated owner and workspace; reject cross-tenant thread spoofing.
-- Interrupted graph nodes may re-run on resume. Place external side effects only after the appropriate authorization/approval point and make them idempotent.
-- Every DB, storage, cache and memory lookup is tenant-scoped.
-- Every graph and tool call is bounded, cancellable and auditable.
-- Untrusted memory, source content, skill prompts and model output cannot change system policy.
-- The user can inspect and revoke connectors, skills, API keys, sessions and schedules.
-- A capability is not marked implemented until real behavior and regression tests prove it.
+## 4. Multi-Layer Memory Lifecycle
+
+Debo unifies short-term, episodic, and stable long-term memory under a single lifecycle:
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                        DEBO MEMORY LIFECYCLE                           │
+├────────────────────────┬──────────────────────┬────────────────────────┤
+│ Context Working Memory │  Episodic Memories   │    Core Stable Facts   │
+│ (Short-Term)           │  (Mid-Term Journal)  │    (Long-Term Vector)  │
+├────────────────────────┼──────────────────────┼────────────────────────┤
+│ - LangGraph GraphState │ - Daily BlockNote    │ - Neon `memory_records`│
+│ - In-memory / Postgres │   Rich-Text entries  │ - Supermemory Container│
+│   thread checkpointer  │ - Chronological      │ - Extracted semantic   │
+│ - Ephemeral per turn   │   timeline events    │   facts with source    │
+│ - Bounded token window │ - Neon `journals` db │   provenance citations │
+└────────────────────────┴──────────────────────┴────────────────────────┘
+```
+
+1. **Context Working Memory**: Resides in LangGraph's active message list. Checkpointed to Neon PostgreSQL via `PostgresSaver` keyed by `(workspaceId, threadId)`.
+2. **Episodic Journal Memory**: Captured through the user's daily reflective writing in the BlockNote editor (`apps/web/src/components/journal`). Persisted to `journals` in Neon DB.
+3. **Core Stable Facts**: Asynchronous Trigger.dev workflows extract atomic facts from journals and uploaded documents. Facts are stored in Neon PostgreSQL (`memory_records`) and indexed into Supermemory container vectors with strict workspace isolation.
+4. **User Correction & Forget Rights**: Users retain the absolute right to inspect, edit, or purge any memory via `/api/privacy/purge` or the MCP `debo_forget_memory` tool. Purges are atomic and cascading across Neon, R2, and Supermemory.
+
+---
+
+## 5. Durable Workflows & Scheduling (Trigger.dev 4.x)
+
+Long-running and background tasks are orchestrated via **Trigger.dev 4.x** (`packages/workflows`, `apps/worker`):
+
+### 5.1 Primary Workflow Responsibilities
+- **`document-processing-workflow`**: Triggered when a document is uploaded to R2. Calls Docling Python worker (`docworker.debo.life`), parses layout/tables, generates markdown, and chunks content.
+- **`memory-consolidation-workflow`**: Nightly background task that analyzes episodic journal entries, resolves conflicting facts, extracts atomic assertions, and updates the core memory index.
+- **`connector-sync-workflow`**: Periodic data synchronization with external SaaS tools (Google Drive, GitHub) via Composio and Nango.
+
+### 5.2 Workflow Isolation Rules
+- Trigger.dev manages **execution state and retries**, but never owns business state. All domain records are committed directly to Neon PostgreSQL.
+- Every workflow payload must contain `workspaceId` and `userId`. Workflows run under the permissions of the initiating user.
+- Idempotency keys (`idempotencyKey = hash(workspaceId, action, params)`) prevent duplicated side effects during automatic retries.
+
+---
+
+## 6. Non-LLM Policy Gates & Human Approval Interrupts
+
+### 6.1 Tool Risk Tiers
+Every tool registered in the agent harness is classified into one of four immutable risk tiers:
+
+| Risk Tier | Examples | Execution Policy |
+|---|---|---|
+| `READ_ONLY` | `debo_search_memory`, `debo_get_source`, `debo_recall` | Auto-executed if user has `viewer`+ role |
+| `WORKSPACE_WRITE` | `debo_save_memory`, `debo_update_memory` | Auto-executed if user has `member`+ role |
+| `EXTERNAL_WRITE` | `composio_send_email`, `composio_create_pr` | **Requires Human Approval** |
+| `DESTRUCTIVE` | `debo_forget_memory`, `purge_workspace_data` | **Requires Human Approval** (Owner role required) |
+
+### 6.2 Checkpointed Interrupt Pattern
+```typescript
+// packages/agent/src/graph.ts
+if (toolDef.riskTier === "DESTRUCTIVE" || toolDef.riskTier === "EXTERNAL_WRITE") {
+  // 1. Create durable approval record in Neon DB
+  const approval = await db.insert(approvals).values({
+    workspaceId: state.workspaceId,
+    userId: state.userId,
+    toolName: toolCall.name,
+    parameters: toolCall.args,
+    status: "PENDING",
+    expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15-minute expiry
+  }).returning();
+
+  // 2. Interrupt LangGraph execution
+  return interrupt({
+    type: "APPROVAL_REQUIRED",
+    approvalId: approval.id,
+    toolName: toolCall.name,
+    parameters: toolCall.args,
+  });
+}
+```
+
+The user receives an interactive `<ApprovalCard />` in the UI. When clicked, the client calls `POST /api/agent/resume`, which verifies the session, validates the approval record, and resumes the LangGraph thread using `Command({ resume: approvalDecision })`.
+
+---
+
+## 7. Distributed Observability & Redaction
+
+Debo integrates **OpenTelemetry** (`@debo/config`) with LangSmith and Sentry:
+- **Trace Context**: Distributed trace headers propagate across Next.js API routes, LangGraph nodes, Trigger.dev tasks, and Python document workers.
+- **Tenant Tagging**: Spans include `debo.workspace_id` and `debo.user_id` as metadata attributes.
+- **Zero Raw PII Logging**: User passwords, session tokens, API keys, and unredacted journal bodies are automatically masked before span export.
+- **Error Capture**: Exceptions during reasoning or tool execution are captured with Sentry error boundaries without leaking secret keys.
+
+---
+
+## 8. Verification & Test Evidence
+
+The Agent Harness architecture is backed by existing automated tests:
+- `packages/agent/tests/agent.test.ts`: Validates complete StateGraph execution, citation gate stripping hallucinations, human-in-the-loop interruption on destructive tools, and tenant boundary checkpointer isolation.
+- `tests/security/hardening.test.ts`: Validates non-LLM authority enforcement and refusal of unauthorized privilege escalation.

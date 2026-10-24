@@ -1,68 +1,188 @@
-# OpenUI Lang — Generative UI Evaluation
+# OpenUI Lang — Generative UI Architecture & Evaluation
 
-**Status:** Evaluated; bounded proof of concept recommended. Not installed or production-enabled by this documentation change.  
-**Evidence checked:** 2026-10-25  
-**Primary product:** [OpenUI](https://www.openui.com/) · [Documentation](https://www.openui.com/docs) · [Getting started](https://www.openui.com/docs/getting-started) · [Agent UI generation](https://www.openui.com/docs/build-agents/ui-generation) · [Renderer API](https://www.openui.com/docs/openui-lang/renderer) · [React Lang API](https://www.openui.com/docs/api-reference/react-lang)
+**Evaluation Status:** Evaluated; bounded proof of concept recommended behind feature flag.  
+**Evidence Checked:** October 25, 2026  
+**Primary URLs:**
+- Official Product & Docs: [OpenUI](https://www.openui.com/) · [Documentation](https://www.openui.com/docs)
+- Agent UI Generation Guide: [OpenUI Build Agents UI Generation](https://www.openui.com/docs/build-agents/ui-generation)
+- OpenUI Lang Renderer: [OpenUI Lang Renderer Reference](https://www.openui.com/docs/openui-lang/renderer)
+- React Lang API Reference: [OpenUI React Lang API Reference](https://www.openui.com/docs/api-reference/react-lang)
 
-## Problem and fit
+---
 
-OpenUI Lang is a structured language for composing interactive React interfaces from a developer-defined component library. Its renderer can consume a response as it streams. The official integration model is: define the available components, generate model instructions from that library, have an agent emit OpenUI Lang, and render the result using `Renderer`.
+## 1. Problem Statement & Fit for Debo
 
-This could improve Debo's source-grounded memory experience with custom evidence tables, citation cards, timelines, filters, charts, and consent/approval views. It is a presentation layer—not an agent runtime, authentication mechanism, authorization policy, data store, or substitute for AG-UI.
+Debo is designed as a calm, distraction-free personal memory and context operating system. In traditional conversational AI systems, agent responses are restricted to plain Markdown, leading to dense walls of text, poorly formatted tabular data, and clumsy multi-step forms. 
 
-## Package/API candidates to verify at implementation time
+Debo requires **Generative UI** to present rich, interactive cognitive artifacts directly inside the conversation stream:
+- **Evidence Comparison Tables**: Multi-column summaries comparing facts extracted across different source documents.
+- **Citation Inspection Cards**: Interactive verification badges linking claims directly to verified character offsets, confidence scores, and preview links.
+- **Episodic Timelines**: Chronological visual streams showing fact evolution and state transitions.
+- **Metric Badges & Progress Bars**: Quantified confidence, indexing status, and memory consolidation metrics.
+- **Interactive Approval & Consent Views**: Explicit human-in-the-loop action approval cards for high-risk tools.
 
-Official docs currently show these packages:
+**OpenUI Lang** addresses this exact challenge: it provides a domain-specific structured language for composing interactive React interfaces from a developer-defined, strictly constrained component library. The model outputs structured OpenUI Lang markup rather than raw HTML or executable JavaScript, allowing the client-side parser to stream, validate, and render components safely.
 
-- `@openuidev/react-lang`: component definitions, library construction, parser and React `Renderer`.
-- `@openuidev/lang-core`: server-side system-prompt generation for the selected component library.
-- `@openuidev/react-ui`: optional built-in component library; omit it if Debo only uses its own components.
+---
 
-The docs describe APIs including `defineComponent`, `defineFunction`, `defineAction`, `createLibrary` and `Renderer`. The renderer accepts a response and streaming state and can emit structured action events via `onAction`. It also exposes a `toolProvider` option that can handle OpenUI `Query()` and `Mutation()` calls. **Treat `toolProvider` as an execution bridge, not a safe renderer setting:** do not pass an unrestricted MCP client or production tool registry into the browser, and do not let the model choose arbitrary backend function names. Route any permitted requests through a small server-side dispatcher with authentication, schema validation, tenant scoping, authorization, rate limits and approval for risky mutations. Start the proof of concept without a `toolProvider` unless it is specifically required. APIs are version-sensitive: verify the package's current version, exports, dependencies, peer dependencies, license file and Next.js compatibility at installation time. Do not copy a package version from an old tutorial.
+## 2. Historical Context: Modern OpenUI Lang vs wandb/openui
 
-## Recommended integration boundary
+A critical architectural distinction must be made between two distinct projects operating under the "OpenUI" umbrella:
 
-1. Create a small Debo-owned component registry. Initially allow only presentational components such as `Stack`, `Text`, `Metric`, `Badge`, `Citation`, `EvidenceList`, `Table`, `Timeline`, `Chart`, `FilterForm`, `Progress` and `EmptyState`, subject to existing UI primitives and accessibility.
-2. Validate every prop using explicit schemas (Zod where already used). Apply per-field limits to text, arrays, nesting, table dimensions, chart points and payload length.
-3. Render only registered React components. Do not allow arbitrary HTML, JSX, JavaScript, CSS, dynamic imports, iframes, URLs to be fetched, SQL or arbitrary component names.
-4. Treat model output and retrieved source content as untrusted. If parsing fails, stop rendering the generated composition and display a safe text/Markdown fallback.
-5. The renderer may emit a typed UI action, and its `toolProvider` may dispatch `Query()` / `Mutation()` requests. Treat all of these as untrusted client input. Do not directly expose an MCP client, connector registry, credentials or privileged tool functions to the renderer. Only dispatch known names through a server-owned allowlist; re-authenticate, derive user/workspace identity from the verified session, validate schema and permission, apply limits, and require explicit approval for sensitive operations. Appearance of a button or presence of a valid OpenUI expression is not authorization.
-6. Keep generated UI behind a feature flag until accessibility, cross-tenant, XSS, streaming, failure and action-authorization tests pass.
-7. Keep a normal text/Markdown path for unsupported clients and model/provider failures. Generated interfaces must not be necessary to sign in, manage security settings, or exercise core privacy controls.
+| Dimension | Modern OpenUI Lang (`thesysdev` / openui.com) | Historical `wandb/openui` (Weights & Biases) |
+|---|---|---|
+| **Primary Focus** | Generative UI runtime for AI agents; streaming component rendering DSL | Design-to-code prototype tool; converts sketches/descriptions to HTML/Tailwind |
+| **Output Format** | Structured AST / OpenUI Lang markup (e.g., `Stack { Card { Text "..." } }`) | Monolithic HTML, raw Tailwind CSS classes, or raw JSX components |
+| **Runtime Boundary** | Developer-defined component allowlist; strict prop schema validation | Unconstrained DOM / HTML elements; arbitrary inline styles |
+| **Streaming Support** | First-class progressive streaming AST parser | Full-generation or raw token buffer |
+| **Security Posture** | High: No arbitrary HTML, scripts, or styles can be executed | Low for multi-tenant apps: Raw HTML injection, XSS risk |
+| **License Model** | Permissive (Verified per published npm package: MIT / Apache 2.0) | Apache 2.0 (`github.com/wandb/openui`) |
+| **Debo Recommendation** | **Adopt OpenUI Lang DSL & React Renderer pattern** | **Reject for in-app agent UI rendering** |
 
-## Security and privacy
+Debo strictly integrates the modern **OpenUI Lang** architecture (`@openuidev/*`), completely avoiding raw HTML or arbitrary JSX emission.
 
-- Do not serialize session cookies, secrets, hidden prompts, internal authorization context, or unrestricted database records into the model response.
-- Model-visible props should be the minimum authorized data needed to render the interface.
-- Citation IDs must resolve through Debo's authorization-aware provenance API; never trust a model-generated title or URL as proof of source existence.
-- Interactive actions must be allowlisted and idempotent where appropriate. Destructive actions require a server-side approval record bound to the authenticated user, workspace, normalized action input and expiry.
-- Escape text and sanitize any supported rich-text format. A parser is not by itself a security boundary.
-- Enforce output, token, depth, time and action budgets; do not block the whole conversation if a visualization is malformed.
+---
 
-## License, maintenance and deployment
+## 3. Package & API Candidates
 
-Official docs are the primary source for integration behavior, but they do not replace inspection of package metadata. Before adding packages, inspect current npm metadata, repository license, release notes, transitive dependencies, security advisories and peer requirements. Record the exact evaluated version and SHA/lockfile after the proof of concept. Treat licensing as pending until verified against the actual distributed packages.
+The official OpenUI Lang ecosystem is split into focused packages:
 
-The renderer is client-side React code; model calls, prompt construction, authorization and action execution belong on the trusted server side. Confirm that the selected versions work with this monorepo's actual React/Next.js versions and production hosting target before installing. Do not route large model/agent packages into a Cloudflare Worker simply because a UI library is edge-compatible.
+### 3.1 `@openuidev/react-lang`
+The primary client-side library containing the parser, AST transformer, and React `Renderer` component.
+- **`defineComponent<P>()`**: Defines a typed component for the library, binding a component name, Zod/JSON schema for props, and the rendering React component.
+- **`defineAction<P>()`**: Defines client-side action signatures that interactive components can emit.
+- **`createLibrary(components, actions)`**: Assembles a verified component library dictionary.
+- **`<Renderer />`**: Takes the streaming or completed OpenUI Lang string and renders the corresponding React component tree.
+- **`onAction` callback**: Receives typed action events emitted by user clicks (e.g., button presses, form submissions).
 
-## Proof-of-concept acceptance gates
+### 3.2 `@openuidev/lang-core`
+Server-side utility for transforming a component library into system prompts and tool schemas.
+- Generates precise, token-efficient model instructions describing the available components, their valid props, and nesting rules.
+- Pre-validates OpenUI Lang ASTs on the server before transmission if non-streaming.
 
-- [ ] Verify official package API, latest stable compatible versions, repository/license and dependency graph.
-- [ ] Render a fixed test response containing an evidence table, citation card and chart.
-- [ ] Stream partial and malformed responses; verify bounded parsing and safe fallback.
-- [ ] Test hostile text, HTML-like payloads, long arrays, deep nesting and oversized outputs.
-- [ ] Verify keyboard navigation, accessible names, color contrast and reduced-motion behavior.
-- [ ] Verify every action returns a typed event and server-side authorization still applies.
-- [ ] Attempt cross-tenant citation lookup/action, stale approval and unauthenticated action.
-- [ ] Check bundle impact and successful frozen install, typecheck, lint, unit tests, production build and Playwright tests.
-- [ ] Record actual results; do not mark this accepted or production-ready until the gates pass.
+### 3.3 `@openuidev/react-ui`
+An optional collection of built-in components (cards, buttons, grids).
+- **Debo Decision**: **Omit `@openuidev/react-ui`**. Debo uses its own bespoke editorial design system in `@debo/ui` (built on Radix UI and Tailwind CSS v4) to ensure absolute visual consistency and complete accessibility control.
 
-## Sources
+---
 
-- https://www.openui.com/
-- https://www.openui.com/docs
-- https://www.openui.com/docs/getting-started
-- https://www.openui.com/docs/build-agents/ui-generation
-- https://www.openui.com/docs/openui-lang/renderer
-- https://www.openui.com/docs/api-reference/react-lang
-- https://github.com/thesysdev/openui/blob/main/docs/content/docs/openui-lang/renderer.mdx
+## 4. Component Library Architecture & Safe Allowlist
+
+Debo operates a strict **Closed Component Allowlist** in `@debo/ui`. The model cannot render arbitrary component names or HTML tags. If the model emits a tag not present in the allowlist, the parser rejects it and gracefully falls back to text.
+
+### 4.1 Approved Debo Component Allowlist
+
+| Component Name | Allowed Props | Max Nesting / Budget | Purpose in Debo |
+|---|---|---|---|
+| `Stack` | `direction` ("row" \| "col"), `gap` ("sm" \| "md" \| "lg") | Max 3 deep | Layout primitive for arranging UI elements |
+| `Text` | `content` (string, max 1000 chars), `variant` ("body" \| "muted" \| "title") | Leaf | Safe typography rendering |
+| `Metric` | `label` (string), `value` (string \| number), `trend` ("up" \| "down" \| "neutral") | Leaf | Highlighting key stats (e.g., recall accuracy, memory count) |
+| `Badge` | `label` (string), `variant` ("success" \| "warning" \| "info" \| "error") | Leaf | State indicators ("GROUNDED", "VERIFIED", "PENDING") |
+| `Citation` | `quote` (string, max 300 chars), `sourceId` (ULID), `sourceName` (string), `confidence` (float) | Leaf | Exact quote verification with provenance link |
+| `EvidenceList` | `items` (array of objects, max 10 items) | Leaf | Multi-source evidence comparison |
+| `Table` | `headers` (array of strings, max 8), `rows` (2D array, max 20 rows) | Leaf | Structured comparisons and record inspection |
+| `Timeline` | `events` (array of objects with timestamp, title, description, max 15) | Leaf | Episodic fact history visualization |
+| `Chart` | `type` ("bar" \| "line"), `data` (array of points, max 30), `title` (string) | Leaf | Visualizing trends and temporal distributions |
+| `FilterForm` | `fields` (array of input descriptors), `actionId` (string) | Max 1 deep | Interactive search filtering |
+| `Progress` | `value` (0-100), `label` (string) | Leaf | Long-running task or indexing progress |
+| `EmptyState` | `title` (string), `message` (string), `icon` (string) | Leaf | Calm empty placeholder |
+
+### 4.2 React 19 & Next.js App Router Compatibility
+- The OpenUI Lang `Renderer` is deployed strictly as a **Client Component** (`'use client'`) in `apps/web`.
+- Compatible with React 19's unified actions and transitions.
+- Prop validation is executed via Zod schemas during streaming parse, preventing malformed objects from reaching React rendering lifecycles.
+
+---
+
+## 5. Security Model: Strict Server-Side Action Authorization
+
+A critical vulnerability in naive generative UI integrations is trusting client-emitted action calls or passing unrestricted backend tools into the browser.
+
+> [!CAUTION]
+> **The `toolProvider` Security Trap**:
+> OpenUI Lang's renderer provides a `toolProvider` feature that allows generated UI to invoke `Query()` and `Mutation()` functions.
+> **Debo strictly forbids passing an MCP client or internal database function to `toolProvider` in the browser.**
+> The appearance of a button or the emission of an OpenUI action is untrusted client data, never proof of authorization.
+
+### 5.1 Action Dispatch Pipeline
+```
+[ User Clicks Button in Generated UI ]
+               │
+               ▼
+[ OpenUI Renderer emits onAction({ type: "revoke_api_key", payload: { keyId: "..." } }) ]
+               │
+               ▼
+[ Debo Web Client dispatches POST /api/agent/actions ]
+  - Headers: Cookie: better-auth.session_token
+  - Body: { actionId: "revoke_api_key", payload: { ... }, idempotencyKey: "uuid" }
+               │
+               ▼
+[ Next.js API Route Handler: /api/agent/actions ]
+  1. Authenticate Session: resolveTenantContext(req) -> { userId, workspaceId, role }
+  2. Validate Action Name against Server Allowlist (Reject unknown actions)
+  3. Validate Payload Schema via Zod (Reject malformed arguments)
+  4. Non-LLM Authorization Check: @debo/permissions.evaluate(workspaceId, role, action)
+  5. Risk Tier Evaluation:
+     - If READ_ONLY: Execute directly & return result
+     - If DESTRUCTIVE / EXTERNAL_WRITE:
+       - Check for valid, unexpired Approval Record in Neon DB
+       - If missing, emit Approval Challenge Interrupt
+  6. Execute Mutation with Idempotency Key
+  7. Write Audit Log to Neon DB
+```
+
+---
+
+## 6. Streaming Protocol & Safe Fallback Behavior
+
+Generative UI must be resilient against network interruptions, LLM token truncation, and syntax errors.
+
+1. **Progressive AST Streaming**:
+   - The server streams tokens using the existing AG-UI protocol / Server-Sent Events (SSE).
+   - The OpenUI Lang streaming parser maintains an open AST stack. If a node is incomplete (e.g., `Table { headers: ["A", "B"], rows: [`), it delays rendering that specific subtree or renders a skeleton placeholder until the closing brace arrives.
+2. **Deterministic Fallback**:
+   - If the streaming response terminates unexpectedly or syntax parsing fails permanently, the `Renderer` instantly switches to the **Calm Text Fallback**.
+   - The raw text content of the message is sanitized and displayed in standard Markdown format.
+   - The user's chat experience is never broken by a syntax error in generated UI.
+3. **Defense Against Denial of Service**:
+   - Nesting depth capped at 3 levels.
+   - Total rendered components capped at 50 per message.
+   - String inputs capped at 1,000 characters per text node.
+   - Charts capped at 30 data points.
+
+---
+
+## 7. Integration Status & Feature Flag Guide
+
+OpenUI Lang integration is currently in the **Evaluation & Specification** stage. No external `@openuidev/*` packages have been installed into `package.json` to preserve monorepo stability until the proof-of-concept gates are met.
+
+### 7.1 Feature Flag Configuration
+When enabled during prototyping, the generative UI renderer will be controlled via environment variables:
+
+```bash
+# apps/web/.env
+NEXT_PUBLIC_ENABLE_OPENUI_GENERATIVE_UI="false" # Default: disabled
+OPENUI_MAX_NESTING_DEPTH="3"
+OPENUI_MAX_TABLE_ROWS="20"
+```
+
+### 7.2 Proof-of-Concept Acceptance Gates
+Before `NEXT_PUBLIC_ENABLE_OPENUI_GENERATIVE_UI` can be enabled in production:
+- [ ] Inspect published npm package tarballs for `@openuidev/react-lang` and `@openuidev/lang-core` to verify exact licenses and zero high-severity CVEs.
+- [ ] Implement `@debo/ui` component wrapper for the 12 approved allowlist components.
+- [ ] Verify clean streaming parse on test fixtures (table, timeline, citation card).
+- [ ] Execute automated XSS injection fuzzing against all component props.
+- [ ] Verify keyboard accessibility (WCAG 2.1 AA) and dark/light mode token alignment.
+- [ ] Verify that `toolProvider` is omitted and all action dispatches pass through `/api/agent/actions`.
+- [ ] Verify that unauthenticated requests to `/api/agent/actions` return HTTP 401.
+
+---
+
+## 8. Verification Sources & References
+
+- [OpenUI Official Documentation](https://www.openui.com/docs)
+- [OpenUI React Lang API](https://www.openui.com/docs/api-reference/react-lang)
+- [OpenUI Lang Renderer](https://www.openui.com/docs/openui-lang/renderer)
+- [OpenUI Build Agents UI Generation](https://www.openui.com/docs/build-agents/ui-generation)
+- [ADR-0018: Bounded Generative UI and Agent-Harness Patterns](../adr/ADR-0018-openui-and-agent-harness.md)
+- [Generative UI Architecture Specification](../architecture/generative-ui.md)

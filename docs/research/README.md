@@ -4,10 +4,10 @@ Debo follows a **Research-Before-Architecture** process. Research pages are deci
 
 ## 1. Current Research Index
 
-- [OpenUI Lang](openui.md) — bounded generative UI renderer evaluation; implementation is pending.
-- [CowAgent](cowagent.md) — agent-harness pattern review and safe adaptation plan.
-- [OSS Integration Scorecard](oss-integration-scorecard.md) — selected, prototype, deferred and rejected OSS candidates with adoption gates.
-- [LangGraph JS](langgraph.md), [assistant-ui](assistant-ui.md), [AG-UI](ag-ui.md), [Composio](composio.md), [Docling](docling.md), and other evaluations remain useful background; verify versions and capabilities again when implementing.
+- [OpenUI Lang Architecture & Evaluation](openui.md) — Comprehensive analysis of modern OpenUI Lang (`@openuidev/*`), AST streaming parser, React 19 compatibility, closed component allowlist in `@debo/ui`, strict server-side action authorization, contrast with historical `wandb/openui`, and feature-flagged rollout.
+- [CowAgent Pattern Review & Adaptation Plan](cowagent.md) — Detailed analysis of `zhayujie/CowAgent` (Channels, Core, Skills, Memory, Scheduler), mapping capabilities to LangGraph JS, Trigger.dev, and the Debo `MemoryProvider`, while rejecting unsafe local shell execution for multi-tenant cloud environments.
+- [Comprehensive OSS Integration Scorecard](oss-integration-scorecard.md) — Full evaluation of 18 technology domains (Generative UI, Agent Orchestration, Model Integrations, Streaming, Chat UI, Connectors, Durable Workflows, Evals, E2E Tests, UI Primitives, Schema Validation, Vector Retrieval, Document Parsing, Observability, MCP, Browser Agents, Sync, and Security Scanning) with licenses, operational burdens, decisions (Adopt/Adapt/Defer/Reject), and exit strategies.
+- Background evaluations: [LangGraph JS](langgraph.md), [assistant-ui](assistant-ui.md), [AG-UI](ag-ui.md), [Composio](composio.md), [Docling](docling.md), [Supermemory](supermemory.md), [Trigger.dev](trigger-dev.md), [Stagehand](stagehand.md), and [MCP SDK](mcp-sdk.md).
 
 These new OpenUI/CowAgent documents are research artifacts, not proof that the packages are installed, features implemented, or production verified.
 

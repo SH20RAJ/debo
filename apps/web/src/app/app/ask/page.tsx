@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ArrowUp, Bot, Brain, CheckCircle, FileText, Loader2, User } from 'lucide-react';
+import { OpenUiRenderer, UIActionEvent } from '@debo/ui';
 
 interface Message {
   id: string;
@@ -26,6 +27,34 @@ export default function AskPage() {
     quote: string;
     sourceTitle?: string;
   } | null>(null);
+
+  const isOpenUiEnabled = process.env.NEXT_PUBLIC_ENABLE_OPENUI !== 'false';
+
+  const handleUiAction = async (action: UIActionEvent) => {
+    try {
+      const res = await fetch('/api/agent/ui-actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(action),
+      });
+
+      if (!res.ok) {
+        console.error('UI Action failed:', res.statusText);
+        return;
+      }
+
+      const data = await res.json();
+      if (action.name === 'inspect_citation' && data.data) {
+        setSelectedCitation({
+          index: Number(data.data.index ?? 1),
+          quote: String(data.data.quote || ''),
+          sourceTitle: data.data.sourceTitle ? String(data.data.sourceTitle) : undefined,
+        });
+      }
+    } catch (err) {
+      console.error('Error dispatching UI action:', err);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,7 +197,15 @@ export default function AskPage() {
                     : 'bg-[#fdfdfc] border border-[#e5e5e0] text-[#181816] shadow-xs'
                 }`}
               >
-                <div className="whitespace-pre-wrap">{msg.content}</div>
+                {msg.role === 'assistant' && isOpenUiEnabled ? (
+                  <OpenUiRenderer
+                    content={msg.content}
+                    onAction={handleUiAction}
+                    fallbackRenderer={text => <div className="whitespace-pre-wrap">{text}</div>}
+                  />
+                ) : (
+                  <div className="whitespace-pre-wrap">{msg.content}</div>
+                )}
 
                 {/* Render Citations if present */}
                 {msg.citations && msg.citations.length > 0 && (

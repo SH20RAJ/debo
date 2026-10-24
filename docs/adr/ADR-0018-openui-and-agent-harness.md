@@ -8,6 +8,14 @@
 
 Debo's current architecture specifies LangGraph JS as the agent runtime, AG-UI as the agent-to-UI protocol boundary, a Debo-owned Radix/Tailwind design system, Trigger.dev for durable workflows, and provider abstractions for memory and connectors. OpenUI Lang offers a way for models to compose interactive UI from a defined component library. CowAgent is a useful reference for planner/skills/memory/tool/knowledge integration, but it is a separate, Python-oriented application with powerful local tools.
 
+This decision is supported by the following research, architectural, and security documents:
+- [OpenUI Lang Architecture & Evaluation](../research/openui.md)
+- [CowAgent Pattern Review & Adaptation Plan](../research/cowagent.md)
+- [Comprehensive OSS Integration Scorecard](../research/oss-integration-scorecard.md)
+- [Generative UI Architecture Specification](../architecture/generative-ui.md)
+- [Agent Harness Architecture Specification](../architecture/agent-harness.md)
+- [Security: Generated UI, Agent Skills & Tool Execution](../security/generated-ui-and-skills.md)
+
 The repository needs evidence-based evolution—not a parallel framework for every feature. Reported production authentication and mock behavior must be fixed before exposing more generated interactions.
 
 ## Proposed decision

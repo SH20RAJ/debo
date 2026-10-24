@@ -16,8 +16,10 @@
     "@debo/memory": "workspace:*",
     "@debo/permissions": "workspace:*",
     "@debo/types": "workspace:*",
+    "@debo/workflows": "workspace:*",
     "@langchain/core": "^1.2.14",
-    "@langchain/langgraph": "^1.4.19"
+    "@langchain/langgraph": "^1.4.19",
+    "zod": "^3.24.1"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
