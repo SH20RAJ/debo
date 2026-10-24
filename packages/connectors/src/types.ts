@@ -1,5 +1,7 @@
 import type { TenantContext } from '@debo/types';
 
+export type FetchFunction = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
 export type ConnectorCategory = 'productivity' | 'communication' | 'developer' | 'crm';
 
 export interface ConnectorToolDefinition {

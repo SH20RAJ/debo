@@ -5,11 +5,13 @@ import {
   ConnectorToolDefinition,
   ExecuteActionParams,
   ExecuteActionResult,
+  FetchFunction,
 } from './types';
 
 export interface ComposioClientConfig {
   apiKey?: string;
   baseUrl?: string;
+  fetchFn?: FetchFunction;
 }
 
 export class ComposioConnector implements ActionConnector {
@@ -18,6 +20,7 @@ export class ComposioConnector implements ActionConnector {
   public readonly category: ConnectorCategory;
   public readonly clientConfig: ComposioClientConfig;
   private tools: Map<string, ConnectorToolDefinition> = new Map();
+  private readonly fetch: FetchFunction;
 
   public get config(): ComposioClientConfig {
     return this.clientConfig;
@@ -34,6 +37,7 @@ export class ComposioConnector implements ActionConnector {
     this.displayName = displayName;
     this.category = category;
     this.clientConfig = clientConfig;
+    this.fetch = clientConfig.fetchFn || globalThis.fetch;
 
     if (customTools) {
       for (const t of customTools) {
@@ -134,11 +138,46 @@ export class ComposioConnector implements ActionConnector {
       );
     }
 
-    // Mock/dry-run or real dispatch using clientConfig
+    // Dispatch to real Composio API when apiKey is provided, otherwise run local dry-run
+    const apiKey = this.clientConfig.apiKey || process.env.COMPOSIO_API_KEY;
+    if (apiKey) {
+      const baseUrl = (this.clientConfig.baseUrl || 'https://backend.composio.dev/api/v1').replace(/\/+$/, '');
+      const res = await this.fetch(`${baseUrl}/actions/execute`, {
+        method: 'POST',
+        headers: {
+          'x-api-key': apiKey,
+          'Content-Type': 'application/json',
+          'User-Agent': 'Debo-Connector-Composio/1.0',
+        },
+        body: JSON.stringify({
+          action: params.toolName,
+          params: params.parameters,
+          connectedAccountId: params.connectionId,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => 'Composio dispatch failed');
+        return {
+          success: false,
+          errorMessage: `Composio API error (${res.status}): ${errText}`,
+          rawResponseStatus: res.status,
+        };
+      }
+
+      const resData = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      return {
+        success: true,
+        data: resData,
+        rawResponseStatus: res.status,
+      };
+    }
+
     return {
       success: true,
       data: {
         executed: true,
+        dryRun: true,
         connector: this.slug,
         tool: params.toolName,
         connectionId: params.connectionId,

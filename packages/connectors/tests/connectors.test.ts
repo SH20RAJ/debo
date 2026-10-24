@@ -127,6 +127,44 @@ describe('@debo/connectors subsystem', () => {
       ).rejects.toThrow(TenantMismatchError);
     });
 
+    it('dispatches real HTTP requests to Composio API when apiKey is provided', async () => {
+      let capturedUrl = '';
+      let capturedHeaders: any = {};
+      let capturedBody: any = null;
+
+      const mockFetch = async (url: any, init?: any): Promise<Response> => {
+        capturedUrl = url.toString();
+        capturedHeaders = init?.headers;
+        capturedBody = JSON.parse(init?.body as string);
+
+        return new Response(
+          JSON.stringify({
+            data: { issue_id: 101, title: 'Bug report', state: 'open' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const connector = new ComposioConnector('github', 'GitHub', 'developer', {
+        apiKey: 'comp_test_key_123',
+        fetchFn: mockFetch,
+      });
+
+      const res = await connector.executeAction({
+        context,
+        connectionId: 'conn_gh_real',
+        toolName: 'get_issue',
+        parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 101 },
+      });
+
+      expect(res.success).toBe(true);
+      expect(capturedUrl).toContain('/actions/execute');
+      expect(capturedHeaders['x-api-key']).toBe('comp_test_key_123');
+      expect(capturedBody.action).toBe('get_issue');
+      expect(capturedBody.connectedAccountId).toBe('conn_gh_real');
+      expect(res.data?.data?.issue_id).toBe(101);
+    });
+
     it('rejects execution on disconnected/revoked connections', async () => {
       const cal = new ComposioConnector('google-calendar', 'Google Calendar', 'productivity');
       const registry = new ConnectorRegistry();
@@ -164,6 +202,49 @@ describe('@debo/connectors subsystem', () => {
       const syncResult = await nango.sync(context, 'con_slack_123', 'messages');
       expect(syncResult.recordsFetched).toBeGreaterThan(0);
       expect(syncResult.data[0]?.workspaceId).toBe('ws_alpha');
+    });
+
+    it('dispatches real HTTP requests to Nango API when secretKey is provided', async () => {
+      let capturedUrl = '';
+      let capturedHeaders: any = {};
+
+      const mockFetch = async (url: any, init?: any): Promise<Response> => {
+        capturedUrl = url.toString();
+        capturedHeaders = init?.headers;
+
+        return new Response(
+          JSON.stringify({
+            records: [
+              { id: 'msg_1', text: 'Hello team', channel: 'general' },
+              { id: 'msg_2', text: 'Sprint kickoff', channel: 'general' },
+            ],
+            next_cursor: 'cur_next_page',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const nango = new NangoConnector('slack', 'Slack', {
+        secretKey: 'nango_sk_test_7788',
+        fetchFn: mockFetch,
+      });
+
+      const context: TenantContext = {
+        workspaceId: 'ws_prod',
+        userId: 'usr_charlie',
+        role: 'member',
+      };
+
+      const res = await nango.sync(context, 'con_slack_live', 'messages', 'cur_prev_page');
+
+      expect(capturedUrl).toContain('/sync/records?model=messages&cursor=cur_prev_page');
+      expect(capturedHeaders['Authorization']).toBe('Bearer nango_sk_test_7788');
+      expect(capturedHeaders['Connection-Id']).toBe('con_slack_live');
+      expect(capturedHeaders['Provider-Config-Key']).toBe('slack');
+      expect(res.recordsFetched).toBe(2);
+      expect(res.hasMore).toBe(true);
+      expect(res.nextCursor).toBe('cur_next_page');
+      expect(res.data[0]?.workspaceId).toBe('ws_prod');
     });
   });
 
