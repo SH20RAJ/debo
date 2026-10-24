@@ -67,3 +67,26 @@ The service deployments also need their own production config, including `DATABA
 4. Finish service-by-service auth, tenant isolation, request validation, rate limiting, and safe-error audit.
 5. Complete privacy export/purge workflows and confirm storage/memory-provider deletion.
 6. Smoke-test sign-in/signup, journal CRUD, memory indexing, Ask Debo, workspace switching, MCP auth and all deployment origins.
+
+## Privacy export/purge fail-closed follow-up — 2026-10-25
+
+### Source finding
+The main-branch export route returned a JSON bundle containing journal entries only, while the privacy specification requires original R2 files, relational metadata, and memory graph data. The main-branch purge route deleted journal entries only and returned `success: true`, despite the documented erasure boundary spanning PostgreSQL, R2, Supermemory, and connected providers. The privacy settings UI described both controls as complete operations. This is a user-trust and data-loss risk, not merely a missing feature.
+
+### Candidate changes
+Branch: `audit/privacy-export-purge-fail-closed-2026-10-25`
+
+- Both owner-authenticated endpoints now return HTTP 501 with explicit `NOT_IMPLEMENTED` responses until complete multi-store workflows exist; they do not access the journal repository or mutate data.
+- The privacy settings page disables export and purge controls and explains why they are unavailable.
+- Added `apps/web/tests/privacy-routes.test.ts` to assert owner authorization, 501 responses, and no journal-repository access.
+
+These changes are on a candidate branch only. They have not been merged into `main`.
+
+### Verification and blockers
+- Source-level review confirms the new handlers no longer import or call `getJournalRepository()`; the regression tests assert that the repository is not called.
+- Tests, typecheck, lint, and build have **not** run. The environment has Node.js 22 but no Bun, and `git ls-remote` fails because DNS cannot resolve `github.com`.
+- GitHub Actions queries filtered to current main SHA `73d73da1af6806355cde03df8814f1e4e71689a7` and candidate SHAs returned zero runs. The repository does have historical runs (283 returned by the unfiltered endpoint); the newest listed run was `Verify Debo` run `36023335869`, failed on 2026-09-24 for older SHA `a0272adea567616c65e63d97d9e495fd597b0e2a`.
+- **Status: unverified candidate.** Keep this branch unmerged until the new tests and all required build gates pass.
+
+### Follow-up required before enabling these controls
+Implement a complete export/purge service with durable job tracking, idempotent retries, canonical database enumeration, R2 object lifecycle handling, Supermemory deletion, connected-provider revocation/deletion where supported, audit records, and integration tests that prove both zero residual records and complete export coverage. Do not re-enable the UI based only on unit tests.
