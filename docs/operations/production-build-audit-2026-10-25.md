@@ -93,3 +93,17 @@ These changes are candidate-only. They have not been merged into `main`.
 4. Finish service-by-service auth, tenant isolation, request validation, rate limiting, and safe-error audit.
 5. Complete privacy export/purge workflows and confirm storage/memory-provider deletion.
 6. Smoke-test sign-in/signup, journal CRUD, memory indexing, Ask Debo, workspace switching, MCP auth and all deployment origins.
+
+
+## Follow-up source audit — malformed memory write acknowledgement (2026-10-25)
+
+The candidate memory branch contained another false-success path in `SupermemoryAdapter.remember()`: JSON parse errors were converted to an empty object, and the adapter fell back to its locally generated request ID. This could surface a malformed/incomplete successful HTTP response as a persisted memory.
+
+Candidate commits:
+- `65a0df2950264bd44a2408818d5d36b810ccf04b` — reject invalid JSON and missing/blank provider IDs.
+- `580a9485898f8761311a797dc95f669ac8a2cf19` — add regression tests for malformed JSON and missing IDs.
+- `cb55d4d438063682c078d830a2298bc628e63e23` — record the finding and verification boundary in `PROJECT_STATUS.md`.
+
+The official [Supermemory memory-creation documentation](https://docs.supermemory.ai/memory-api/creation/adding-memories) describes the current `POST /v3/memories` API and a response containing `id` and `status`. The adapter still calls the `/ns/{namespace}/document` endpoint family; current compatibility is unverified. Do not silently migrate all memory endpoints without checking the search, update, delete, and profile contracts together.
+
+Verification is limited to source assertions. Bun is unavailable, repository DNS/clone access was previously blocked, and no current-head workflow/status evidence has appeared. The new tests, typecheck, lint, full tests, production build, and provider smoke tests have not run. The branch remains a candidate and must not be merged until those checks and the canonical Neon persistence/provenance requirements are addressed.
