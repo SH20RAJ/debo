@@ -1,14 +1,11 @@
 import { createMcpAuthResolver } from '@debo/auth';
 import { DeboMcpServer } from '@debo/mcp';
 import { createDefaultMemoryService } from '@debo/memory';
+import { requireMcpAuthSecret } from './config';
 
 const port = Number(process.env.PORT || process.env.MCP_PORT || 8080);
 const memoryService = createDefaultMemoryService();
-
-const authSecret =
-  process.env.DEBO_MCP_AUTH_SECRET ||
-  process.env.DEBO_INTERNAL_AUTH_SECRET ||
-  'debo-production-mcp-internal-secret-2026';
+const authSecret = requireMcpAuthSecret();
 
 const server = new DeboMcpServer({
   memoryService,
