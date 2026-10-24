@@ -42,7 +42,7 @@ export function createDeboAuth(db: DeboDatabase, config: DeboAuthConfig = {}): a
       throw new Error('BETTER_AUTH_URL must be a valid HTTPS URL without credentials, query, or hash in production.');
     }
 
-    baseURL = parsedBaseURL.toString().replace(/\\/+$/, '');
+    baseURL = parsedBaseURL.toString();
   }
 
   return betterAuth({
