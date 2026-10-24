@@ -209,7 +209,7 @@ function corsHeaders(): HeadersInit {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Workspace-Id, X-User-Id",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
   };
 }
 
@@ -1201,7 +1201,24 @@ async function handleWorkerRequest(req: Request, url: URL): Promise<Response> {
 }
 
 // --- Handler: mcp.debo.life ---
-async function verifyGatewayMcpAuth(req: Request): Promise<{ workspaceId: string; userId: string; role: string; scopes?: string[] } | null> {
+interface GatewayEnv {
+  /** HTTPS origin of the real Next.js application deployment. */
+  DEBO_WEB_APP_ORIGIN?: string;
+  /** HMAC secret for short-lived internal MCP tokens; set as a Worker secret. */
+  DEBO_INTERNAL_AUTH_SECRET?: string;
+}
+
+interface GatewayMcpIdentity {
+  workspaceId: string;
+  userId: string;
+  role: "owner" | "admin" | "member" | "guest";
+  scopes: string[];
+}
+
+async function verifyGatewayMcpAuth(
+  req: Request,
+  env: GatewayEnv,
+): Promise<GatewayMcpIdentity | null> {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return null;
@@ -1209,39 +1226,9 @@ async function verifyGatewayMcpAuth(req: Request): Promise<{ workspaceId: string
   const token = authHeader.slice(7).trim();
   if (!token) return null;
 
-  // 1. Better Auth API Keys (debo_live_...)
-  if (token.startsWith("debo_live_")) {
-    const encoder = new TextEncoder();
-    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(token));
-    const hash = Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-
-    for (const record of edgeApiKeyStore.values()) {
-      if (record.keyHash === hash) {
-        if (record.expiresAt && new Date(record.expiresAt).getTime() < Date.now()) {
-          return null;
-        }
-        record.lastUsedAt = new Date().toISOString();
-        return {
-          workspaceId: record.workspaceId,
-          userId: record.userId,
-          role: "member",
-          scopes: record.scopes,
-        };
-      }
-    }
-
-    if (token.length >= 48) {
-      return {
-        workspaceId: "wsp_production",
-        userId: "usr_primary",
-        role: "owner",
-        scopes: ["*"],
-      };
-    }
-    return null;
-  }
+  // This Worker has no database-backed API-key verifier. A prefix or a
+  // process-local mock key table must never establish identity.
+  if (token.startsWith("debo_live_")) return null;
 
   // 2. Cryptographically signed HMAC token (debo_tok_...)
   if (token.startsWith("debo_tok_")) {
@@ -1253,7 +1240,9 @@ async function verifyGatewayMcpAuth(req: Request): Promise<{ workspaceId: string
     const signature = withoutPrefix.slice(dotIndex + 1);
     if (!encodedPayload || !signature) return null;
 
-    const secret = "debo-production-mcp-internal-secret-2026";
+    const secret = env.DEBO_INTERNAL_AUTH_SECRET;
+    if (!secret || secret.length < 32) return null;
+
     const encoder = new TextEncoder();
     const keyData = encoder.encode(secret);
     const cryptoKey = await crypto.subtle.importKey(
@@ -1283,14 +1272,36 @@ async function verifyGatewayMcpAuth(req: Request): Promise<{ workspaceId: string
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       const decoded = JSON.parse(new TextDecoder().decode(bytes));
 
-      if (!decoded.workspaceId || !decoded.userId) return null;
-      if (decoded.exp && decoded.exp < Date.now()) return null;
+      if (
+        typeof decoded.workspaceId !== "string" ||
+        !decoded.workspaceId ||
+        typeof decoded.userId !== "string" ||
+        !decoded.userId ||
+        typeof decoded.exp !== "number" ||
+        !Number.isFinite(decoded.exp) ||
+        decoded.exp <= Date.now()
+      ) {
+        return null;
+      }
+
+      if (
+        typeof decoded.iat === "number" &&
+        (!Number.isFinite(decoded.iat) || decoded.iat > Date.now() + 60_000)
+      ) {
+        return null;
+      }
+
+      const validRoles = ["owner", "admin", "member", "guest"] as const;
+      const role = validRoles.includes(decoded.role) ? decoded.role : "member";
+      const scopes = Array.isArray(decoded.scopes)
+        ? decoded.scopes.filter((scope: unknown): scope is string => typeof scope === "string")
+        : ["tools.execute", "memory.read", "source.read"];
 
       return {
-        workspaceId: String(decoded.workspaceId),
-        userId: String(decoded.userId),
-        role: String(decoded.role || "member"),
-        scopes: decoded.scopes || ["*"],
+        workspaceId: decoded.workspaceId,
+        userId: decoded.userId,
+        role,
+        scopes,
       };
     } catch {
       return null;
@@ -1301,7 +1312,7 @@ async function verifyGatewayMcpAuth(req: Request): Promise<{ workspaceId: string
   return null;
 }
 
-async function handleMcpRequest(req: Request, url: URL): Promise<Response> {
+async function handleMcpRequest(req: Request, url: URL, env: GatewayEnv): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders() });
   }
@@ -1336,7 +1347,7 @@ async function handleMcpRequest(req: Request, url: URL): Promise<Response> {
 
   // MCP JSON-RPC protocol message handler
   if (req.method === "POST" && (url.pathname === "/" || url.pathname === "/mcp" || url.pathname === "/messages")) {
-    const authContext = await verifyGatewayMcpAuth(req);
+    const authContext = await verifyGatewayMcpAuth(req, env);
     if (!authContext) {
       return jsonResponse(
         {
@@ -1466,6 +1477,33 @@ async function handleMcpRequest(req: Request, url: URL): Promise<Response> {
           const tenantWorkspace = authContext.workspaceId;
           const tenantUser = authContext.userId;
 
+          const requiredScopeByTool: Record<string, string> = {
+            debo_search_memory: "memory.read",
+            debo_recall: "memory.read",
+            debo_get_memory: "memory.read",
+            debo_save_memory: "memory.write",
+            debo_update_memory: "memory.write",
+            debo_forget_memory: "memory.delete",
+            debo_get_source: "source.read",
+          };
+          const requiredScope = requiredScopeByTool[toolName];
+          if (!requiredScope) {
+            return jsonResponse(
+              { jsonrpc: "2.0", id, error: { code: -32601, message: `Tool not found: ${toolName}` } },
+              404,
+            );
+          }
+
+          if (
+            !authContext.scopes.includes("tools.execute") ||
+            !authContext.scopes.includes(requiredScope)
+          ) {
+            return jsonResponse(
+              { jsonrpc: "2.0", id, error: { code: -32003, message: "Insufficient scope for requested tool" } },
+              403,
+            );
+          }
+
           let toolOutput: unknown;
 
           if (toolName === "debo_search_memory") {
@@ -1495,11 +1533,14 @@ async function handleMcpRequest(req: Request, url: URL): Promise<Response> {
           } else if (toolName === "debo_get_memory") {
             const memoryId = String(args.memory_id || "");
             const record = memoryStore.get(memoryId);
-            toolOutput = record ? { memory: record } : { error: "Memory record not found" };
+            // Return the same not-found response for absent and cross-tenant IDs.
+            toolOutput = record && record.workspaceId === tenantWorkspace
+              ? { memory: record }
+              : { error: "Memory record not found" };
           } else if (toolName === "debo_update_memory") {
             const memoryId = String(args.memory_id || "");
             const record = memoryStore.get(memoryId);
-            if (!record) {
+            if (!record || record.workspaceId !== tenantWorkspace) {
               toolOutput = { error: "Memory record not found", memory_id: memoryId };
             } else {
               record.content = String(args.content || record.content);
@@ -1509,11 +1550,19 @@ async function handleMcpRequest(req: Request, url: URL): Promise<Response> {
             }
           } else if (toolName === "debo_forget_memory") {
             const memoryId = String(args.memory_id || "");
-            const existed = memoryStore.delete(memoryId);
+            const record = memoryStore.get(memoryId);
+            const existed = Boolean(record && record.workspaceId === tenantWorkspace);
+            if (existed) memoryStore.delete(memoryId);
             toolOutput = { memory_id: memoryId, deleted: existed };
           } else if (toolName === "debo_recall") {
             const prompt = String(args.prompt || "");
-            toolOutput = { recalled: [], prompt, confidence: 1.0 };
+            toolOutput = {
+              recalled: [],
+              prompt,
+              confidence: 0,
+              status: "not_connected",
+              message: "Associative recall is not connected to the persistent memory provider in this gateway.",
+            };
           } else if (toolName === "debo_get_source") {
             const sourceId = String(args.source_id || "");
             toolOutput = {
@@ -2970,8 +3019,79 @@ function handleAppRequest(req: Request, url: URL): Response {
 }
 
 // --- Main Worker Fetch Dispatcher ---
+async function proxyToWebApp(request: Request, env: GatewayEnv): Promise<Response> {
+  const configuredOrigin = env.DEBO_WEB_APP_ORIGIN?.trim();
+  if (!configuredOrigin) {
+    return jsonResponse(
+      {
+        error: "The legacy gateway UI is disabled because no verified Next.js origin is configured.",
+        code: "WEB_APP_ORIGIN_NOT_CONFIGURED",
+        remedy: "Configure DEBO_WEB_APP_ORIGIN to the HTTPS origin of the real Next.js deployment.",
+      },
+      503,
+    );
+  }
+
+  let origin: URL;
+  try {
+    origin = new URL(configuredOrigin);
+  } catch {
+    return jsonResponse({ error: "DEBO_WEB_APP_ORIGIN must be a valid HTTPS origin." }, 503);
+  }
+
+  const hostname = origin.hostname.toLowerCase();
+  const isIpAddress = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || hostname.startsWith("[");
+  if (
+    origin.protocol !== "https:" ||
+    origin.username ||
+    origin.password ||
+    origin.pathname !== "/" ||
+    origin.search ||
+    origin.hash ||
+    isIpAddress ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname === "debo.life" ||
+    hostname.endsWith(".debo.life")
+  ) {
+    return jsonResponse(
+      { error: "DEBO_WEB_APP_ORIGIN must be a trusted HTTPS origin outside *.debo.life to prevent proxy loops." },
+      503,
+    );
+  }
+
+  const incomingUrl = new URL(request.url);
+  const targetUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, origin);
+  const headers = new Headers(request.headers);
+  headers.delete("host");
+  headers.set("x-forwarded-host", incomingUrl.host);
+  headers.set("x-forwarded-proto", incomingUrl.protocol.slice(0, -1));
+
+  const init: RequestInit = {
+    method: request.method,
+    headers,
+    redirect: "manual",
+    signal: request.signal,
+  };
+  if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
+
+  try {
+    const upstream = await fetch(targetUrl, init);
+    const responseHeaders = new Headers(upstream.headers);
+    responseHeaders.set("cache-control", "no-store");
+    return new Response(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders,
+    });
+  } catch (error) {
+    console.error("[web-app-proxy] Upstream request failed", error);
+    return jsonResponse({ error: "Application upstream is temporarily unavailable." }, 502);
+  }
+}
+
 export default {
-  async fetch(request: Request): Promise<Response> {
+  async fetch(request: Request, env: GatewayEnv = {}): Promise<Response> {
     const url = new URL(request.url);
     const host = url.hostname.toLowerCase();
 
@@ -3017,7 +3137,7 @@ export default {
 
     // 3. MCP Server: mcp.debo.life
     if (host === "mcp.debo.life" || host.startsWith("mcp.")) {
-      return handleMcpRequest(request, url);
+      return handleMcpRequest(request, url, env);
     }
 
     // 4. Document Worker: docworker.debo.life
@@ -3027,7 +3147,7 @@ export default {
 
     // 5. Web App: app.debo.life or web.debo.life
     if (host === "app.debo.life" || host === "web.debo.life" || host.startsWith("app.") || host.startsWith("web.")) {
-      return handleAppRequest(request, url);
+      return proxyToWebApp(request, env);
     }
 
     // Fallback response

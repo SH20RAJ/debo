@@ -28,6 +28,8 @@ jobs:
           bun-version: 1.4.2
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
+      - name: Run gateway security regression tests
+        run: bun test tests/security/gateway.test.ts
       - name: Typecheck all workspaces
         run: bun run typecheck
       - name: Run TypeScript tests

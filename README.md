@@ -1,8 +1,8 @@
 # Debo — Private AI Memory & Context Operating System
 
-[![Phase](https://img.shields.io/badge/Phase_0-Clean--Room_Documentation-blue.svg)](PROJECT_STATUS.md)
+[![Phase](https://img.shields.io/badge/Phase-Production_Hardening-orange.svg)](PROJECT_STATUS.md)
 [![Architecture Status](https://img.shields.io/badge/Architecture-Design_Baseline-success.svg)](docs/architecture/system-overview.md)
-[![Implementation Status](https://img.shields.io/badge/Implementation-Not_Started-orange.svg)](PROJECT_STATUS.md)
+[![Implementation Status](https://img.shields.io/badge/Implementation-In_Progress-yellow.svg)](PROJECT_STATUS.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > **"Capture anything. Ask your past. Trust every answer."**

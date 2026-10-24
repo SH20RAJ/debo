@@ -1,5 +1,15 @@
 # Debo Project Status Dashboard
 
+## Current audit override — 2026-10-25
+
+The phase ledger below is historical evidence, not proof that the current deployment is production-ready. A source audit found material mismatches and security defects; the app must remain **not verified for production** until the real deployment and CI checks are proven.
+
+- Fixed on `main` in the immediately preceding auth commits: journal API routes resolve a verified tenant context; token/cookie presence no longer creates an owner identity; Better Auth no longer has a static fallback secret.
+- This audit adds a build/test CI workflow and a gateway security fix: unsigned long `debo_live_` strings no longer authenticate, internal MCP HMAC tokens require a configured runtime secret and expiry, tool scopes are enforced, and memory read/update/delete operations are workspace-scoped.
+- `web.debo.life` / `app.debo.life` were routed to a legacy gateway implementation containing seeded mock data and mock login forms. The gateway now proxies to the actual Next.js origin only when `DEBO_WEB_APP_ORIGIN` is configured; until then it returns HTTP 503 rather than displaying a fake logged-in workspace. Configure a trusted HTTPS origin outside `*.debo.life` and set `DEBO_INTERNAL_AUTH_SECRET` as a Cloudflare Worker secret before enabling these routes.
+- The legacy gateway HTML/API implementation still exists in source but is no longer the dispatch target for app hosts. It should be removed once proxy deployment is verified.
+- CI results are pending. Do not restore the previous “VERIFIED” readiness claim until TypeScript build, tests, lint, Python tests, route-level security checks, and a real post-deploy login/tenant-isolation smoke test have passed.
+
 ## Current Phase
 **Production Build / Post-Phase-16 Hardening — Supermemory, LangGraph StateGraph, Trigger.dev 4.x, and Docling Hardening Completed**
 
