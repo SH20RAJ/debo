@@ -28,7 +28,7 @@ export function getAuth(): any {
 
       authInstance = createDeboAuth(db, {
         secret,
-        baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3002',
+        baseURL: process.env.BETTER_AUTH_URL,
       });
     }
   }
