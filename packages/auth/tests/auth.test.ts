@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   assertPlanFeature,
   assertPlanLimit,
+  createDeboAuth,
   createMcpAuthResolver,
   createSignedToken,
   createTenantContext,
@@ -17,6 +18,34 @@ import {
 
 describe('@debo/auth engine', () => {
   const TEST_SECRET = 'super-secret-mcp-cryptographic-key-12345';
+
+  it('rejects missing or weak Better Auth secrets instead of using a static fallback', () => {
+    const previousBetterAuthSecret = process.env.BETTER_AUTH_SECRET;
+    const previousAuthSecret = process.env.AUTH_SECRET;
+
+    try {
+      delete process.env.BETTER_AUTH_SECRET;
+      delete process.env.AUTH_SECRET;
+
+      expect(() => createDeboAuth({} as any)).toThrow(
+        /BETTER_AUTH_SECRET or AUTH_SECRET must be configured/,
+      );
+      expect(() => createDeboAuth({} as any, { secret: 'short' })).toThrow(
+        /at least 32 characters/,
+      );
+    } finally {
+      if (previousBetterAuthSecret === undefined) {
+        delete process.env.BETTER_AUTH_SECRET;
+      } else {
+        process.env.BETTER_AUTH_SECRET = previousBetterAuthSecret;
+      }
+      if (previousAuthSecret === undefined) {
+        delete process.env.AUTH_SECRET;
+      } else {
+        process.env.AUTH_SECRET = previousAuthSecret;
+      }
+    }
+  });
 
   it('creates deterministic TenantContext from valid identity', () => {
     const context = createTenantContext({
