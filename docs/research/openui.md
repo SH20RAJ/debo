@@ -18,7 +18,7 @@ Official docs currently show these packages:
 - `@openuidev/lang-core`: server-side system-prompt generation for the selected component library.
 - `@openuidev/react-ui`: optional built-in component library; omit it if Debo only uses its own components.
 
-The docs describe APIs including `defineComponent`, `defineFunction`, `defineAction`, `createLibrary` and `Renderer`. The renderer accepts a response and streaming state and can emit structured action events via `onAction`. APIs are version-sensitive: verify the package's current version, exports, dependencies, peer dependencies, license file and Next.js compatibility at installation time. Do not copy a package version from an old tutorial.
+The docs describe APIs including `defineComponent`, `defineFunction`, `defineAction`, `createLibrary` and `Renderer`. The renderer accepts a response and streaming state and can emit structured action events via `onAction`. It also exposes a `toolProvider` option that can handle OpenUI `Query()` and `Mutation()` calls. **Treat `toolProvider` as an execution bridge, not a safe renderer setting:** do not pass an unrestricted MCP client or production tool registry into the browser, and do not let the model choose arbitrary backend function names. Route any permitted requests through a small server-side dispatcher with authentication, schema validation, tenant scoping, authorization, rate limits and approval for risky mutations. Start the proof of concept without a `toolProvider` unless it is specifically required. APIs are version-sensitive: verify the package's current version, exports, dependencies, peer dependencies, license file and Next.js compatibility at installation time. Do not copy a package version from an old tutorial.
 
 ## Recommended integration boundary
 
@@ -26,7 +26,7 @@ The docs describe APIs including `defineComponent`, `defineFunction`, `defineAct
 2. Validate every prop using explicit schemas (Zod where already used). Apply per-field limits to text, arrays, nesting, table dimensions, chart points and payload length.
 3. Render only registered React components. Do not allow arbitrary HTML, JSX, JavaScript, CSS, dynamic imports, iframes, URLs to be fetched, SQL or arbitrary component names.
 4. Treat model output and retrieved source content as untrusted. If parsing fails, stop rendering the generated composition and display a safe text/Markdown fallback.
-5. The renderer may emit a typed UI action, but the server must re-authenticate the request, derive user/workspace identity from the verified session, validate schema and permission, and require explicit approval for sensitive operations. Appearance of a button is not authorization.
+5. The renderer may emit a typed UI action, and its `toolProvider` may dispatch `Query()` / `Mutation()` requests. Treat all of these as untrusted client input. Do not directly expose an MCP client, connector registry, credentials or privileged tool functions to the renderer. Only dispatch known names through a server-owned allowlist; re-authenticate, derive user/workspace identity from the verified session, validate schema and permission, apply limits, and require explicit approval for sensitive operations. Appearance of a button or presence of a valid OpenUI expression is not authorization.
 6. Keep generated UI behind a feature flag until accessibility, cross-tenant, XSS, streaming, failure and action-authorization tests pass.
 7. Keep a normal text/Markdown path for unsupported clients and model/provider failures. Generated interfaces must not be necessary to sign in, manage security settings, or exercise core privacy controls.
 
@@ -65,3 +65,4 @@ The renderer is client-side React code; model calls, prompt construction, author
 - https://www.openui.com/docs/build-agents/ui-generation
 - https://www.openui.com/docs/openui-lang/renderer
 - https://www.openui.com/docs/api-reference/react-lang
+- https://github.com/thesysdev/openui/blob/main/docs/content/docs/openui-lang/renderer.mdx
