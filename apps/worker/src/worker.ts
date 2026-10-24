@@ -1,4 +1,4 @@
-import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
+import { createDefaultMemoryService, MemoryService } from '@debo/memory';
 import { DeboEvent, DeboEventSchema, SourceCreatedPayload, TaskExecutor } from '@debo/workflows';
 import { createConnectorSyncTask } from './tasks/connector-sync';
 import { createDocumentProcessTask, DocumentProcessInput } from './tasks/document-process';
@@ -10,7 +10,7 @@ export class DeboWorker {
   public readonly memoryService: MemoryService;
 
   constructor(memoryService?: MemoryService) {
-    this.memoryService = memoryService ?? new MemoryService(new DegradedMemoryProvider());
+    this.memoryService = memoryService ?? createDefaultMemoryService();
     this.executor = new TaskExecutor();
 
     // Register all core tasks
