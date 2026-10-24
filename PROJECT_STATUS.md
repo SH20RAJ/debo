@@ -6,7 +6,7 @@ The phase ledger and earlier verification counts below are historical records, n
 
 ### Current repository evidence
 - Application-code HEAD audited before the status-only correction: `373aac4c1b7d2470055d5b3f5d65712341be7be4` (`fix(ci): make test:python robust across local venvs and standard python environments`). The subsequent main commit changes status documentation only, not application code.
-- GitHub Actions workflow-runs endpoint returned `total_count: 0`; no run was available to validate the current head.
+- A GitHub Actions query filtered to current `main` SHA `73d73da1af6806355cde03df8814f1e4e71689a7` returned zero runs; the approval-hardening and privacy-hardening candidate SHAs also have no associated runs. The repository has 283 historical workflow runs, but the newest run returned by the API was `Verify Debo` run `36023335869`, failed on 2026-09-24 for older SHA `a0272adea567616c65e63d97d9e495fd597b0e2a`. No current-head CI evidence exists.
 - This execution environment has Node.js and Git, but no Bun executable. A shallow clone attempt failed because the environment could not resolve `github.com`. Therefore no build, typecheck, lint, or test result is claimed for this run.
 - Source inspection found a critical approval-gate gap in `apps/web/src/app/api/agent/ui-actions/route.ts`: destructive approval accepts a token by prefix/length only, and an unimplemented sensitive action can fall through to a generic `completed` response.
 - Source inspection found a second approval gap in `packages/agent/src/graph.ts`: `resumeWithApproval()` accepts a caller-supplied approval ID without invoking the HMAC verifier and returns a synthesized “executed successfully” message. The current test uses a fabricated approval string, so it does not prove cryptographic approval.
@@ -79,7 +79,7 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 
 ## Last Updated
 - **Date**: 2026-10-25
-- **Branch**: `main`
+- **Branch**: `audit/privacy-export-purge-fail-closed-2026-10-25` (candidate; not merged)
 - **Recorded baseline verification command**: `bun test && bun run test:python && bun run typecheck`
 - **Recorded baseline result**: 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 packages typecheck clean, Next.js build succeeding across 22 routes.
-- **Current readiness**: **NOT VERIFIED — the feature inventory and historical phase ledger are not production evidence. Approval-gate bypasses were found in the audited application-code revision; no current-head CI run, complete build/test gates, or deployment smoke tests are available. See the current audit override above.**
+- **Current readiness**: **NOT VERIFIED — the feature inventory and historical phase ledger are not production evidence. Approval-gate bypasses remain on `main`; privacy export/purge hardening is only on an unverified candidate branch. No current-head CI run, complete build/test gates, or deployment smoke tests are available. See the current audit override above.**
