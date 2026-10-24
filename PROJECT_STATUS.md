@@ -96,3 +96,16 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 - **Recorded baseline verification command**: `bun test && bun run test:python && bun run typecheck`
 - **Recorded baseline result**: 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 packages typecheck clean, Next.js build succeeding across 22 routes.
 - **Current readiness**: **NOT VERIFIED — the feature inventory and historical phase ledger are not production evidence. Approval-gate bypasses were found in the audited application-code revision; no current-head CI run, complete build/test gates, or deployment smoke tests are available. See the current audit override above.**
+
+
+## Follow-up audit — fail closed on malformed Supermemory writes (2026-10-25)
+
+- Candidate branch: `audit/memory-provider-fail-closed-2026-10-25`; application code remains unmerged from `main`.
+- Source commit: `65a0df2950264bd44a2408818d5d36b810ccf04b`. Regression tests: `580a9485898f8761311a797dc95f669ac8a2cf19`.
+- Finding: `SupermemoryAdapter.remember()` converted JSON parse failures into an empty object and fell back to a locally generated ID. A malformed or incomplete 2xx response could therefore be returned as if a provider-backed memory had been saved.
+- Candidate fix: require a valid JSON object with a non-empty provider ID; reject malformed JSON or a missing ID. Added regression cases for both responses.
+- Verification: source assertions confirm both rejection paths and both regression cases are present. **The tests have not run**; Bun remains unavailable, and no current-head CI run/status has been observed. Typecheck, lint, full tests, build, and smoke tests remain unverified.
+- Compatibility blocker: the current official [Supermemory memory-creation docs](https://docs.supermemory.ai/memory-api/creation/adding-memories) document `POST /v3/memories` with a provider ID/status response. This adapter still uses the `/ns/{namespace}/document` family of endpoints; their compatibility with the current public API has not been established and was not changed in this focused pass.
+- Canonical-data blocker remains: no source evidence yet demonstrates that every memory write is first committed to canonical Neon PostgreSQL with source/chunk provenance as required by `AGENTS.md` and the memory spec.
+
+**Readiness remains NOT VERIFIED. Keep this candidate branch unmerged until its tests and all relevant build gates pass and the provider endpoint/canonical persistence gaps are resolved.**
