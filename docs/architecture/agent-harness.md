@@ -16,8 +16,8 @@ Adopt useful agent-harness capabilities without importing a second full agent fr
 4. **Reason through LangGraph:** use typed state, validated node input/output and explicit edges. Specialist behavior may be represented as named nodes/subgraphs. Avoid unconstrained autonomous loops.
 5. **Validate citations:** check that each asserted fact maps to authentic authorized source spans or metadata. Reject or qualify unsupported claims.
 6. **Propose actions:** map tool requests to a registry of typed schemas and server-owned permission declarations. Validate parameters and apply rate and resource budgets.
-7. **Request approval where required:** persist a durable approval record bound to the user/workspace, named tool, normalized arguments, risk tier and expiration. Revalidate permission when resuming.
-8. **Execute tools:** use existing connector/MCP adapters, never direct model-supplied URLs, identities, or authority. Maintain idempotency for retries and audit the result.
+7. **Request approval where required:** persist a durable approval record bound to the user/workspace, named tool, normalized arguments, risk tier and expiration. Revalidate permission when resuming. For LangGraph JS, use a configured checkpointer with `interrupt()` / `Command` only after verifying the current API; bind the checkpoint thread to authenticated tenant/user scope on the server, never accept a caller-selected thread as authority, and authorize every resume.
+8. **Execute tools:** use existing connector/MCP adapters, never direct model-supplied URLs, identities, or authority. Keep irreversible side effects after the approval interrupt and use idempotency keys so graph replay, retries or resume cannot duplicate external actions. Audit the result.
 9. **Return structured output:** stream text, citations, typed UI events and tool status through the existing protocol boundary. OpenUI, if enabled, only renders allowlisted components.
 10. **Observe and evaluate:** record bounded/redacted traces, latency, token/tool usage, failures, citation quality and policy denials. Do not log raw private memory by default.
 
@@ -59,6 +59,8 @@ Continue the existing OpenTelemetry, LangSmith and Sentry baseline unless an ADR
 ## Invariants
 
 - Permission checks run in deterministic server code before reading data or executing actions.
+- Checkpoint/thread identifiers are not authorization credentials. Every graph read, resume and cancellation must be scoped to the authenticated owner and workspace; reject cross-tenant thread spoofing.
+- Interrupted graph nodes may re-run on resume. Place external side effects only after the appropriate authorization/approval point and make them idempotent.
 - Every DB, storage, cache and memory lookup is tenant-scoped.
 - Every graph and tool call is bounded, cancellable and auditable.
 - Untrusted memory, source content, skill prompts and model output cannot change system policy.

@@ -38,7 +38,7 @@ The repository needs evidence-based evolution—not a parallel framework for eve
 
 - Verify current official packages, releases, peer dependencies, licenses and actual deployment/runtime compatibility.
 - Build and test a minimal registered-component renderer with a safe fallback.
-- Add integration tests for sessions, tenant scope, action approval, source provenance, malformed streams, hostile output and accessibility.
+- Add integration tests for sessions, tenant scope, action approval, source provenance, malformed streams, hostile output and accessibility. Verify that OpenUI `toolProvider` is not unrestricted, graph thread IDs cannot cross tenant boundaries, and LangGraph interrupt/resume cannot duplicate side effects.
 - Reproduce the actual build and run frozen install, typecheck, lint, unit/security tests, production build and browser tests.
 - Verify canonical production routing and close or secure every legacy bypass path.
 - Update research and status docs with evidence. Only then may this ADR become accepted.
