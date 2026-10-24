@@ -4,6 +4,10 @@ This document is a normative specification using RFC 2119 language.
 
 ---
 
+## Gateway Routing Configuration
+
+The Cloudflare gateway Worker is only a public router; it MUST NOT provide a mock implementation when a service origin is missing. Configure these origin-only HTTPS variables in the Worker environment after verifying each actual deployment: `DEBO_WEB_APP_ORIGIN`, `DEBO_MCP_SERVER_ORIGIN`, `DEBO_WORKER_ORIGIN`, and `DEBO_DOCUMENT_WORKER_ORIGIN`. Each value MUST be outside `*.debo.life` to avoid routing loops. Missing/invalid origins MUST fail with HTTP 503; unreachable configured origins MUST fail with HTTP 502. Secret values MUST be stored as runtime secrets, not committed to `wrangler.jsonc`.
+
 ## 1. Deployment Invariants
 
 1. **Deployable Boundaries**: The production platform MUST deploy exactly five application targets (`apps/web`, `apps/mcp`, `apps/worker`, `apps/document-worker`, `apps/docs`). Uncontrolled microservice fracturing is strictly PROHIBITED.
