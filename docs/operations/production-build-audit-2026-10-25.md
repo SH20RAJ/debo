@@ -100,3 +100,17 @@ Candidate commits:
 - `f18eb46e477ca56dc9a3c23c7d157838a79bfbf2` — record the finding in `PROJECT_STATUS.md`.
 
 The tests are written but not executed. Bun is unavailable; repository DNS/clone access remains blocked; and no CI run/status exists for this candidate head. The approval branch also remains behind current `main` and is not merge-ready. The server-owned approval issuance flow, real idempotent sensitive-action executor, and durable tenant-bound checkpointer remain open blockers.
+
+
+## Follow-up source audit — UI action evidence and outage handling (2026-10-25)
+
+Two more false-success paths were found in the candidate UI action dispatcher:
+- `inspect_citation` claimed `verified: true` with `matchConfidence: 1.0` based only on client-provided quote metadata; it did not resolve or verify the source.
+- `filter_memories` caught provider errors and returned HTTP 200 with zero results, making an outage look like a successful empty search.
+
+Candidate commits:
+- `8f263d8881f516009e93985907564f6fd313e166` — return HTTP 501 until canonical citation verification exists; return HTTP 503 when memory search is unavailable.
+- `09a2d405e4178a241562d7a30d28310ecec0bd99` — regression coverage for both behaviors.
+- `9f7debd03a7eee5b249b0f1f7236abf2d1fc6299` — record findings in `PROJECT_STATUS.md`.
+
+Static source assertions confirm the fabricated `verified`/perfect-confidence values are gone and the tests assert the new failure modes. Tests were not executed. Bun is absent, GitHub DNS/clone remains blocked, and no current-head CI run/status has been reported. The candidate branch remains unmerged and is 2 commits behind `main`; synchronize it and run all tests/build gates before considering merge. Canonical citation resolution, server-owned approval issuance, an idempotent sensitive-action executor, and durable tenant-bound checkpointer remain open production blockers.
