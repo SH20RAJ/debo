@@ -11,7 +11,12 @@ export interface DeboAuthConfig {
 }
 
 export function createDeboAuth(db: DeboDatabase, config: DeboAuthConfig = {}): any {
-  const secret = config.secret || process.env.BETTER_AUTH_SECRET || 'debo_production_super_secret_key_32_chars_minimum';
+  const secret = config.secret ?? process.env.BETTER_AUTH_SECRET ?? process.env.AUTH_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      'BETTER_AUTH_SECRET or AUTH_SECRET must be configured with at least 32 characters.',
+    );
+  }
   const baseURL = config.baseURL || process.env.BETTER_AUTH_URL || 'http://localhost:3002';
 
   return betterAuth({
