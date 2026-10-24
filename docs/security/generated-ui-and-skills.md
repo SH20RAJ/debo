@@ -14,6 +14,7 @@ Generated components, model text, retrieved documents, web pages, skill packages
 - Use React-safe rendering. Sanitize only explicitly supported rich-text formats; do not treat HTML sanitization or parsing alone as authorization.
 - Never put tokens, secrets, internal prompts, unredacted data or unrestricted source records into generated props.
 - Provide a safe text fallback when parsing or rendering fails.
+- OpenUI's React renderer can accept a `toolProvider` for `Query()` / `Mutation()` calls. Do not supply an unrestricted MCP client or privileged backend tool map from the client. Start without `toolProvider`; any required tool dispatch must go to a server-owned allowlist, with a fresh session check, tenant scope, schema validation, authorization, rate limits and approval gates.
 
 ### Actions
 - The renderer emits a typed action request, never an instruction to execute directly.
@@ -21,6 +22,7 @@ Generated components, model text, retrieved documents, web pages, skill packages
 - Apply authorization and schema validation at the service boundary before any data read/write or tool call.
 - For dangerous or externally visible actions, require a durable approval bound to the actor, workspace, exact normalized action/arguments, risk tier and expiry. Recheck authorization and resource ownership on resume.
 - Add idempotency keys and audit events for mutations, retries and denials.
+- For LangGraph approvals, use checkpointed threads and `interrupt()` / `Command` only with server-derived tenant-bound thread ownership. Do not allow clients to read or resume arbitrary thread IDs. Reauthenticate and re-authorize every resume; account for re-execution/retries so non-idempotent effects are not duplicated.
 
 ### Skills and plugins
 - Skills are untrusted data/code regardless of source. Review pinned immutable revisions, provenance, license, dependencies and declared capabilities before enablement.
@@ -42,6 +44,6 @@ Generated components, model text, retrieved documents, web pages, skill packages
 
 ## Mandatory security tests
 
-Cover unauthenticated requests, forged/expired sessions, workspace spoofing, cross-tenant citations/actions, hostile UI strings, malformed streaming output, XSS, prompt injection, unapproved high-risk tool requests, expired approval replay, SSRF and redirect handling, file path escapes, skill manifest tampering, revoked credentials and retry idempotency.
+Cover unauthenticated requests, forged/expired sessions, workspace spoofing, cross-tenant citations/actions, hostile UI strings, malformed streaming output, XSS, prompt injection, unrestricted `toolProvider` attempts, unapproved high-risk tool requests, expired approval replay, spoofed/cross-tenant graph thread IDs, unauthorized checkpoint resume, duplicated side effects after interrupt/retry, SSRF and redirect handling, file path escapes, skill manifest tampering, revoked credentials and retry idempotency.
 
 Production rollout requires passing the tests on the actual canonical route and verification that legacy routes cannot bypass the same controls.
