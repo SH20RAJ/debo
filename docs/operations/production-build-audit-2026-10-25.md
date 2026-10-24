@@ -21,7 +21,17 @@ The gateway's `get`, `update` and `forget` memory tool branches accessed the glo
 
 **Fix:** all three operations now verify the record's workspace, with the same not-found outcome for absent and foreign-tenant IDs. Tool calls also require both `tools.execute` and the operation-specific scope. Associative recall no longer claims confidence 1.0 when the gateway has no persistent recall provider.
 
-### 4. Build validation was absent
+### 4. Memory outages could report false-positive “saved” results
+`MemoryService` redirected failures from the primary Supermemory provider into volatile in-process memory, so callers could believe an entry had been saved durably when it would disappear on restart. Production configuration also silently selected the in-memory provider when the API key was missing.
+
+**Fix:** provider failures now mark the service degraded and rethrow the original error. Production startup requires `SUPERMEMORY_API_KEY`; volatile memory stays available only for explicit development/test mode.
+
+### 5. MCP server used a source-controlled auth secret
+`apps/mcp/src/index.ts` fell back to a hard-coded HMAC secret when environment variables were absent.
+
+**Fix:** added `requireMcpAuthSecret` with tests for missing and weak secrets. The MCP server now fails startup unless `DEBO_MCP_AUTH_SECRET` or `DEBO_INTERNAL_AUTH_SECRET` is at least 32 characters. Internal signed tokens have a 15-minute default expiry and are rejected if expired or issued too far in the future.
+
+### 6. Build validation was absent
 Only documentation validation was configured in GitHub Actions. The root repository has TypeScript workspaces and a Python document worker, but no automated build/test workflow.
 
 **Fix:** added `.github/workflows/build-test.yml` to run frozen Bun installation, TypeScript typecheck/tests/lint/build, and Python document-worker tests. Its results must be reviewed after GitHub Actions runs.
@@ -29,7 +39,9 @@ Only documentation validation was configured in GitHub Actions. The root reposit
 ## Required deployment configuration
 
 - `DEBO_WEB_APP_ORIGIN`: a trusted HTTPS origin for the real Next.js deployment, not `app.debo.life`, `web.debo.life`, or any other `*.debo.life` hostname that routes back to this gateway.
-- `DEBO_INTERNAL_AUTH_SECRET`: a Cloudflare Worker secret with at least 32 characters. It must match the secret used to mint internal signed MCP tokens. Do not put the value into source control or plain-text documentation.
+- `DEBO_INTERNAL_AUTH_SECRET`: a Cloudflare Worker secret with at least 32 characters, matching the secret used to mint gateway internal tokens. Never commit the value.
+- `DEBO_MCP_AUTH_SECRET` or `DEBO_INTERNAL_AUTH_SECRET`: a 32+ character runtime secret for the Bun MCP server.
+- `SUPERMEMORY_API_KEY`: required for production so writes and searches use the configured persistent memory provider rather than volatile process memory.
 
 ## Current verification
 
