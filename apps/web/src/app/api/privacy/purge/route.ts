@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
 import { resolveTenantContext } from '@/lib/auth';
 import { getJournalRepository } from '@/lib/db';
+import { apiErrorResponse } from '@/lib/api-error';
 
 export async function POST(request: Request) {
   try {
@@ -21,8 +21,6 @@ export async function POST(request: Request) {
       purgedAt: new Date().toISOString(),
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Purge failed';
-    const status = (error as any).status || 400;
-    return NextResponse.json({ error: message }, { status });
+    return apiErrorResponse(error, 'Privacy purge failed');
   }
 }
