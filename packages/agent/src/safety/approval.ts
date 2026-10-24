@@ -15,6 +15,8 @@ export interface ApprovalTokenPayload {
 }
 
 export interface CreateApprovalParams {
+  /** Reuse the pending request ID so a token cannot approve a different request. */
+  approvalId?: string;
   workspaceId: string;
   userId: string;
   toolName: string;
@@ -41,7 +43,7 @@ export function createApprovalPayload(params: CreateApprovalParams): ApprovalTok
   const now = Date.now();
   const ttlMs = params.ttlMs ?? 15 * 60 * 1000; // 15 minutes default
   return {
-    approvalId: `appr_${crypto.randomUUID().replace(/-/g, '')}`,
+    approvalId: params.approvalId ?? `appr_${crypto.randomUUID().replace(/-/g, '')}`,
     workspaceId: params.workspaceId,
     userId: params.userId,
     toolName: params.toolName,
@@ -68,7 +70,9 @@ export function signApprovalToken(payload: ApprovalTokenPayload, secretKey: stri
 
 export interface VerifyApprovalOptions {
   workspaceId: string;
+  userId?: string;
   toolName: string;
+  riskTier?: RiskTier;
   parameters?: Record<string, unknown>;
 }
 
@@ -139,7 +143,15 @@ export function verifyApprovalToken(
     };
   }
 
-  // 5. Tool name check
+  // 5. User identity check (prevents another member of the same workspace replaying approval)
+  if (expected.userId && payload.userId !== expected.userId) {
+    return {
+      valid: false,
+      reason: 'User mismatch: approval token belongs to a different user',
+    };
+  }
+
+  // 6. Tool name check
   if (payload.toolName !== expected.toolName) {
     return {
       valid: false,
@@ -147,7 +159,15 @@ export function verifyApprovalToken(
     };
   }
 
-  // 6. Parameters hash check (if parameters provided)
+  // 7. Risk tier check (prevents approving a lower-risk action and replaying it for a higher-risk one)
+  if (expected.riskTier && payload.riskTier !== expected.riskTier) {
+    return {
+      valid: false,
+      reason: 'Risk tier mismatch: approval token does not authorize this risk level',
+    };
+  }
+
+  // 8. Parameters hash check (if parameters provided)
   if (expected.parameters) {
     const expectedHash = hashParameters(expected.parameters);
     if (payload.parametersHash !== expectedHash) {
