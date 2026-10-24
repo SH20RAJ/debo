@@ -5,7 +5,7 @@
 The phase ledger and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
 
 ### Current repository evidence
-- Current `main` HEAD inspected: `373aac4c1b7d2470055d5b3f5d65712341be7be4` (`fix(ci): make test:python robust across local venvs and standard python environments`).
+- Application-code HEAD audited before the status-only correction: `373aac4c1b7d2470055d5b3f5d65712341be7be4` (`fix(ci): make test:python robust across local venvs and standard python environments`). The subsequent main commit changes status documentation only, not application code.
 - GitHub Actions workflow-runs endpoint returned `total_count: 0`; no run was available to validate the current head.
 - This execution environment has Node.js and Git, but no Bun executable. A shallow clone attempt failed because the environment could not resolve `github.com`. Therefore no build, typecheck, lint, or test result is claimed for this run.
 - Source inspection found a critical approval-gate gap in `apps/web/src/app/api/agent/ui-actions/route.ts`: destructive approval accepts a token by prefix/length only, and an unimplemented sensitive action can fall through to a generic `completed` response.
