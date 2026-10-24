@@ -2,11 +2,44 @@ import { describe, expect, it } from 'bun:test';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
 import { TenantMismatchError } from '@debo/types';
 import { createDeboAgentGraph, createInitialAgentState } from '../src/graph';
-import { createApprovalPayload, signApprovalToken } from '../src/safety/approval';
+import { createApprovalPayload, hashParameters, signApprovalToken, verifyApprovalToken } from '../src/safety/approval';
 import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
 
 const TEST_APPROVAL_SECRET = 'debo_test_approval_secret_with_more_than_32_chars';
+
+describe('approval parameter hashing', () => {
+  it('canonicalizes nested key order and preserves __proto__ as a parameter key', () => {
+    expect(hashParameters({ nested: { alpha: 1, beta: 2 } })).toBe(
+      hashParameters({ nested: { beta: 2, alpha: 1 } }),
+    );
+
+    const withProto = JSON.parse('{"__proto__":{"target":"all"}}') as Record<string, unknown>;
+    expect(hashParameters(withProto)).not.toBe(hashParameters({}));
+
+    const token = signApprovalToken(
+      createApprovalPayload({
+        approvalId: 'appr_hash_test',
+        workspaceId: 'ws_hash_test',
+        userId: 'usr_hash_test',
+        toolName: 'delete_resource',
+        riskTier: 'destructive',
+        parameters: {},
+      }),
+      TEST_APPROVAL_SECRET,
+    );
+    const verification = verifyApprovalToken(token, TEST_APPROVAL_SECRET, {
+      workspaceId: 'ws_hash_test',
+      userId: 'usr_hash_test',
+      toolName: 'delete_resource',
+      riskTier: 'destructive',
+      parameters: withProto,
+    });
+
+    expect(verification.valid).toBe(false);
+    expect(verification.reason).toContain('Parameters tampering');
+  });
+});
 
 describe('@debo/agent StateGraph runtime', () => {
   it('executes full graph pipeline: plan -> retrieve -> reason -> validate -> respond', async () => {
