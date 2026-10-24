@@ -1,14 +1,21 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25
+## Current audit override — 2026-10-25 (latest source re-audit)
 
-The phase ledger below is historical evidence, not proof that the current deployment is production-ready. A comprehensive clean-room audit and production rebuild was completed:
+The phase ledger and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
 
-- Fixed on `main` in the auth & security hardening commits: journal and all API routes strictly resolve a verified tenant context via Better Auth session / API key; unauthenticated requests fail closed with 401; token/cookie presence or prefix checks never grant identity; caller-controlled identity/workspace/plan escalation is eliminated; Better Auth requires a secret $\ge 32$ characters.
-- Gateway clean-room: Deleted ~1,414 lines of static HTML mock views and fake login handlers; gateway proxies cleanly to the real Next.js application origin or returns 503 if not configured. Upstream origins (`DEBO_WEB_APP_ORIGIN`, `DEBO_MCP_SERVER_ORIGIN`, `DEBO_WORKER_ORIGIN`, `DEBO_DOCUMENT_WORKER_ORIGIN`) require trusted HTTPS endpoints and fail closed.
-- Agent Runtime & Harness (CowAgent adaptation): Implemented multi-step goal planner with budget tracking (`ExecutionBudgetTracker`), safe untrusted skill registry (`DeboSkillRegistry` with `<untrusted_skill_data>` wrapper), specialized named subgraphs (`ResearchSpecialist`, `DocumentAnalyst`, `ActionExecutor`), HMAC-SHA256 signed approval tokens (`appr_v1.<payload>.<sig>`) for destructive actions, and Trigger.dev 4.x user-controlled scheduled workflows with loop detection.
-- Generative UI (OpenUI adaptation): Implemented safe, optional Generative UI capability with bounded component allowlist (13 components in `@debo/ui`), multi-syntax streaming AST parser (`OpenUiParser`), anti-XSS stripping, and server-side authenticated action dispatch at `/api/agent/ui-actions`.
-- Verified quality gates: 198 TypeScript unit and security tests passing across 28 test files (899 assertions), 7 Python document-worker tests passing, all 16 monorepo packages passing type checking with 0 errors, and Next.js production build compiling cleanly across all 22 routes.
+### Current repository evidence
+- Current `main` HEAD inspected: `373aac4c1b7d2470055d5b3f5d65712341be7be4` (`fix(ci): make test:python robust across local venvs and standard python environments`).
+- GitHub Actions workflow-runs endpoint returned `total_count: 0`; no run was available to validate the current head.
+- This execution environment has Node.js and Git, but no Bun executable. A shallow clone attempt failed because the environment could not resolve `github.com`. Therefore no build, typecheck, lint, or test result is claimed for this run.
+- Source inspection found a critical approval-gate gap in `apps/web/src/app/api/agent/ui-actions/route.ts`: destructive approval accepts a token by prefix/length only, and an unimplemented sensitive action can fall through to a generic `completed` response.
+- Source inspection found a second approval gap in `packages/agent/src/graph.ts`: `resumeWithApproval()` accepts a caller-supplied approval ID without invoking the HMAC verifier and returns a synthesized “executed successfully” message. The current test uses a fabricated approval string, so it does not prove cryptographic approval.
+- These findings conflict with `AGENTS.md`, `docs/specs/security-spec.md`, and the human-approval invariants in the agent safety module. They are open production blockers pending a tested fix.
+
+### Historical baseline (not freshly verified)
+Earlier records claim 198 TypeScript tests, 7 Python tests, 16 package typechecks, and a successful Next.js build. Those results were not reproduced against the current head in this audit and must not be treated as current CI evidence.
+
+**Current readiness: NOT VERIFIED — production use is blocked until approval verification is enforced, regression tests pass, all build gates run successfully, and deployment smoke tests are completed.**
 
 ## Current Phase
 **Production Build / Post-Phase-16 Hardening — OpenUI Generative UI & CowAgent Harness Integration Completed**
