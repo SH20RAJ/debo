@@ -67,3 +67,24 @@ The service deployments also need their own production config, including `DATABA
 4. Finish service-by-service auth, tenant isolation, request validation, rate limiting, and safe-error audit.
 5. Complete privacy export/purge workflows and confirm storage/memory-provider deletion.
 6. Smoke-test sign-in/signup, journal CRUD, memory indexing, Ask Debo, workspace switching, MCP auth and all deployment origins.
+
+
+## Approval-gate hardening follow-up — 2026-10-25
+
+A candidate remediation is staged on branch `audit/approval-gate-hardening-2026-10-25`; it is **not merged to main and is not production-verified**.
+
+### Changes staged for review
+- Approval verification now supports a stable pending-approval ID and binds the token to the authenticated user and expected risk tier in addition to HMAC, expiry, workspace, tool name, and parameters.
+- `DeboAgentGraph.resumeWithApproval()` now verifies the signed token, matches it to the pending approval, and refuses to resume without an injected action executor. The executor receives the approval ID as an idempotency key; integrations must implement deduplication.
+- `POST /api/agent/ui-actions` no longer accepts token prefixes as proof. A configured `DEBO_APPROVAL_SECRET` of at least 32 characters is required to verify a supplied token. Since sensitive-action handlers are not implemented, the route returns HTTP 501 after verification instead of reporting fake success.
+- Regression tests now cover forged tokens, same-workspace cross-user replay, missing secret, missing executor, and successful resumption only through a signed token plus a test executor.
+
+### Verification status
+- Static source assertions passed for verifier usage, user/risk/action binding, approval-ID matching, missing-secret behavior, and fake-success removal.
+- Bun tests, typecheck, lint, and build **have not run**: Bun is not installed in this execution environment, the repository clone failed because DNS could not resolve `github.com`, and the Actions runs endpoint returned no runs.
+- No code from this branch has been merged to `main`. The candidate remains unverified until the full test/build gates run successfully.
+
+### Remaining approval work
+- Implement a server-owned approval-issuance endpoint/UI that creates tokens only after an authenticated human confirmation; do not expose the signing secret to clients.
+- Register real, authorized handlers for destructive UI actions and a production action executor with idempotency enforcement.
+- Add integration tests for approval issuance, expiry, cross-tenant replay, duplicate execution, and failure/retry behavior.
