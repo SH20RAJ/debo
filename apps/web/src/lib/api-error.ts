@@ -21,6 +21,19 @@ export function apiErrorResponse(error: unknown, operation: string): Response {
     );
   }
 
+  if (error instanceof Error) {
+    if (error.message.includes('Forbidden')) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    if (
+      error.message.includes('Unauthorized') ||
+      error.message.includes('Authentication') ||
+      error.message.includes('unauthenticated')
+    ) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+  }
+
   console.error(`[${operation}]`, error);
   return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { authClient } from '@/lib/auth-client';
 import {
   Key,
   ShieldCheck,
@@ -54,6 +55,8 @@ export default function SecuritySettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [passwordStatus, setPasswordStatus] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordUpdating, setPasswordUpdating] = useState(false);
 
   const fetchKeys = async () => {
     try {
@@ -164,15 +167,40 @@ export default function SecuritySettingsPage() {
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPassword || newPassword.length < 8) {
-      setPasswordStatus('New password must be at least 8 characters');
+    setPasswordStatus(null);
+    setPasswordError(null);
+
+    if (!currentPassword) {
+      setPasswordError('Current password is required');
       return;
     }
 
-    setPasswordStatus('Password successfully updated.');
-    setCurrentPassword('');
-    setNewPassword('');
-    setTimeout(() => setPasswordStatus(null), 3000);
+    if (!newPassword || newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters');
+      return;
+    }
+
+    try {
+      setPasswordUpdating(true);
+      const res = await authClient.changePassword({
+        currentPassword,
+        newPassword,
+        revokeOtherSessions: true,
+      });
+
+      if (res.error) {
+        setPasswordError(res.error.message || 'Failed to update password');
+      } else {
+        setPasswordStatus('Password successfully updated.');
+        setCurrentPassword('');
+        setNewPassword('');
+        setTimeout(() => setPasswordStatus(null), 4000);
+      }
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'Failed to update password');
+    } finally {
+      setPasswordUpdating(false);
+    }
   };
 
   return (
@@ -314,6 +342,12 @@ export default function SecuritySettingsPage() {
           </div>
         )}
 
+        {passwordError && (
+          <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded">
+            {passwordError}
+          </div>
+        )}
+
         <form onSubmit={handlePasswordChange} className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div>
             <label className="block font-medium text-[#181816] mb-1.5">Current Password</label>
@@ -322,6 +356,7 @@ export default function SecuritySettingsPage() {
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="••••••••••••"
+              required
               className="w-full px-3 py-2 bg-white border border-[#cfcfc8] rounded text-[#181816]"
             />
           </div>
@@ -332,15 +367,17 @@ export default function SecuritySettingsPage() {
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Minimum 8 characters"
+              required
               className="w-full px-3 py-2 bg-white border border-[#cfcfc8] rounded text-[#181816]"
             />
           </div>
           <div className="md:col-span-2">
             <button
               type="submit"
-              className="px-4 py-2 rounded bg-[#181816] text-white hover:bg-[#2e2e2a] text-xs font-medium transition cursor-pointer"
+              disabled={passwordUpdating}
+              className="px-4 py-2 rounded bg-[#181816] text-white hover:bg-[#2e2e2a] text-xs font-medium transition cursor-pointer disabled:opacity-50"
             >
-              Update Password
+              {passwordUpdating ? 'Updating Password...' : 'Update Password'}
             </button>
           </div>
         </form>

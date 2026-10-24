@@ -8,8 +8,8 @@ import { signIn } from '@/lib/auth-client';
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('user@debo.life');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,18 +25,12 @@ export default function LoginPage() {
       });
 
       if (res.error) {
-        // Fallback for standalone/mock local dev
-        if (process.env.NODE_ENV !== 'production') {
-          router.push('/app');
-          return;
-        }
-        setError(res.error.message || 'Invalid credentials');
+        setError(res.error.message || 'Invalid email or password');
       } else {
         router.push('/app');
       }
-    } catch {
-      // Fallback for local development
-      router.push('/app');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to connect to authentication server');
     } finally {
       setLoading(false);
     }

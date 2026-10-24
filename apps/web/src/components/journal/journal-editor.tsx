@@ -13,8 +13,8 @@ export interface JournalEditorProps {
   initialTitle?: string;
   initialBlocks?: Block[];
   initialTags?: string[];
-  workspaceId: string;
-  userId: string;
+  workspaceId?: string;
+  userId?: string;
   onSave?: (entry: { id?: string; title: string; contentJson: Block[]; contentText: string; tags: string[] }) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
 }

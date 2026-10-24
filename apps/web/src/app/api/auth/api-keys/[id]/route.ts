@@ -11,7 +11,7 @@ export async function DELETE(
     const service = getApiKeyService();
 
     if (!service) {
-      return NextResponse.json({ success: true, revokedId: id });
+      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
     }
 
     const success = await service.revokeApiKey(tenantCtx, id);
@@ -36,7 +36,7 @@ export async function PATCH(
     const { name, enabled, scopes } = body;
 
     if (!service) {
-      return NextResponse.json({ success: true, id, name, enabled, scopes });
+      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
     }
 
     const updated = await service.updateApiKey(tenantCtx, id, { name, enabled, scopes });
@@ -62,11 +62,7 @@ export async function POST(
     const { expiresInDays } = body;
 
     if (!service) {
-      const randomSecret = `debo_live_${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`;
-      return NextResponse.json({
-        keyRecord: { id: `key_${Date.now()}`, name: 'Rotated Key', start: randomSecret.substring(0, 16) + '...' },
-        secretKey: randomSecret,
-      });
+      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
     }
 
     const result = await service.rotateApiKey(tenantCtx, id, expiresInDays);

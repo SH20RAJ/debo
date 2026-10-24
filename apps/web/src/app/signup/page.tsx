@@ -27,16 +27,12 @@ export default function SignupPage() {
       });
 
       if (res.error) {
-        if (process.env.NODE_ENV !== 'production') {
-          router.push('/app');
-          return;
-        }
         setError(res.error.message || 'Registration failed');
       } else {
         router.push('/app');
       }
-    } catch {
-      router.push('/app');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Registration failed: please try again');
     } finally {
       setLoading(false);
     }

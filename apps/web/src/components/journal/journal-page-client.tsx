@@ -7,8 +7,8 @@ import { FileText, Plus, Search } from 'lucide-react';
 import { JournalEditor } from './journal-editor';
 
 export interface JournalPageClientProps {
-  workspaceId: string;
-  userId: string;
+  workspaceId?: string;
+  userId?: string;
   initialEntries?: JournalEntry[];
 }
 
@@ -24,11 +24,11 @@ export function JournalPageClient({
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Fetch entries from API
+  // Fetch entries from API using authenticated session
   const refreshEntries = async () => {
     try {
       setIsLoading(true);
-      const res = await fetch(`/api/journal?workspaceId=${workspaceId}&userId=${userId}`);
+      const res = await fetch('/api/journal');
       if (res.ok) {
         const data = await res.json();
         setEntries(data.entries || []);
@@ -44,7 +44,7 @@ export function JournalPageClient({
     if (initialEntries.length === 0) {
       refreshEntries();
     }
-  }, [workspaceId, userId]);
+  }, []);
 
   const selectedEntry = entries.find(e => e.id === selectedEntryId) || null;
 
@@ -66,11 +66,7 @@ export function JournalPageClient({
     const res = await fetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...entryData,
-        workspaceId,
-        userId,
-      }),
+      body: JSON.stringify(entryData),
     });
 
     if (!res.ok) {
@@ -87,7 +83,7 @@ export function JournalPageClient({
   const handleDeleteEntry = async (id: string) => {
     if (!confirm('Are you sure you want to delete this journal entry?')) return;
 
-    const res = await fetch(`/api/journal/${id}?workspaceId=${workspaceId}&userId=${userId}`, {
+    const res = await fetch(`/api/journal/${id}`, {
       method: 'DELETE',
     });
 

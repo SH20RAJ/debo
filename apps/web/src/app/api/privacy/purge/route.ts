@@ -1,6 +1,7 @@
 import { resolveTenantContext } from '@/lib/auth';
 import { getJournalRepository } from '@/lib/db';
 import { apiErrorResponse } from '@/lib/api-error';
+import { NextResponse } from 'next/server';
 
 export async function POST(request: Request) {
   try {

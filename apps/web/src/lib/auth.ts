@@ -74,6 +74,16 @@ export async function resolveTenantContext(
   req: Request,
   options: { requiredScope?: string; requiredRole?: TenantRole } = {},
 ): Promise<TenantContext> {
+  const authHeader = req.headers.get('authorization');
+  const cookieHeader = req.headers.get('cookie') || '';
+  if (!authHeader && !cookieHeader.includes('better-auth.session_token')) {
+    throw new DeboError({
+      code: 'UNAUTHENTICATED',
+      message: 'Authentication required: provide a valid API key or session',
+      statusCode: 401,
+    });
+  }
+
   const middleware = getAuthMiddleware();
   if (!middleware) {
     throw new DeboError({

@@ -76,5 +76,8 @@ export function getJournalRepository(): JournalRepository | InMemoryJournalStore
     }
     return journalRepoInstance;
   }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Database service unavailable: DATABASE_URL is not configured');
+  }
   return memoryStore;
 }

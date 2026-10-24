@@ -1,12 +1,12 @@
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
 import { createChatStreamHandler } from './api/chat';
-import { renderAskPage } from './pages/ask';
-import { renderHomePage } from './pages/home';
-import { renderJournalPage } from './pages/journal';
-import { renderLandingPage } from './pages/landing';
-import { renderLibraryPage } from './pages/library';
-import { renderLoginPage } from './pages/login';
-import { renderTimelinePage } from './pages/timeline';
+import { renderAskPage } from './legacy/ask';
+import { renderHomePage } from './legacy/home';
+import { renderJournalPage } from './legacy/journal';
+import { renderLandingPage } from './legacy/landing';
+import { renderLibraryPage } from './legacy/library';
+import { renderLoginPage } from './legacy/login';
+import { renderTimelinePage } from './legacy/timeline';
 
 export class DeboWebApp {
   public readonly memoryService: MemoryService;

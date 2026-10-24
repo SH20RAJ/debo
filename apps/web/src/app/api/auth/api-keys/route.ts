@@ -7,25 +7,7 @@ export async function GET(request: Request) {
     const service = getApiKeyService();
 
     if (!service) {
-      return NextResponse.json({
-        keys: [
-          {
-            id: 'mock_key_1',
-            name: 'Local Dev Key',
-            start: 'debo_live_abc123...',
-            prefix: 'debo_live_',
-            workspaceId: tenantCtx.workspaceId,
-            userId: tenantCtx.userId,
-            scopes: ['memory.read', 'source.upload', 'tools.execute'],
-            enabled: true,
-            rateLimitMax: 100,
-            rateLimitTimeWindow: 60000,
-            requestCount: 12,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          },
-        ],
-      });
+      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
     }
 
     const keys = await service.listApiKeys(tenantCtx);
@@ -41,31 +23,12 @@ export async function POST(request: Request) {
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'member' });
     const service = getApiKeyService();
 
+    if (!service) {
+      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
+    }
+
     const body = await request.json();
     const { name = 'New API Key', scopes = ['memory.read', 'tools.execute'], expiresInDays } = body;
-
-    if (!service) {
-      // Mock generation for local standalone development
-      const randomSecret = `debo_live_${Math.random().toString(36).substring(2)}${Math.random().toString(36).substring(2)}`;
-      return NextResponse.json({
-        keyRecord: {
-          id: `key_${Date.now()}`,
-          name,
-          start: randomSecret.substring(0, 16) + '...',
-          prefix: 'debo_live_',
-          workspaceId: tenantCtx.workspaceId,
-          userId: tenantCtx.userId,
-          scopes,
-          enabled: true,
-          rateLimitMax: 100,
-          rateLimitTimeWindow: 60000,
-          requestCount: 0,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-        secretKey: randomSecret,
-      }, { status: 201 });
-    }
 
     const result = await service.createApiKey(tenantCtx, {
       name,
@@ -76,7 +39,9 @@ export async function POST(request: Request) {
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to create API key';
-    const status = (error as any).status || 400;
+    const isAuth = error instanceof Error && (error.message.includes('Unauthorized') || error.message.includes('Authentication'));
+    const isForbidden = error instanceof Error && error.message.includes('Forbidden');
+    const status = (error as any).status || (isForbidden ? 403 : isAuth ? 401 : 400);
     return NextResponse.json({ error: message }, { status });
   }
 }

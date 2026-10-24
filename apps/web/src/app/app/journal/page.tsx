@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import dynamic from 'next/dynamic';
 import { Loader2 } from 'lucide-react';
 
@@ -21,24 +21,9 @@ const JournalPageClient = dynamic(
 );
 
 export default function JournalPage() {
-  const [tenant, setTenant] = useState<{ workspaceId: string; userId: string }>({
-    workspaceId: 'wsp_default',
-    userId: 'usr_primary',
-  });
-
-  useEffect(() => {
-    // Deterministic tenant resolution from URL search params or local storage
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      const ws = url.searchParams.get('workspaceId') || 'wsp_default';
-      const user = url.searchParams.get('userId') || 'usr_primary';
-      setTenant({ workspaceId: ws, userId: user });
-    }
-  }, []);
-
   return (
     <div className="h-full w-full">
-      <JournalPageClient workspaceId={tenant.workspaceId} userId={tenant.userId} />
+      <JournalPageClient />
     </div>
   );
 }

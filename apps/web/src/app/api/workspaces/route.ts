@@ -7,22 +7,7 @@ export async function GET(request: Request) {
     const service = getWorkspaceService();
 
     if (!service) {
-      return NextResponse.json({
-        workspaces: [
-          {
-            workspace: {
-              id: tenantCtx.workspaceId,
-              name: 'Personal Workspace',
-              slug: 'personal',
-              ownerId: tenantCtx.userId,
-              plan: 'free',
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            },
-            role: tenantCtx.role,
-          },
-        ],
-      });
+      return NextResponse.json({ error: 'Workspace service unavailable' }, { status: 503 });
     }
 
     const workspaces = await service.getUserWorkspaces(tenantCtx.userId);
@@ -38,27 +23,22 @@ export async function POST(request: Request) {
     const tenantCtx = await resolveTenantContext(request);
     const service = getWorkspaceService();
 
-    const body = await request.json();
-    const { name = 'New Workspace', plan = 'free' } = body;
-
     if (!service) {
-      const mockId = `wsp_${Date.now()}`;
-      return NextResponse.json({
-        id: mockId,
-        name,
-        slug: name.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-        ownerId: tenantCtx.userId,
-        plan,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }, { status: 201 });
+      return NextResponse.json({ error: 'Workspace service unavailable' }, { status: 503 });
     }
+
+    const body = await request.json();
+    const { name = 'New Workspace' } = body;
+    // Client cannot override plan; defaults strictly to free
+    const plan = 'free';
 
     const created = await service.createWorkspace(tenantCtx.userId, name, plan);
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to create workspace';
-    const status = (error as any).status || 400;
+    const isAuth = error instanceof Error && (error.message.includes('Unauthorized') || error.message.includes('Authentication'));
+    const isForbidden = error instanceof Error && error.message.includes('Forbidden');
+    const status = (error as any).status || (isForbidden ? 403 : isAuth ? 401 : 400);
     return NextResponse.json({ error: message }, { status });
   }
 }

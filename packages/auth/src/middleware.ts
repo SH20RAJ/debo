@@ -93,25 +93,47 @@ export class DeboAuthMiddleware {
       throw new UnauthorizedError('Session has expired');
     }
 
-    if (!sess.activeWorkspaceId) {
-      throw new ForbiddenError('Session has no active workspace selected');
+    let activeWorkspaceId = sess.activeWorkspaceId;
+    let member: typeof workspaceMembers.$inferSelect | undefined;
+
+    if (activeWorkspaceId) {
+      const [m] = await this.db
+        .select()
+        .from(workspaceMembers)
+        .where(
+          and(
+            eq(workspaceMembers.workspaceId, activeWorkspaceId),
+            eq(workspaceMembers.userId, sess.userId),
+          ),
+        )
+        .limit(1);
+      member = m;
+    } else {
+      // Find the user's default workspace
+      const [m] = await this.db
+        .select()
+        .from(workspaceMembers)
+        .where(eq(workspaceMembers.userId, sess.userId))
+        .limit(1);
+
+      if (m) {
+        member = m;
+        activeWorkspaceId = m.workspaceId;
+        // Optionally update the session cache
+        try {
+          await this.db
+            .update(userSessions)
+            .set({ activeWorkspaceId })
+            .where(eq(userSessions.id, sess.id));
+        } catch {
+          // ignore cache update failure
+        }
+      }
     }
 
-    // Verify user is an active member of the active workspace
-    const [member] = await this.db
-      .select()
-      .from(workspaceMembers)
-      .where(
-        and(
-          eq(workspaceMembers.workspaceId, sess.activeWorkspaceId),
-          eq(workspaceMembers.userId, sess.userId),
-        ),
-      )
-      .limit(1);
-
-    if (!member) {
+    if (!activeWorkspaceId || !member) {
       throw new ForbiddenError(
-        `User '${sess.userId}' is not a member of active workspace '${sess.activeWorkspaceId}'`,
+        `User '${sess.userId}' is not a member of any workspace`,
       );
     }
 
@@ -124,7 +146,7 @@ export class DeboAuthMiddleware {
     }
 
     return {
-      workspaceId: sess.activeWorkspaceId,
+      workspaceId: activeWorkspaceId,
       userId: sess.userId,
       role,
     };

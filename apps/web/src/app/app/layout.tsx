@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   BookOpen,
   Brain,
@@ -10,15 +10,52 @@ import {
   Compass,
   FolderArchive,
   Layers,
+  Loader2,
   LogOut,
   Menu,
   Settings,
   X,
 } from 'lucide-react';
+import { signOut, useSession } from '@/lib/auth-client';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { data: session, isPending } = useSession();
+
+  useEffect(() => {
+    if (!isPending && !session?.user) {
+      router.push('/login');
+    }
+  }, [isPending, session, router]);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } finally {
+      router.push('/login');
+    }
+  };
+
+  if (isPending) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-[#f9f9f8]">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-6 h-6 animate-spin text-[#2b5c56]" />
+          <span className="text-xs font-mono text-[#8a8a83]">Authenticating session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session?.user) {
+    return null;
+  }
+
+  const rawName = session.user.name || session.user.email || 'U';
+  const userInitial = (rawName.charAt(0) || 'U').toUpperCase();
+  const userDisplayName = session.user.name || session.user.email?.split('@')[0] || 'User';
 
   const navigation = [
     { name: 'Overview', href: '/app', icon: Compass },
@@ -48,11 +85,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="bg-[#f9f9f8] border border-[#e5e5e0] rounded-md p-2.5 flex items-center justify-between">
             <div className="flex items-center gap-2 overflow-hidden">
               <div className="w-6 h-6 rounded bg-[#2b5c56] text-white flex items-center justify-center text-xs font-serif font-bold shrink-0">
-                D
+                {userInitial}
               </div>
               <div className="flex flex-col overflow-hidden">
-                <span className="text-xs font-semibold text-[#181816] truncate">Personal Workspace</span>
-                <span className="text-[10px] font-mono text-[#8a8a83] truncate">wsp_default</span>
+                <span className="text-xs font-semibold text-[#181816] truncate">
+                  {userDisplayName}&apos;s Workspace
+                </span>
+                <span className="text-[10px] font-mono text-[#8a8a83] truncate">
+                  {session.user.id.substring(0, 16)}...
+                </span>
               </div>
             </div>
             <Layers className="w-3.5 h-3.5 text-[#8a8a83]" />
@@ -92,22 +133,22 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
         {/* User profile footer */}
         <div className="p-4 border-t border-[#e5e5e0] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-full bg-[#181816] text-white flex items-center justify-center text-xs font-medium">
-              U
+          <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="w-7 h-7 rounded-full bg-[#181816] text-white flex items-center justify-center text-xs font-medium shrink-0">
+              {userInitial}
             </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-[#181816]">User Account</span>
-              <span className="text-[10px] font-mono text-[#8a8a83]">usr_primary</span>
+            <div className="flex flex-col overflow-hidden">
+              <span className="text-xs font-medium text-[#181816] truncate">{userDisplayName}</span>
+              <span className="text-[10px] font-mono text-[#8a8a83] truncate">{session.user.email}</span>
             </div>
           </div>
-          <Link
-            href="/login"
-            className="text-[#8a8a83] hover:text-[#b91c1c] transition p-1"
+          <button
+            onClick={handleSignOut}
+            className="text-[#8a8a83] hover:text-[#b91c1c] transition p-1 cursor-pointer"
             title="Sign Out"
           >
             <LogOut className="w-4 h-4" />
-          </Link>
+          </button>
         </div>
       </aside>
 
