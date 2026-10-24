@@ -73,8 +73,25 @@ export class SupermemoryAdapter implements MemoryProvider {
       throw new Error(`Supermemory remember failed (${res.status}): ${errText}`);
     }
 
-    const data = (await res.json().catch(() => ({}))) as any;
-    const finalId = data.id || memoryId;
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error('Supermemory remember returned invalid JSON');
+    }
+
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      Array.isArray(data) ||
+      typeof (data as { id?: unknown }).id !== 'string' ||
+      !(data as { id: string }).id.trim()
+    ) {
+      throw new Error('Supermemory remember returned an invalid response payload');
+    }
+
+    const response = data as { id: string; confidence?: unknown };
+    const finalId = response.id;
 
     return {
       id: finalId,
@@ -82,14 +99,14 @@ export class SupermemoryAdapter implements MemoryProvider {
       sourceId: params.sourceId,
       type: params.type || 'semantic',
       content: params.content,
-      confidence: typeof data.confidence === 'number' && Number.isFinite(data.confidence)
-        ? Math.max(0, Math.min(1, data.confidence))
+      confidence: typeof response.confidence === 'number' && Number.isFinite(response.confidence)
+        ? Math.max(0, Math.min(1, response.confidence))
         : 0,
       metadata: {
         ...params.metadata,
         containerId: namespace,
         provider: 'supermemory',
-        externalId: data.id,
+        externalId: response.id,
         endpoint: this.baseUrl,
       },
       createdAt: new Date().toISOString(),
