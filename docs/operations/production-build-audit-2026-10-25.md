@@ -66,8 +66,9 @@ The service deployments also need their own production config, including `DATABA
 ### Candidate changes on `audit/memory-provider-fail-closed-2026-10-25`
 
 - Search now applies the declared type/source/confidence filters before returning results, clamps the provider result limit to 1–100, rejects malformed top-level payloads, skips malformed rows without stable IDs, and uses a neutral score of zero when the provider supplies no relevance score.
+- Memory writes and updates no longer invent a `0.98` confidence value when the provider omits confidence; provider scores are clamped to the documented `0..1` range and absent confidence is represented as `0`.
 - Profile HTTP failures and malformed responses now throw instead of fabricating an empty profile. `MemoryService.profile()` can consequently mark the provider degraded and surface the failure.
-- Added regression coverage for search filtering/malformed rows/missing scores and for profile outage propagation.
+- Added regression coverage for search filtering/malformed rows/missing scores, absent write confidence, and profile outage propagation.
 
 These changes are candidate-only. They have not been merged into `main`.
 
