@@ -173,7 +173,7 @@ describe('@debo/memory subsystem', () => {
     expect(requests.some(r => r.url.includes('/memories') && r.method === 'DELETE')).toBe(true);
   });
 
-  it('MemoryService handles fallback gracefully on failure', async () => {
+  it('surfaces provider failures instead of claiming volatile fallback writes were saved', async () => {
     const failingProvider = {
       name: 'failing_primary',
       remember: async () => {
@@ -199,16 +199,30 @@ describe('@debo/memory subsystem', () => {
     const service = new MemoryService(failingProvider);
     expect(service.isInDegradedMode).toBe(false);
 
-    // Should catch the 503, switch to degraded mode, and remember successfully
-    const saved = await service.remember(contextA, {
-      content: 'Important note saved during vendor outage.',
-    });
-    expect(saved).toBeDefined();
+    await expect(
+      service.remember(contextA, { content: 'Important note during provider outage.' }),
+    ).rejects.toThrow('Supermemory 503 Service Unavailable');
     expect(service.isInDegradedMode).toBe(true);
 
-    const recalled = await service.recall(contextA, 'outage');
-    expect(recalled).toHaveLength(1);
-    expect(recalled[0]!.content).toContain('Important note');
+    // An unavailable provider must not turn a search failure into a false "no memories" answer.
+    await expect(service.recall(contextA, 'outage')).rejects.toThrow('Supermemory 503');
+  });
+
+  it('refuses volatile fallback storage in production when Supermemory is not configured', () => {
+    const previousKey = process.env.SUPERMEMORY_API_KEY;
+    const previousNodeEnv = process.env.NODE_ENV;
+    try {
+      delete process.env.SUPERMEMORY_API_KEY;
+      process.env.NODE_ENV = 'production';
+      expect(() => createDefaultMemoryService()).toThrow(
+        /SUPERMEMORY_API_KEY is required in production/,
+      );
+    } finally {
+      if (previousKey === undefined) delete process.env.SUPERMEMORY_API_KEY;
+      else process.env.SUPERMEMORY_API_KEY = previousKey;
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+    }
   });
 
   it('createDefaultMemoryService initializes SupermemoryAdapter when API key is provided and DegradedMemoryProvider when not', () => {

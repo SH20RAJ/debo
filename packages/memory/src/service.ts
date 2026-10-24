@@ -36,7 +36,7 @@ export class MemoryService implements MemoryProvider {
       return await this.primary.remember(context, params);
     } catch (err) {
       this.isDegraded = true;
-      return await this.fallback.remember(context, params);
+      throw err;
     }
   }
 
@@ -45,7 +45,7 @@ export class MemoryService implements MemoryProvider {
       return await this.primary.search(context, params);
     } catch (err) {
       this.isDegraded = true;
-      return await this.fallback.search(context, params);
+      throw err;
     }
   }
 
@@ -54,7 +54,7 @@ export class MemoryService implements MemoryProvider {
       return await this.primary.recall(context, query, limit);
     } catch (err) {
       this.isDegraded = true;
-      return await this.fallback.recall(context, query, limit);
+      throw err;
     }
   }
 
@@ -63,7 +63,7 @@ export class MemoryService implements MemoryProvider {
       return await this.primary.profile(context);
     } catch (err) {
       this.isDegraded = true;
-      return await this.fallback.profile(context);
+      throw err;
     }
   }
 
@@ -72,7 +72,7 @@ export class MemoryService implements MemoryProvider {
       return await this.primary.forget(context, memoryId);
     } catch (err) {
       this.isDegraded = true;
-      return await this.fallback.forget(context, memoryId);
+      throw err;
     }
   }
 
@@ -85,7 +85,7 @@ export class MemoryService implements MemoryProvider {
       return await this.primary.update(context, memoryId, updates);
     } catch (err) {
       this.isDegraded = true;
-      return await this.fallback.update(context, memoryId, updates);
+      throw err;
     }
   }
 }
@@ -107,5 +107,12 @@ export function createDefaultMemoryService(options?: {
     });
     return new MemoryService(primary);
   }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'SUPERMEMORY_API_KEY is required in production; refusing to use volatile in-memory storage.',
+    );
+  }
+
   return new MemoryService(new DegradedMemoryProvider());
 }
