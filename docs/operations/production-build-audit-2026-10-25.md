@@ -67,3 +67,15 @@ The service deployments also need their own production config, including `DATABA
 4. Finish service-by-service auth, tenant isolation, request validation, rate limiting, and safe-error audit.
 5. Complete privacy export/purge workflows and confirm storage/memory-provider deletion.
 6. Smoke-test sign-in/signup, journal CRUD, memory indexing, Ask Debo, workspace switching, MCP auth and all deployment origins.
+
+## Follow-up audit — in-memory checkpoint workspace isolation (2026-10-25)
+
+- Candidate branch: `audit/checkpointer-tenant-isolation-2026-10-25`; no changes were made to `main`.
+- Source fix commit: `1cd762d2ce51b5a0bea9ca5e0e472ac1a8cebbfb`. Regression test commit: `4570d806b7d0fcb935b25d314bf68ff8de65a3df`.
+- Finding: `MemoryCheckpointer.save()` appended any state using a known `threadId`, even if that thread already belonged to another workspace. `getHistory()` validated only the first record and returned its internal array. A mixed history could therefore disclose checkpoint state across workspaces, and callers could mutate stored checkpoint objects.
+- Candidate fix: reject cross-workspace writes to an existing thread; validate every history record before returning it; clone state on save and clone returned latest/history data to avoid caller mutation. A focused regression test covers workspace collision and copy isolation.
+- Verification status: **not executed**. Node.js `v22.16.0` is present; Bun is missing. An npm registry check failed with DNS `EAI_AGAIN`; local GitHub DNS resolution remains unavailable. The new test, typecheck, lint, full tests, Python tests, build, and smoke tests have not run.
+- Architecture remains incomplete: this is still an in-memory implementation and `DeboAgentGraph` defaults to it. The normative `docs/specs/agent-spec.md` requires transactional Neon PostgreSQL checkpoint persistence. User-bound retrieval is also not represented in the current `AgentCheckpointer.getLatest/getHistory` method signatures and requires a separate contract/API audit.
+
+**Do not merge this candidate until the regression suite and all applicable build gates pass. Production readiness remains NOT VERIFIED.**
+
