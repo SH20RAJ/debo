@@ -53,29 +53,22 @@ function buildGroundedExcerptResponse(
 export async function reasonNode(state: AgentState): Promise<Partial<AgentState>> {
   const query = state.query.toLowerCase();
 
-  // Risk classification is deterministic and independent of presentation settings.
-  if (query.includes('delete repo') || query.includes('purge memory') || query.includes('drop table')) {
+  // Recognize sensitive intent deterministically, but never manufacture a pending
+  // approval ID or imply that a durable approval record exists.
+  if (
+    query.includes('delete repo') ||
+    query.includes('delete database') ||
+    query.includes('purge') ||
+    query.includes('drop table') ||
+    query.includes('create issue') ||
+    query.includes('send email')
+  ) {
     return {
-      pendingApproval: {
-        approvalId: 'appr_' + crypto.randomUUID().replace(/-/g, ''),
-        toolName: 'delete_resource',
-        riskTier: 'DESTRUCTIVE',
-        parameters: { query: state.query },
-      },
-      isInterrupted: true,
-      stepCount: state.stepCount + 1,
-    };
-  }
-
-  if (query.includes('create issue') || query.includes('send email')) {
-    return {
-      pendingApproval: {
-        approvalId: 'appr_' + crypto.randomUUID().replace(/-/g, ''),
-        toolName: query.includes('email') ? 'send_email' : 'create_issue',
-        riskTier: 'EXTERNAL_WRITE',
-        parameters: { target: state.query },
-      },
-      isInterrupted: true,
+      finalResponse:
+        'This action is unavailable until Debo has durable server-owned approval records, atomic one-time consumption, and a real idempotent executor. No action was executed.',
+      citations: [],
+      pendingApproval: null,
+      isInterrupted: false,
       stepCount: state.stepCount + 1,
     };
   }

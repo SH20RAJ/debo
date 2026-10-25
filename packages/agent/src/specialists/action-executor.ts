@@ -1,6 +1,4 @@
-import { createApprovalPayload } from '../safety/approval';
 import type { RiskTier } from '../safety/approval';
-import type { PendingApproval } from '../state';
 import {
   ActionExecutionResult,
   HandoffRequest,
@@ -153,29 +151,13 @@ export class ActionExecutor {
       );
     }
 
-    // Never let caller/model input lower risk. Until the durable approval record,
-    // atomic one-time consumer, and idempotent executor exist, no write tier runs.
+    // Caller/model input cannot lower risk. Until durable approval issuance,
+    // atomic one-time consumption, and idempotent execution exist, no write tier runs.
     if (riskTier !== 'read') {
       if (riskTier === 'high' || riskTier === 'destructive') {
-        const payload = createApprovalPayload({
-          workspaceId,
-          userId,
-          toolName,
-          riskTier,
-          parameters,
-        });
-
-        const pendingApproval: PendingApproval = {
-          approvalId: payload.approvalId,
-          toolName,
-          riskTier: riskTier === 'destructive' ? 'DESTRUCTIVE' : 'EXTERNAL_WRITE',
-          parameters,
-        };
-
         return this.failure(
-          `Action '${toolName}' requires human approval, but durable server-owned approval issuance and atomic one-time consumption are not configured; the action was not executed.`,
+          `Action '${toolName}' requires human approval, but durable server-owned approval issuance, atomic one-time consumption, and idempotent execution are not configured; the action was not executed.`,
           true,
-          pendingApproval,
         );
       }
 
@@ -234,17 +216,12 @@ export class ActionExecutor {
     }
   }
 
-  private failure(
-    error: string,
-    requiresApproval = false,
-    pendingApproval?: PendingApproval,
-  ): HandoffResult {
+  private failure(error: string, requiresApproval = false): HandoffResult {
     return {
       sourceSpecialist: 'action_executor',
       success: false,
       output: null,
       ...(requiresApproval ? { requiresApproval: true } : {}),
-      ...(pendingApproval ? { pendingApproval } : {}),
       error,
     };
   }

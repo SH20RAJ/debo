@@ -1,5 +1,18 @@
 # Production Build & Security Audit — 2026-10-25
 
+## Current audit override — synthetic approval and fake executor regression
+
+- Audited live `main` at [`9cc742f3572c7702b5619998e4d3c3fed487b51c`](https://github.com/SH20RAJ/debo/commit/9cc742f3572c7702b5619998e4d3c3fed487b51c) before editing.
+- Found that the current code still minted approval-shaped IDs in `packages/agent/src/nodes/reason.ts` and `packages/agent/src/specialists/action-executor.ts` without a durable server-owned approval row, then stored the in-memory object as an interrupted approval. Separately, `DeboSupervisorGraph` registered `delete_resource: async () => ({ deleted: true })` as a default handler. That handler is not a real deletion executor and could return synthetic success if its configured risk tier were downgraded to read.
+- Removed random/fabricated pending approval creation and the default delete handler. Sensitive agent intents now disclose that execution is unavailable and explicitly say no action ran. `ActionExecutor` continues to block every non-read risk tier and no longer returns `PendingApproval`. `DeboSupervisorGraph` only receives explicitly registered server handlers and does not turn synthetic objects into graph interrupts. Plan/graph comments now match the implemented fail-closed behavior.
+- Added/updated regression tests to cover destructive and external-write intent handling, no synthetic approval state, disabled resume, and absence of a default delete handler. No handler side effect is invoked for blocked actions.
+- Verification evidence: source-level patch assertions were run while preparing the commit; the Bun suite, typecheck, lint, production build, Python suite, and browser/deployment smoke tests were **not run** because Bun is absent and local GitHub DNS resolution fails. The base commit reports 0 workflow runs and 0 status checks. The new tests are authored but unexecuted.
+- Exact reviewed base: `9cc742f3572c7702b5619998e4d3c3fed487b51c`. The implementation and this report entry are committed together on `main`; the exact implementation SHA is available in the resulting GitHub commit metadata.
+- **Readiness remains NOT VERIFIED.** Durable approval issuance, cryptographic binding to canonical user/workspace/tool/risk/parameters, atomic one-time consumption, idempotent real action executors, durable tenant-bound Neon checkpointing, model-backed reasoning/citation evaluations, and complete multi-store privacy export/purge remain release blockers.
+
+---
+
+
 ## Scope and limits
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.

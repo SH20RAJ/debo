@@ -66,6 +66,7 @@ describe('ActionExecutor production safety', () => {
 
     expect(result.success).toBe(false);
     expect(result.requiresApproval).toBe(true);
+    expect(result.pendingApproval).toBeUndefined();
     expect(result.error).toContain('durable server-owned approval issuance');
     expect(handlerCalls).toBe(0);
   });
@@ -155,13 +156,16 @@ describe('ActionExecutor production safety', () => {
     });
 
     const state = await graph.invoke({
-      goal: 'execute tool now',
+      goal: 'Please delete repo SH20RAJ/debo',
       workspaceId: context.workspaceId,
       userId: context.userId,
     });
 
     expect(state.finalResponse).toContain('Action was not executed.');
+    expect(state.finalResponse).toContain('No registered server-side handler');
     expect(state.finalResponse).not.toContain('Action Executed:');
+    expect(state.pendingApproval).toBeNull();
+    expect(state.isInterrupted).toBe(false);
     expect(state.haltReason).toBe('action_failed');
   });
 

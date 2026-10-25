@@ -104,14 +104,8 @@ export class DeboSupervisorGraph {
     this.documentAnalyst = new DocumentAnalyst();
     this.actionExecutor = new ActionExecutor({
       secretKey: options.secretKey,
-      toolHandlers: {
-        delete_resource: async () => ({ deleted: true }),
-        ...(options.actionHandlers ?? {}),
-      },
-      toolRiskTiers: {
-        delete_resource: 'destructive',
-        ...(options.actionRiskTiers ?? {}),
-      },
+      toolHandlers: options.actionHandlers,
+      toolRiskTiers: options.actionRiskTiers,
       authorizeAction: options.authorizeAction,
     });
 
@@ -243,18 +237,8 @@ export class DeboSupervisorGraph {
 
         tracker.recordStep(100);
 
-        if (result.requiresApproval && result.pendingApproval) {
-          // Interrupt graph execution on destructive / high-risk operations awaiting human approval
-          return {
-            specialistResults: { action_executor: result },
-            pendingApproval: result.pendingApproval,
-            isInterrupted: true,
-            isHalted: true,
-            haltReason: 'approval_required',
-            stepCount: state.stepCount + 1,
-            budgetUsage: tracker.getUsage(),
-          };
-        }
+        // Approval state is never synthesized here. This runtime cannot interrupt
+        // on approval until a durable server-owned approval service exists.
 
         return {
           specialistResults: { action_executor: result },

@@ -73,40 +73,35 @@ describe('@debo/agent StateGraph runtime', () => {
     );
   });
 
-  it('interrupts graph execution on destructive operations and pauses for human approval', async () => {
+  it('fails closed for sensitive intents without synthesizing pending approvals', async () => {
     const memoryService = new MemoryService(new DegradedMemoryProvider());
     const graph = createDeboAgentGraph(memoryService);
+    const sensitiveQueries = [
+      'Please delete repo SH20RAJ/debo right now',
+      'Please send email to the team',
+    ];
 
-    const initialState = createInitialAgentState({
-      workspaceId: 'ws_agent_test',
-      userId: 'usr_alice',
-      query: 'Please delete repo SH20RAJ/debo right now',
-    });
+    for (const query of sensitiveQueries) {
+      const initialState = createInitialAgentState({
+        workspaceId: 'ws_agent_test',
+        userId: 'usr_alice',
+        query,
+      });
+      const state = await graph.invoke(initialState);
 
-    const pausedState = await graph.invoke(initialState);
+      expect(state.isInterrupted).toBe(false);
+      expect(state.pendingApproval).toBeNull();
+      expect(state.finalResponse).toContain('This action is unavailable');
+      expect(state.finalResponse).toContain('No action was executed.');
+      expect(state.messages[state.messages.length - 1]?.content).toContain('No action was executed.');
 
-    expect(pausedState.isInterrupted).toBe(true);
-    expect(pausedState.pendingApproval).toBeDefined();
-    expect(pausedState.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
-    expect(pausedState.pendingApproval?.toolName).toBe('delete_resource');
-
-    // A plausible-looking caller string is not a server-owned signed approval.
-    await expect(
-      graph.resumeWithApproval(
-        pausedState.threadId,
-        pausedState.workspaceId,
-        'appr_signature_verified_123',
-      ),
-    ).rejects.toThrow(/server-owned pending approval record/);
-
-    // Failed approval must leave the interrupted state and pending request intact.
-    const stillPaused = await graph.getCheckpointer().getLatest(
-      pausedState.workspaceId,
-      pausedState.threadId,
-    );
-    expect(stillPaused?.isInterrupted).toBe(true);
-    expect(stillPaused?.pendingApproval?.approvalId).toBe(pausedState.pendingApproval?.approvalId);
-    expect(stillPaused?.finalResponse ?? '').not.toContain('executed successfully');
+      const saved = await graph.getCheckpointer().getLatest(state.workspaceId, state.threadId);
+      expect(saved?.isInterrupted).toBe(false);
+      expect(saved?.pendingApproval).toBeNull();
+      await expect(
+        graph.resumeWithApproval(state.threadId, state.workspaceId, 'appr_v1.fake.payload'),
+      ).rejects.toThrow(/not currently paused on approval/);
+    }
   });
 
   it('enforces tenant boundary on checkpointer state and history', async () => {

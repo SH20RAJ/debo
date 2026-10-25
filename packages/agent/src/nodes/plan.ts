@@ -24,7 +24,9 @@ export async function planNode(state: AgentState): Promise<Partial<AgentState>> 
   } else if (query.includes('create issue') || query.includes('github')) {
     plan.push('Prepare developer issue action');
   } else if (query.includes('delete') || query.includes('purge')) {
-    plan.push('Prepare destructive action with mandatory human approval');
+    plan.push(
+      'Recognize destructive intent; execution is unavailable until durable approval and a real executor are configured',
+    );
   }
 
   if (plan.length === 0) {

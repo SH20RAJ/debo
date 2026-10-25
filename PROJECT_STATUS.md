@@ -1,6 +1,18 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25 (ActionExecutor fail-closed hardening)
+## Current audit override — 2026-10-25 (remove synthetic approval issuance)
+
+- Rechecked live `main` at [`9cc742f3572c7702b5619998e4d3c3fed487b51c`](https://github.com/SH20RAJ/debo/commit/9cc742f3572c7702b5619998e4d3c3fed487b51c); this is the exact base for the implementation commit containing this entry.
+- The current source still violated the accepted security spec in three related paths: `reasonNode` minted random approval IDs and interrupted the graph without a durable record; `ActionExecutor` used `createApprovalPayload` to manufacture a `PendingApproval` object without persistence or atomic consumption; and `DeboSupervisorGraph` registered a default `delete_resource` handler that returned `{ deleted: true }`. Because the supervisor also allowed configured risk tiers to override its default, that fake handler could become a false-success path if classified as read-only.
+- Removed all three synthetic paths. Sensitive intents in the agent graph now return an explicit unavailable/no-action-executed response, with `pendingApproval: null` and no interrupt. The action executor reports approval requirements but never creates an approval ID or record. The supervisor has no default delete handler or default risk entry, and no longer converts an in-memory object into an approval interrupt. Only explicitly configured handlers are registered; sensitive actions remain blocked until durable server-owned issuance, cryptographic binding, atomic one-time consumption, idempotent real execution, and audit exist.
+- Updated regression tests in `packages/agent/tests/agent.test.ts`, `packages/agent/tests/harness.test.ts`, and `packages/agent/tests/action-executor.test.ts` to assert that sensitive requests cannot manufacture pending approvals or report deletion success.
+- Environment recheck: Node `v22.16.0`, Python `3.13.5`, Bun absent; local `git ls-remote` still fails because DNS cannot resolve `github.com`. The audited base has **0 GitHub Actions runs / 0 commit status checks**. Bun tests, typecheck, lint, build, Python tests, and browser/deployment smoke tests were not executed. Patch preparation included source-level consistency assertions only; these are not runtime test evidence.
+- **Current readiness: NOT VERIFIED.** The fix removes false approval state and a fake action handler; it does not implement the missing durable approval service, real executors, durable Neon checkpointer, model-backed reasoning, or complete privacy export/purge.
+
+---
+
+
+## Previous audit override — 2026-10-25 (ActionExecutor fail-closed hardening)
 
 - Live `main` was rechecked before this change at `9a6a3f54623ba7056655cef276674fa07ca01be0` ([branch-reconciliation documentation commit](https://github.com/SH20RAJ/debo/commit/9a6a3f54623ba7056655cef276674fa07ca01be0)). The earlier branch-reconciliation audit's `45ff210370d23659372cbd6927ce6d7c0e424201` reference was its historical comparison base, not the current head.
 - Source review found that `ActionExecutor` could manufacture a successful result without a registered handler, accept caller-supplied `riskTier`, and treat an HMAC token as sufficient approval without a canonical durable record. `DeboSupervisorGraph` also emitted an unconditional “Action Executed” success message and retained a token-based resume path.

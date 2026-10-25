@@ -73,8 +73,8 @@ export const AgentStateAnnotation = Annotation.Root({
 
 /**
  * DeboAgentGraph
- * Production LangGraph JS StateGraph implementation with persistent checkpointer,
- * citation validation gate, and human-in-the-loop approval interrupts.
+ * LangGraph JS StateGraph with a checkpointer abstraction (in-memory by default),
+ * citation validation gate, and fail-closed handling for sensitive action intents.
  */
 export class DeboAgentGraph {
   private readonly memoryService: MemoryService;
@@ -140,7 +140,7 @@ export class DeboAgentGraph {
 
   /**
    * Invokes the compiled LangGraph StateGraph pipeline:
-   * plan_node -> retrieve_node -> reason_node -> (interrupt if approval needed) -> validate_node -> respond_node
+   * plan_node -> retrieve_node -> reason_node -> fail-closed sensitive-intent response -> validate_node -> respond_node
    */
   async invoke(initialState: AgentState): Promise<AgentState> {
     await this.checkpointer.save(initialState);

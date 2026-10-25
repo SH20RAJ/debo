@@ -244,7 +244,7 @@ Revenue increased significantly across all product lines.
   });
 
   describe('Non-LLM Authority & Destructive Approval Gates', () => {
-    it('ActionExecutor halts on destructive action without approval and provides PendingApproval', async () => {
+    it('fails closed on destructive actions without creating a synthetic pending approval', async () => {
       const executor = new ActionExecutor({
         secretKey: TEST_SECRET,
         toolHandlers: {
@@ -270,9 +270,8 @@ Revenue increased significantly across all product lines.
 
       expect(result.success).toBe(false);
       expect(result.requiresApproval).toBe(true);
-      expect(result.pendingApproval).toBeDefined();
-      expect(result.pendingApproval?.toolName).toBe('delete_customer_table');
-      expect(result.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
+      expect(result.pendingApproval).toBeUndefined();
+      expect(result.error).toContain('durable server-owned approval issuance');
     });
 
     it('rejects forged, untrusted, or tampered approval tokens (Model cannot self-approve)', async () => {
@@ -337,51 +336,28 @@ Revenue increased significantly across all product lines.
       expect(crossTenantResult.error).toContain('requires human approval');
     });
 
-    it('SupervisorGraph interrupts graph execution on destructive action and resumes only with cryptographically signed approval', async () => {
+    it('does not interrupt or issue synthetic approval state when action plumbing is absent', async () => {
       const memoryService = new MemoryService(new DegradedMemoryProvider());
       const supervisor = createSupervisorGraph({
         memoryService,
         secretKey: TEST_SECRET,
       });
 
-      const interruptedState = await supervisor.invoke({
+      const state = await supervisor.invoke({
         workspaceId: 'ws_approvals',
         userId: 'usr_admin',
         goal: 'Please purge all memory and delete database records',
       });
 
-      expect(interruptedState.isInterrupted).toBe(true);
-      expect(interruptedState.pendingApproval).toBeDefined();
-      expect(interruptedState.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
-
-      // Attempt resumption with bad signature should fail
+      expect(state.isInterrupted).toBe(false);
+      expect(state.pendingApproval).toBeNull();
+      expect(state.finalResponse).toContain('Action was not executed.');
+      expect(state.finalResponse).toContain('No registered server-side handler');
       await expect(
-        supervisor.resumeWithApproval(
-          interruptedState.threadId,
-          interruptedState.workspaceId,
-          'invalid_token_from_llm',
-        ),
-      ).rejects.toThrow();
-
-      // Sign legitimate cryptographic token as human admin
-      const validPayload = createApprovalPayload({
-        workspaceId: interruptedState.workspaceId,
-        userId: interruptedState.userId,
-        toolName: interruptedState.pendingApproval!.toolName,
-        riskTier: 'destructive',
-        parameters: interruptedState.pendingApproval!.parameters,
-      });
-      const validSignedToken = signApprovalToken(validPayload, TEST_SECRET);
-
-      // Resumption is disabled until durable server-owned approval issuance is implemented
-      await expect(
-        supervisor.resumeWithApproval(
-          interruptedState.threadId,
-          interruptedState.workspaceId,
-          validSignedToken,
-        ),
+        supervisor.resumeWithApproval(state.threadId, state.workspaceId, 'appr_v1.fake.payload'),
       ).rejects.toThrow(/Approval resumption is disabled/);
     });
+
   });
 
   describe('Scheduled Workflow Lifecycle & Loop Prevention', () => {
