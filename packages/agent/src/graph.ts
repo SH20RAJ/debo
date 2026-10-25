@@ -148,10 +148,17 @@ export class DeboAgentGraph {
   /**
    * Resumes an interrupted agent state after user signs a valid approval
    */
+  /**
+   * Resumes an interrupted agent state after approval.
+   *
+   * This remains fail-closed until approval issuance is backed by a server-owned
+   * durable record, a cryptographic verifier bound to user/workspace/tool/risk/
+   * parameters, and a registered executor that performs the actual action.
+   */
   async resumeWithApproval(
     threadId: string,
     workspaceId: string,
-    approvalId: string,
+    _approvalId: string,
   ): Promise<AgentState> {
     const savedState = await this.checkpointer.getLatest(workspaceId, threadId);
     if (!savedState) {
@@ -164,43 +171,9 @@ export class DeboAgentGraph {
       throw new Error(`Thread '${threadId}' is not currently paused on approval`);
     }
 
-    const toolName = savedState.pendingApproval.toolName;
-
-    // Resumption graph continuing through validate_node and respond_node
-    const resumeBuilder = new StateGraph(AgentStateAnnotation)
-      .addNode('approval_execution_node', async (state: AgentState) => {
-        const patch = {
-          isInterrupted: false,
-          finalResponse: `Action '${toolName}' was approved (ID: ${approvalId}) and executed successfully.`,
-          pendingApproval: null,
-          stepCount: state.stepCount + 1,
-        };
-        const updated = { ...state, ...patch };
-        await this.checkpointer.save(updated);
-        return patch;
-      })
-      .addNode('validate_node', async (state: AgentState) => {
-        const patch = await validateNode(state);
-        const updated = { ...state, ...patch };
-        await this.checkpointer.save(updated);
-        return patch;
-      })
-      .addNode('respond_node', async (state: AgentState) => {
-        const patch = await respondNode(state);
-        const updated = { ...state, ...patch };
-        await this.checkpointer.save(updated);
-        return patch;
-      })
-      .addEdge(START, 'approval_execution_node')
-      .addEdge('approval_execution_node', 'validate_node')
-      .addEdge('validate_node', 'respond_node')
-      .addEdge('respond_node', END);
-
-    const resumeApp = resumeBuilder.compile();
-    const result = await resumeApp.invoke(savedState, {
-      recursionLimit: this.maxSteps,
-    });
-    return result as AgentState;
+    throw new Error(
+      'Approval resume is unavailable until a server-owned pending approval record is cryptographically verified and a registered action executor is available.',
+    );
   }
 
   getCheckpointer(): AgentCheckpointer {

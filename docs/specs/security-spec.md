@@ -18,3 +18,14 @@ This document is a normative specification using RFC 2119 language.
 - Pre-signed object storage URLs MUST NOT exceed a 15-minute expiration window.
 - Outbound network requests from worker nodes MUST block private IP address ranges (RFC 1918) to prevent SSRF vulnerabilities.
 - Destructive operations (permanent file deletion, memory purging, workspace destruction) MUST require explicit user confirmation.
+
+## 3. UI Action Execution and Human Approval
+
+- UI action payloads MUST be treated as untrusted proposals, not authority.
+- An approval token prefix, length, or caller-provided string MUST NOT authorize a sensitive action.
+- Sensitive actions MUST remain unavailable until a server-owned pending approval record is durably issued, verified cryptographically against the authenticated user, workspace, tool, risk tier, parameters, and pending approval ID, and consumed safely for execution.
+- A route MUST NOT return a completed/success response unless a registered server-side handler actually performs the advertised operation. Unimplemented action handlers MUST fail closed without side effects.
+- Citation inspection MUST NOT claim verification or a confidence score unless it checks the canonical source and exact provenance.
+- Memory-provider errors MUST be surfaced as unavailable/error responses; they MUST NOT be converted into a successful empty search result.
+- The in-memory checkpointer MUST reject cross-workspace thread reuse, validate every record before returning history, and return defensive copies. It is not a substitute for the required transactional Neon PostgreSQL checkpointer.
+

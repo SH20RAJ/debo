@@ -90,17 +90,23 @@ describe('@debo/agent StateGraph runtime', () => {
     expect(pausedState.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
     expect(pausedState.pendingApproval?.toolName).toBe('delete_resource');
 
-    // Resume with valid human approval signature
-    const resumedState = await graph.resumeWithApproval(
-      pausedState.threadId,
-      pausedState.workspaceId,
-      'appr_signature_verified_123',
-    );
+    // A plausible-looking caller string is not a server-owned signed approval.
+    await expect(
+      graph.resumeWithApproval(
+        pausedState.threadId,
+        pausedState.workspaceId,
+        'appr_signature_verified_123',
+      ),
+    ).rejects.toThrow(/server-owned pending approval record/);
 
-    expect(resumedState.isInterrupted).toBe(false);
-    expect(resumedState.pendingApproval).toBeNull();
-    expect(resumedState.finalResponse).toContain('approved');
-    expect(resumedState.messages[resumedState.messages.length - 1]?.content).toContain('approved');
+    // Failed approval must leave the interrupted state and pending request intact.
+    const stillPaused = await graph.getCheckpointer().getLatest(
+      pausedState.workspaceId,
+      pausedState.threadId,
+    );
+    expect(stillPaused?.isInterrupted).toBe(true);
+    expect(stillPaused?.pendingApproval?.approvalId).toBe(pausedState.pendingApproval?.approvalId);
+    expect(stillPaused?.finalResponse).not.toContain('executed successfully');
   });
 
   it('enforces tenant boundary on checkpointer state and history', async () => {
@@ -116,13 +122,38 @@ describe('@debo/agent StateGraph runtime', () => {
     const completedState = await graph.invoke(initialState);
     const checkpointer = graph.getCheckpointer();
 
-    // Access from legitimate workspace succeeds
+    // Access from legitimate workspace succeeds.
+    const originalQuery = completedState.query;
     const latest = await checkpointer.getLatest('ws_company_a', completedState.threadId);
     expect(latest?.threadId).toBe(completedState.threadId);
+    if (!latest) throw new Error('Expected a checkpoint for the legitimate workspace');
 
-    // Cross-tenant access attempt from adversary workspace is rejected
+    // Returned snapshots are defensive copies, not mutable references to stored state.
+    latest.query = 'mutated by caller';
+    expect((await checkpointer.getLatest('ws_company_a', completedState.threadId))?.query).toBe(
+      originalQuery,
+    );
+
+    const history = await checkpointer.getHistory('ws_company_a', completedState.threadId);
+    expect(history.length).toBeGreaterThan(0);
+    history[0]!.state.query = 'mutated through history';
+    history[0]!.workspaceId = 'ws_company_b';
+    expect((await checkpointer.getLatest('ws_company_a', completedState.threadId))?.query).toBe(
+      originalQuery,
+    );
+    expect((await checkpointer.getHistory('ws_company_a', completedState.threadId))[0]?.workspaceId).toBe(
+      'ws_company_a',
+    );
+
+    // Neither cross-workspace reads nor writes may reuse the thread.
     await expect(checkpointer.getLatest('ws_company_b', completedState.threadId)).rejects.toThrow(
       TenantMismatchError,
     );
+    await expect(checkpointer.getHistory('ws_company_b', completedState.threadId)).rejects.toThrow(
+      TenantMismatchError,
+    );
+    await expect(
+      checkpointer.save({ ...completedState, workspaceId: 'ws_company_b' }),
+    ).rejects.toThrow(TenantMismatchError);
   });
 });
