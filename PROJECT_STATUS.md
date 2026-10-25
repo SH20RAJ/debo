@@ -1,29 +1,31 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25 (latest source re-audit)
+## Current audit override — 2026-10-25 (agent execution hardening)
 
-The phase ledger and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
+The phase ledger, feature inventory, and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
 
-### Current repository evidence
-- Application-code HEAD audited before the status-only correction: `373aac4c1b7d2470055d5b3f5d65712341be7be4` (`fix(ci): make test:python robust across local venvs and standard python environments`). The subsequent main commit changes status documentation only, not application code.
-- GitHub Actions workflow-runs endpoint returned `total_count: 0`; no run was available to validate the current head.
-- This execution environment has Node.js and Git, but no Bun executable. A shallow clone attempt failed because the environment could not resolve `github.com`. Therefore no build, typecheck, lint, or test result is claimed for this run.
-- Source inspection found a critical approval-gate gap in `apps/web/src/app/api/agent/ui-actions/route.ts`: destructive approval accepts a token by prefix/length only, and an unimplemented sensitive action can fall through to a generic `completed` response.
-- Source inspection found a second approval gap in `packages/agent/src/graph.ts`: `resumeWithApproval()` accepts a caller-supplied approval ID without invoking the HMAC verifier and returns a synthesized “executed successfully” message. The current test uses a fabricated approval string, so it does not prove cryptographic approval.
-- These findings conflict with `AGENTS.md`, `docs/specs/security-spec.md`, and the human-approval invariants in the agent safety module. They are open production blockers pending a tested fix.
+### Latest main change
+- Audited base `main` at `73d73da1af6806355cde03df8814f1e4e71689a7`.
+- Security implementation commit: `b1e69366c85c0bcda95b3998227f07da7b517ce1` — [fail closed agent approvals and isolate checkpoint state](https://github.com/SH20RAJ/debo/commit/b1e69366c85c0bcda95b3998227f07da7b517ce1).
+- `packages/agent/src/graph.ts`: approval resumption now fails closed and cannot synthesize successful execution until a server-owned pending approval record is cryptographically verified and a registered executor is available.
+- `apps/web/src/app/api/agent/ui-actions/route.ts`: only registered memory-search actions are enabled. Caller-supplied approval token shapes no longer authorize sensitive actions; unsupported actions and citation-inspection claims return HTTP 501 without claiming completion. Memory provider failures return HTTP 503 instead of an empty-success response.
+- `packages/agent/src/checkpointer.ts`: the in-memory adapter rejects cross-workspace thread reuse, validates all history records, and returns defensive copies. This does **not** implement the required durable Neon PostgreSQL checkpointer or user-level access binding.
+- Regression coverage was updated in `packages/agent/tests/agent.test.ts` and added in `apps/web/tests/ui-action-policy.test.ts`. The normative security rules were updated in `docs/specs/security-spec.md`.
 
-### Historical baseline (not freshly verified)
-Earlier records claim 198 TypeScript tests, 7 Python tests, 16 package typechecks, and a successful Next.js build. Those results were not reproduced against the current head in this audit and must not be treated as current CI evidence.
+### Verification evidence for this update
+- Source-level assertions on the generated patch passed: 9 checks covering policy dispatch, removal of prefix/length approval validation, removal of generic fake-success responses, provider outage handling, fail-closed approval resumption, defensive checkpoint copies, tenant-boundary regression coverage, and security-spec alignment.
+- Tests, typechecking, lint, build, Python tests, and deployment smoke tests were **not run**. Node.js `v22.16.0` and Python `3.13.5` are available; Bun is absent.
+- Local `git ls-remote` still fails because the environment cannot resolve `github.com`. Changes were committed through the connected GitHub API and the `main` ref was confirmed to advance to the code commit above.
+- GitHub Actions returned no workflow runs for the base or code commit; the combined status endpoint reported zero status checks. No current-head CI evidence exists.
 
-**Current readiness: NOT VERIFIED — production use is blocked until approval verification is enforced, regression tests pass, all build gates run successfully, and deployment smoke tests are completed.**
-
+**Current readiness: NOT VERIFIED.** Approval issuance, atomic one-time approval consumption, real action execution, durable tenant-bound Neon checkpointing, model-backed reasoning, complete multi-store privacy export/purge, full build/test gates, and deployment smoke tests remain release blockers.
 ## Current Phase
 **Production Build / Post-Phase-16 Hardening — OpenUI Generative UI & CowAgent Harness Integration Completed**
 
 ## Overall Progress
-- **Architecture & Specifications**: 100% verified baseline across 18 ADRs (including ADR-0016 Better Auth Migration, ADR-0017 Billing Plans & Quotas, and ADR-0018 OpenUI and Agent Harness), 14 normative specs, 7 contracts, and comprehensive 18-domain OSS integration scorecard.
-- **Implementation baseline**: Core platform, 12 monorepo packages, and 4 applications are present. Next.js App Router frontend with BlockNote rich-text journal editor, Better Auth identity, real Supermemory OpenAPI memory provider, compiled LangGraph JS StateGraph, native Trigger.dev 4.x durable workflows, and Docling/pypdf document processing.
-- **Verification evidence**: 198 TypeScript tests passing across 28 test files (899 assertions), 7 Python tests passing, and all 16 packages typecheck-clean.
+- **Architecture & Specifications**: The documentation inventory includes 18 ADRs, normative specs, contracts, and an OSS integration scorecard. The inventory is not evidence that implementation or production behavior is verified.
+- **Implementation inventory**: Core platform packages and applications are present in source. Presence of integrations does not prove that their real provider operations, failure paths, authorization boundaries, or deployment behavior work end to end.
+- **Historical verification evidence**: Previous status records claim 198 TypeScript tests, 7 Python tests, and 16 package typechecks. These results have not been reproduced against current `main` and are not current verification evidence.
 - **Security Hardening**:
   - Eliminates all forgeable `key_<workspace>_<user>` strings from MCP gateway and web routes.
   - Implements cryptographically unforgeable API keys (`debo_live_...`) with SHA-256 hashing, rate limiting, and timing-safe comparison.
@@ -67,19 +69,19 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 | `docworker.debo.life` | `DEBO_DOCUMENT_WORKER_ORIGIN` | Proxies to Python Docling worker; 503 fail-closed if unset |
 | `app.debo.life` | Permanent Redirect (301) | Redirects to canonical `web.debo.life` |
 
-## Current Quality & Security Gates
+## Historical Quality & Security Gate Claims — Not Reverified on Current HEAD
 
-1. **Deterministic Tenant Isolation**: Verified across all 198 tests; cross-workspace access is rejected at database, resolver, and middleware levels.
-2. **Non-LLM Authority**: Permission decisions are enforced outside the LLM via deterministic RBAC guards, cryptographic approval interrupts (`appr_v1.<payload>.<sig>`), and plan quotas.
-3. **Exact Grounding**: Citations are verified against canonical source chunks with exact character spans.
-4. **Prompt Injection Defense**: Retrieved source content is wrapped in `<untrusted_source_data>` tags; untrusted skills wrapped in `<untrusted_skill_data>`.
-5. **Generative UI Sanitization**: Strict Zod schemas, 5-level depth limits, and anti-XSS token stripping.
-6. **Credential Protection**: Passwords hashed with scrypt/bcrypt; API keys hashed with SHA-256; secrets displayed only once.
-7. **OpenTelemetry & Observability**: Tracing baseline integrated across workflows and agent pipelines.
+Earlier project notes described tenant isolation, non-LLM authority, exact grounding, prompt-injection defenses, generative UI sanitization, credential protection, and observability as implemented. Those are intended controls, not current-head pass results; each requires fresh executable tests and relevant runtime evidence.
 
+Current critical gaps that remain after the latest main commit:
+1. Server-owned approval issuance, signature verification against canonical pending records, atomic one-time consumption, and real action executor integration.
+2. Durable Neon PostgreSQL LangGraph checkpointing with explicit workspace and user access checks.
+3. Genuine model-backed reasoning and source-grounding evaluation.
+4. Complete privacy export and erasure across PostgreSQL, R2, Supermemory, and connected providers.
+5. Full install, test, Python test, typecheck, lint, build, and deployment smoke-test evidence.
 ## Last Updated
 - **Date**: 2026-10-25
 - **Branch**: `main`
 - **Recorded baseline verification command**: `bun test && bun run test:python && bun run typecheck`
-- **Recorded baseline result**: 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 packages typecheck clean, Next.js build succeeding across 22 routes.
-- **Current readiness**: **NOT VERIFIED — the feature inventory and historical phase ledger are not production evidence. Approval-gate bypasses were found in the audited application-code revision; no current-head CI run, complete build/test gates, or deployment smoke tests are available. See the current audit override above.**
+- **Historical baseline result**: Prior records claim 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 package typechecks, and a Next.js build across 22 routes; none of these results was reproduced against the current head during this audit.
+- **Current readiness**: **NOT VERIFIED — the latest main commit disables unimplemented approval/UI actions and hardens in-memory checkpoint isolation, but full tests/build gates and deployment smoke tests have not run. Durable approval issuance/execution and Neon checkpoint persistence remain incomplete. See the current audit override above.**

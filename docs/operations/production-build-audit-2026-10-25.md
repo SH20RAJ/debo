@@ -4,6 +4,19 @@
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.
 
+## Latest main update — approval, UI action, and checkpoint hardening
+
+- Audited the live `main` ref at `73d73da1af6806355cde03df8814f1e4e71689a7`.
+- Implementation commit: `b1e69366c85c0bcda95b3998227f07da7b517ce1` — [fix(security): fail closed agent approvals and isolate checkpoint state](https://github.com/SH20RAJ/debo/commit/b1e69366c85c0bcda95b3998227f07da7b517ce1).
+- `resumeWithApproval()` now refuses to resume without a server-owned, cryptographically verified pending approval record and a real registered executor; it no longer clears a pending request or synthesizes an “executed successfully” message.
+- The UI action route uses an explicit server-side allowlist. Only memory search is currently enabled. Sensitive actions ignore caller-provided token shapes and fail closed; citation inspection and generic acknowledgement actions return HTTP 501 rather than fake success. Memory search provider errors return HTTP 503.
+- The in-memory checkpointer now rejects cross-workspace writes, validates every history entry, and returns defensive copies. Durable Neon PostgreSQL checkpointing and user-level access binding remain unimplemented.
+- Added `apps/web/tests/ui-action-policy.test.ts`; updated `packages/agent/tests/agent.test.ts` for failed approval resumption, cross-workspace writes/reads, and checkpoint copy isolation; updated `docs/specs/security-spec.md`.
+- Static source assertions passed (9 checks). **No regression tests, typecheck, lint, build, Python tests, or smoke tests were executed.** Node.js v22.16.0 and Python 3.13.5 are available, but Bun is not installed. Local Git operations still fail because DNS cannot resolve `github.com`.
+- GitHub Actions reported no workflow runs for the base or implementation commit, and the combined status endpoint returned no checks. No CI pass is claimed.
+
+The change is a safety improvement, not production verification. Approval issuance and atomic consumption, actual sensitive-action executors/idempotency, durable checkpointing, model-backed reasoning, and full multi-store privacy export/purge remain blockers.
+
 ## Fixes pushed to `main`
 
 ### Authentication and tenant scope
