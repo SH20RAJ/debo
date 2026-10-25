@@ -1,29 +1,39 @@
 import {
   createApprovalPayload,
-  RiskTier,
   verifyApprovalToken,
+  type RiskTier,
 } from '../safety/approval';
-import { PendingApproval } from '../state';
-import {
+import type { PendingApproval } from '../state';
+import type {
   ActionExecutionResult,
   HandoffRequest,
   HandoffResult,
 } from './types';
 
+type ToolHandler = (
+  params: Record<string, unknown>,
+  context: { workspaceId: string; userId: string },
+) => Promise<unknown>;
+
 export interface ActionExecutorOptions {
   secretKey: string;
-  toolHandlers?: Record<
-    string,
-    (params: Record<string, unknown>, context: { workspaceId: string; userId: string }) => Promise<unknown>
-  >;
+  /** Only server-registered handlers can execute. Missing handlers fail closed. */
+  toolHandlers?: Record<string, ToolHandler>;
+  /** Trusted server-side classifications; request.input.riskTier is never authoritative. */
+  toolRiskTiers?: Record<string, RiskTier>;
 }
+
+const RISK_ORDER: Record<RiskTier, number> = {
+  read: 0,
+  low: 1,
+  high: 2,
+  destructive: 3,
+};
 
 export class ActionExecutor {
   private readonly secretKey: string;
-  private readonly toolHandlers: Record<
-    string,
-    (params: Record<string, unknown>, context: { workspaceId: string; userId: string }) => Promise<unknown>
-  >;
+  private readonly toolHandlers: Record<string, ToolHandler>;
+  private readonly toolRiskTiers: Record<string, RiskTier>;
 
   constructor(options: ActionExecutorOptions) {
     if (!options.secretKey || options.secretKey.length < 16) {
@@ -31,27 +41,66 @@ export class ActionExecutor {
     }
     this.secretKey = options.secretKey;
     this.toolHandlers = options.toolHandlers ?? {};
+    this.toolRiskTiers = options.toolRiskTiers ?? {};
   }
 
   /**
-   * Evaluates tool risk and executes action under strict Non-LLM Authority.
-   * If action is destructive or high-risk:
-   * - Must provide a cryptographically valid approval token signed by an authorized human.
-   * - If token is missing or forged, execution halts and returns a pending approval request.
-   * - The model cannot self-approve or supply arbitrary strings to bypass the gate.
+   * Executes only a server-registered handler. Risk is resolved from trusted
+   * server configuration and conservative tool-name rules, never from the
+   * model/caller-supplied riskTier or isDestructive fields.
    */
   async execute(request: HandoffRequest): Promise<HandoffResult> {
-    const toolName = String(request.input['toolName'] ?? 'unspecified_tool');
-    const parameters = (request.input['parameters'] as Record<string, unknown>) ?? {};
-    const riskTier = (request.input['riskTier'] as RiskTier) ?? this.inferRiskTier(toolName, request.input);
-    const approvalToken = request.input['approvalToken'] as string | undefined;
+    const rawToolName = request.input['toolName'];
+    const toolName = typeof rawToolName === 'string' ? rawToolName.trim() : '';
+    if (!toolName) {
+      return {
+        sourceSpecialist: 'action_executor',
+        success: false,
+        output: null,
+        error: 'Missing or invalid tool name. No action was performed.',
+      };
+    }
 
-    // Check if tool requires human approval
+    const rawParameters = request.input['parameters'];
+    if (
+      rawParameters !== undefined &&
+      (rawParameters === null || typeof rawParameters !== 'object' || Array.isArray(rawParameters))
+    ) {
+      return {
+        sourceSpecialist: 'action_executor',
+        success: false,
+        output: null,
+        error: 'Invalid tool parameters; expected a JSON object. No action was performed.',
+      };
+    }
+    const parameters = (rawParameters ?? {}) as Record<string, unknown>;
+
+    const handler = this.toolHandlers[toolName];
+    if (typeof handler !== 'function') {
+      return {
+        sourceSpecialist: 'action_executor',
+        success: false,
+        output: null,
+        error: `No registered executor for tool '${toolName}'. No action was performed.`,
+      };
+    }
+
+    const riskTier = this.resolveRiskTier(toolName);
+    const rawApprovalToken = request.input['approvalToken'];
+    if (rawApprovalToken !== undefined && typeof rawApprovalToken !== 'string') {
+      return {
+        sourceSpecialist: 'action_executor',
+        success: false,
+        output: null,
+        requiresApproval: true,
+        error: 'Approval verification failed: invalid token type.',
+      };
+    }
+    const approvalToken = rawApprovalToken as string | undefined;
     const requiresApproval = riskTier === 'destructive' || riskTier === 'high';
 
     if (requiresApproval) {
       if (!approvalToken) {
-        // Generate deterministic pending approval record
         const payload = createApprovalPayload({
           workspaceId: request.context.workspaceId,
           userId: request.context.userId,
@@ -60,10 +109,12 @@ export class ActionExecutor {
           parameters,
         });
 
+        const pendingRiskTier: PendingApproval['riskTier'] =
+          riskTier === 'destructive' ? 'DESTRUCTIVE' : 'EXTERNAL_WRITE';
         const pendingApproval: PendingApproval = {
           approvalId: payload.approvalId,
           toolName,
-          riskTier: riskTier === 'destructive' ? 'DESTRUCTIVE' : 'EXTERNAL_WRITE',
+          riskTier: pendingRiskTier,
           parameters,
         };
 
@@ -77,10 +128,23 @@ export class ActionExecutor {
         };
       }
 
-      // Verify the supplied approval token cryptographically
+      const approvalId = request.input['approvalId'];
+      if (typeof approvalId !== 'string' || !approvalId) {
+        return {
+          sourceSpecialist: 'action_executor',
+          success: false,
+          output: null,
+          requiresApproval: true,
+          error: 'Approval verification failed: missing pending approval ID.',
+        };
+      }
+
       const verification = verifyApprovalToken(approvalToken, this.secretKey, {
         workspaceId: request.context.workspaceId,
+        userId: request.context.userId,
+        approvalId,
         toolName,
+        riskTier,
         parameters,
       });
 
@@ -90,34 +154,22 @@ export class ActionExecutor {
           success: false,
           output: null,
           requiresApproval: true,
-          error: `Cryptographic approval validation failed: ${verification.reason}`,
+          error: `Cryptographic approval validation failed: ${verification.reason ?? 'invalid token'}`,
         };
       }
     }
 
-    // Execute the authorized tool
     try {
-      let result: unknown;
-      if (this.toolHandlers[toolName]) {
-        result = await this.toolHandlers[toolName]!(parameters, {
-          workspaceId: request.context.workspaceId,
-          userId: request.context.userId,
-        });
-      } else {
-        // Default safe action execution mock
-        result = {
-          tool: toolName,
-          executedAt: new Date().toISOString(),
-          parameters,
-          status: 'SUCCESS',
-        };
-      }
+      const result = await handler(parameters, {
+        workspaceId: request.context.workspaceId,
+        userId: request.context.userId,
+      });
 
       const executionResult: ActionExecutionResult = {
         success: true,
         toolName,
         result,
-        approvalId: approvalToken ? 'verified' : undefined,
+        approvalId: approvalToken ? (request.input['approvalId'] as string) : undefined,
       };
 
       return {
@@ -125,24 +177,43 @@ export class ActionExecutor {
         success: true,
         output: executionResult,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       return {
         sourceSpecialist: 'action_executor',
         success: false,
         output: null,
-        error: err.message ?? String(err),
+        error: message,
       };
     }
   }
 
-  private inferRiskTier(toolName: string, inputs: Record<string, unknown>): RiskTier {
+  private resolveRiskTier(toolName: string): RiskTier {
+    const inferred = this.inferRiskTier(toolName);
+    const configured = this.toolRiskTiers[toolName];
+
+    // Unknown tools default to high risk unless explicitly classified by trusted server config.
+    if (!inferred) {
+      return configured ?? 'high';
+    }
+    if (!configured) {
+      return inferred;
+    }
+    return RISK_ORDER[inferred] >= RISK_ORDER[configured] ? inferred : configured;
+  }
+
+  private inferRiskTier(toolName: string): RiskTier | undefined {
     const lower = toolName.toLowerCase();
-    if (lower.includes('delete') || lower.includes('purge') || lower.includes('drop') || inputs['isDestructive']) {
+
+    if (/(delete|purge|drop|destroy|remove|erase|wipe|terminate|revoke|reset)/.test(lower)) {
       return 'destructive';
     }
-    if (lower.includes('send') || lower.includes('write') || lower.includes('update') || lower.includes('create')) {
+    if (/(send|write|update|create|modify|set|post|put|patch|execute|run|commit|publish|invite|grant|transfer|charge|pay|upload|sync)/.test(lower)) {
       return 'high';
     }
-    return 'read';
+    if (/^(get|list|search|read|fetch|recall|inspect|describe|health|profile|find|query|lookup)(?:[_:./-]|$)/.test(lower)) {
+      return 'read';
+    }
+    return undefined;
   }
 }
