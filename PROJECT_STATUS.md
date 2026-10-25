@@ -2,13 +2,16 @@
 
 ## Additional audit override — action execution fail-closed (2026-10-25)
 
-- Candidate branch: `audit/action-executor-no-fake-success-2026-10-25`, based on approval-hardening candidate head `25dd31bc143aab83bcf606c5c6346c57637e7f9f`. The candidate is not merged.
-- Source audit found three related failures in the supervisor/action path: `ActionExecutor` fabricated a successful result when no handler was registered; request-supplied `riskTier` could downgrade a destructive tool; and the supervisor synthesized a success message without checking the executor result.
-- Candidate code commits: `4f92a6813851c93af639ac07ff492be3e8402830` binds approval verification to the pending approval ID; `a816f979a5d3efe40ec30c915ccf4806ec9c4a93` requires a registered handler and resolves risk without trusting caller fields; `b46c7ad742f26be94dd0e0d10074eacc77d4508e` makes supervisor failures explicit; `b5e04e20342d93a0289332d5fd91d32a6ce00dde` adds regression coverage.
-- Candidate tests cover attempted risk-tier downgrade, missing action handlers, supervisor false-success behavior, and approval-ID binding. Static source assertions passed while preparing the patch. The tests have **not** been executed.
-- Environment recheck: Node.js `v22.16.0`, Git `2.47.3`, and global `tsc` are present; Bun is absent; Git cannot resolve `github.com`; no repository checkout or dependency installation is available locally. GitHub Actions currently reports zero runs, and no status checks are available for this candidate head.
+- Current `main` HEAD: `73d73da1af6806355cde03df8814f1e4e71689a7`. Candidate branch: `audit/action-executor-no-fake-success-2026-10-25`; the latest inspected candidate HEAD before this status refresh was `b9113d28abf56a00df5cbad4ac52356896698641`. It is based on approval-hardening candidate `25dd31bc143aab83bcf606c5c6346c57637e7f9f), is 25 commits ahead and 2 behind `main`, and remains unmerged.
+- Other candidate refs rechecked: approval hardening `25dd31bc143aab83bcf606c5c6346c57637e7f9f`; privacy fail-closed `dd349ec754bd87bb9056fc052281226b4677b9ac`; memory-provider hardening `160278e8110ff3e14c4ed241654b2f327baae6ef`.
+- Source audit found three related action-path failures: `ActionExecutor` fabricated success when no handler was registered; caller-supplied `riskTier` could downgrade a destructive tool; and the supervisor synthesized success without checking the executor result.
+- Candidate code commits: `4f92a6813851c93af639ac07ff492be3e8402830` binds approval verification to the pending approval ID; `a816f979a5d3efe40ec30c915ccf4806ec9c4a93` requires a registered handler and resolves risk without trusting caller fields; `b46c7ad742f26be94dd0e0d10074eacc77d4508e` makes supervisor failures explicit; `b5e04e20342d93a0289332d5fd91d32a6ce00dde` adds regression coverage; `b9113d28abf56a00df5cbad4ac52356896698641` formats the risk policy; security-spec alignment is in `4bdeac13eac37d60fa7c1c94b9899167f0525759`.
+- Updated audit report commit: `deec449cca7dd8ba3ba5b1364b289e86667b33aa`.
+- Candidate tests cover attempted risk-tier downgrade, missing action handlers, supervisor false-success behavior, and approval-ID binding. Static source assertions passed while preparing the patch. Tests have **not** been executed.
+- Environment recheck: Node.js `v22.16.0`, Git `2.47.3`, and global `tsc` are present; Bun is absent; Git cannot resolve `github.com`; no repository checkout or dependency installation is available locally. GitHub Actions returned zero runs for the inspected candidate head, and commit `b9113d28abf56a00df5cbad4ac52356896698641` has no status checks.
 - Remaining blockers include a server-owned approval issuance/UI flow, durable idempotent action execution, durable tenant-bound LangGraph checkpointing, genuine model-backed reasoning, complete multi-store privacy export/erasure, and deployment smoke tests.
-- **Readiness remains NOT VERIFIED.** Do not merge this candidate until the full relevant test, typecheck, lint, build, and deployment checks pass.
+- **Readiness remains NOT VERIFIED.** Do not merge this candidate until relevant tests, typecheck, lint, build, and deployment checks pass.
+
 
 ## Current audit override — 2026-10-25 (latest source re-audit)
 
