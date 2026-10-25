@@ -197,40 +197,40 @@ function renderDocsHtml(): string {
       <div class="card">
         <span class="badge">Architecture</span>
         <h3>Memory Operating System</h3>
-        <p>Provider-agnostic retrieval engine backing vector search, exact keyword matching, and strict citation grounding.</p>
+        <p>Provider abstraction for retrieval and citation metadata; end-to-end grounding quality is still under evaluation.</p>
         <code>@debo/memory</code> &bull; <code>@debo/citations</code>
       </div>
 
       <div class="card">
         <span class="badge">Agent Runtime</span>
         <h3>LangGraph JS Engine</h3>
-        <p>Deterministic cyclic StateGraph: plan &rarr; retrieve &rarr; reason &rarr; validate &rarr; respond with human-in-the-loop approval gates.</p>
+        <p>Intended graph flow: plan &rarr; retrieve &rarr; validate &rarr; respond. Model-backed reasoning and durable checkpoints remain open production tasks.</p>
         <code>@debo/agent</code>
       </div>
 
       <div class="card">
         <span class="badge">Integration</span>
         <h3>Official MCP 2026-07-28</h3>
-        <p>Streamable HTTP Model Context Protocol server exposing memory search, source retrieval, and prompt injection defenses.</p>
+        <p>MCP service route is defined; authentication and end-to-end tool behavior require current-head verification.</p>
         <code>mcp.debo.life</code>
       </div>
 
       <div class="card">
         <span class="badge">Durable Execution</span>
         <h3>Workflow Worker Service</h3>
-        <p>Asynchronous step memoization, exponential backoff retries, and compensation rollback pipelines.</p>
+        <p>Workflow service is intended to run durable background tasks; retry and compensation behavior requires deployment verification.</p>
         <code>worker.debo.life</code>
       </div>
     </div>
 
-    <h2 style="font-family: var(--font-serif); margin-bottom: 0.75rem;">Live Service Mesh & Health Status</h2>
+    <h2 style="font-family: var(--font-serif); margin-bottom: 0.75rem;">Configured Service Endpoints (Live Health Not Verified Here)</h2>
     <table>
       <thead>
         <tr>
           <th>Service Hostname</th>
           <th>Protocol</th>
           <th>Health Check</th>
-          <th>Operational Status</th>
+          <th>Status Reporting</th>
         </tr>
       </thead>
       <tbody>
@@ -238,25 +238,25 @@ function renderDocsHtml(): string {
           <td><strong>docs.debo.life</strong></td>
           <td>HTTPS / HTTP</td>
           <td><a href="https://docs.debo.life/">/</a></td>
-          <td><span class="status-ok"></span> 200 OK (Cloudflare Edge)</td>
+          <td>Static route; live health not measured by this document</td>
         </tr>
         <tr>
           <td><strong>worker.debo.life</strong></td>
           <td>JSON / HTTP</td>
           <td><a href="https://worker.debo.life/health">/health</a></td>
-          <td><span class="status-ok"></span> 200 OK (Workflow Engine)</td>
+          <td>Not verified by this static document</td>
         </tr>
         <tr>
           <td><strong>mcp.debo.life</strong></td>
           <td>MCP 2026-07-28</td>
           <td><a href="https://mcp.debo.life/health">/health</a></td>
-          <td><span class="status-ok"></span> 200 OK (Streamable MCP)</td>
+          <td>Not verified by this static document</td>
         </tr>
         <tr>
           <td><strong>app.debo.life</strong></td>
           <td>HTTPS / SSE</td>
           <td><a href="https://app.debo.life/">/</a></td>
-          <td><span class="status-ok"></span> 200 OK (Next.js Application)</td>
+          <td>Not verified by this static document</td>
         </tr>
       </tbody>
     </table>
@@ -277,7 +277,7 @@ function renderLandingPageHtml(): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Debo — Private, Source-Grounded Personal AI Memory & Context OS</title>
-  <meta name="description" content="Debo is your private, source-grounded personal AI memory operating system. Connect your documents, rich journal entries, and external tools with zero hallucinated quotes and deterministic tenant security.">
+  <meta name="description" content="Capture journals and documents, explore source-linked answers, and manage connected tools. Production verification is in progress.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -689,12 +689,12 @@ function renderLandingPageHtml(): string {
   <!-- Hero Section -->
   <section class="hero">
     <div class="hero-badge">
-      <span class="dot"></span> PRODUCTION BUILD ACTIVE &bull; 0.00% CROSS-TENANT LEAKAGE
+      <span class="dot"></span> PRODUCTION VERIFICATION PENDING &bull; BUILD AND SECURITY CHECKS OUTSTANDING
     </div>
     <h1 class="hero-title">Your Life's Private Memory & Context Operating System.</h1>
     <p class="hero-subtitle">
-      Capture personal journals, index documents, and interrogate your history with mathematical certainty.
-      Every answer is source-grounded with exact PDF bounding boxes, journal block spans, and zero hallucinations.
+      Capture personal journals, index documents, and explore your history with source-linked answers.
+      Citation coverage, answer quality, and tenant isolation must be validated for each production workflow.
     </p>
 
     <div class="hero-actions">
@@ -734,16 +734,16 @@ function renderLandingPageHtml(): string {
     <div class="showcase-card">
       <div class="showcase-card-header">
         <span class="showcase-title">2. Source-Grounded Answering</span>
-        <span class="status-pill pill-green">98% CONFIDENCE</span>
+        <span class="status-pill pill-amber">ILLUSTRATIVE EXAMPLE</span>
       </div>
       <div style="font-size:0.875rem;color:var(--text-muted);margin-bottom:8px;">
         <strong>Prompt:</strong> "What were the approved server requirements?"
       </div>
       <div style="background:#F5F3EF;border-left:3px solid var(--success);padding:10px 12px;border-radius:4px;font-size:0.85rem;margin-bottom:10px;line-height:1.5;">
-        Debo identified standard 64-thread allocation with isolated microservices under systemd <span style="background:var(--success-bg);color:var(--success);font-weight:700;padding:0 4px;border-radius:3px;">[^1]</span>.
+        A verified answer should cite a canonical source and traceable excerpt. This card is illustrative, not a live retrieval result.
       </div>
       <div style="font-size:0.75rem;color:var(--text-muted);font-family:var(--font-mono);margin-top:auto;">
-        &bull; Source: ADR-0007-mcp.md (Offset: 412–478)
+        &bull; Example only — no live source lookup was performed
       </div>
     </div>
 
@@ -761,7 +761,7 @@ function renderLandingPageHtml(): string {
         }
       </div>
       <div style="font-size:0.85rem;color:var(--text-muted);margin-top:auto;">
-        Expose associative memories and source cards directly to external agents with cryptographic auth.
+        Designed to expose scoped memory and source tools to authorized clients; endpoint readiness is not verified here.
       </div>
     </div>
   </section>
@@ -833,33 +833,33 @@ function renderLandingPageHtml(): string {
 
     <div class="invariants-grid">
       <div class="invariant-card">
-        <h4>1. Non-LLM Authority</h4>
-        <p>The Large Language Model is an untrusted reasoning engine and never the authority for permissions. All access controls, tenant scoping, and authorization checks are enforced deterministically by Debo application code.</p>
+        <h4>1. Non-LLM Authority (Design Rule)</h4>
+        <p>Authorization must be enforced in deterministic application code, not delegated to a model. Production enforcement remains under audit; this design rule is not proof of verification.</p>
       </div>
 
       <div class="invariant-card">
-        <h4>2. Zero Unsupported Claims</h4>
-        <p>Debo never presents ungrounded hallucinations as fact. Every memory item references its authentic source container, and factual answers provide clickable citation previews with character spans or page numbers.</p>
+        <h4>2. Source-Grounded Answers</h4>
+        <p>Factual responses should cite canonical source spans. Unsupported-claim and citation-error rates have not yet been measured across production workflows.</p>
       </div>
 
       <div class="invariant-card">
-        <h4>3. Cryptographic MCP Security</h4>
-        <p>External agent gateways reject forgeable caller-chosen strings. Authentication relies on HMAC-SHA256 signed bearer tokens and timing-safe hashed API key verification backed by canonical identity state.</p>
+        <h4>3. MCP Authentication</h4>
+        <p>MCP authentication is intended to use cryptographically verified credentials backed by canonical identity data. Current-head end-to-end authentication remains unverified.</p>
       </div>
 
       <div class="invariant-card">
         <h4>4. Durable Workflow Execution</h4>
-        <p>Document ingestion, memory consolidation, and connector sync runs as resilient background workflows managed by Trigger.dev 4.x with automatic retries and compensation rollbacks.</p>
+        <p>Trigger.dev 4.x is the intended workflow runtime. Production retry, recovery, and compensation behavior must be verified against deployed services.</p>
       </div>
 
       <div class="invariant-card">
-        <h4>5. Strict Tenant Isolation</h4>
-        <p>Neon PostgreSQL schemas, Cloudflare R2 storage keys, and Supermemory namespace tags strictly mandate workspaceId scoping. Cross-workspace data leakage is bounded at 0.00% under fuzzing.</p>
+        <h4>5. Tenant Isolation</h4>
+        <p>Workspace scoping is required across PostgreSQL, R2, memory retrieval, and caches. The security audit is ongoing; no zero-leakage rate is claimed.</p>
       </div>
 
       <div class="invariant-card">
         <h4>6. Human Approval Gates</h4>
-        <p>Destructive mutations or external communications (sending emails, modifying calendars, wiping documents) trigger a graph interrupt and pause for explicit human approval before dispatch.</p>
+        <p>High-risk external mutations must remain blocked until authorized human approval is cryptographically verified. The implementation is still under audit.</p>
       </div>
     </div>
   </section>
@@ -903,7 +903,7 @@ function renderLandingPageHtml(): string {
         <span>Non-LLM Authority</span><br/>
         <span>Source-Grounded Citations</span><br/>
         <span>Deterministic Multi-Tenancy</span><br/>
-        <span>Zero Hallucinations Guarantee</span>
+        <span>Source citations & uncertainty handling</span>
       </div>
     </div>
 
