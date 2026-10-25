@@ -54,8 +54,9 @@ describe('assistant personalization', () => {
       assistantPreferences: { tone: 'casual', responseLength: 'detailed', format: 'bullets' },
     });
     const patch = await reasonNode(state);
-    expect(patch.isInterrupted).toBe(true);
-    expect(patch.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
+    expect(patch.finalResponse).toContain('This action is unavailable until Debo has durable server-owned approval records');
+    expect(patch.pendingApproval).toBeNull();
+    expect(patch.isInterrupted).toBe(false);
   });
 
   it('uses the selected tone for empty retrieval without inventing memories', async () => {

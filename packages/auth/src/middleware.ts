@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { userSessions, workspaceMembers } from '@debo/db';
 import { DeboApiKeyService } from './api-keys';
+import { OAuthTokenService } from './oauth/token-service';
 
 export interface ResolveAuthOptions {
   requiredScope?: string;
@@ -12,15 +13,18 @@ export interface ResolveAuthOptions {
 
 export class DeboAuthMiddleware {
   private readonly apiKeyService: DeboApiKeyService;
+  private readonly oauthTokenService: OAuthTokenService;
 
   constructor(private readonly db: DeboDatabase) {
     this.apiKeyService = new DeboApiKeyService(db);
+    this.oauthTokenService = new OAuthTokenService(db);
   }
 
   /**
    * Deterministically resolves TenantContext from either:
    * 1. API key ('x-api-key' or 'Authorization: Bearer debo_live_...')
-   * 2. Session cookie
+   * 2. OAuth 2.0 Bearer access token ('Authorization: Bearer debo_oat_...')
+   * 3. Session cookie
    *
    * PREVENTS caller-controlled forgeable parameters (e.g. query params or headers like 'x-workspace-id').
    */
@@ -32,13 +36,16 @@ export class DeboAuthMiddleware {
     const apiKeyHeader = req.headers.get('x-api-key') || '';
 
     let rawKey = '';
+    let rawOAuthToken = '';
     if (apiKeyHeader) {
       rawKey = apiKeyHeader.trim();
     } else if (authHeader.startsWith('Bearer ')) {
       const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-      // Check if it's an API key format or session token
+      // Check if it's an API key format, OAuth token, or session token
       if (token.startsWith('debo_live_')) {
         rawKey = token;
+      } else if (token.startsWith('debo_oat_')) {
+        rawOAuthToken = token;
       }
     }
 
@@ -58,6 +65,31 @@ export class DeboAuthMiddleware {
         userId: verified.userId,
         role: verified.role,
       };
+    }
+
+    // 2. Authenticate via OAuth 2.0 Access Token
+    if (rawOAuthToken) {
+      const verified = await this.oauthTokenService.verifyAccessToken(rawOAuthToken);
+      if (!verified) {
+        throw new UnauthorizedError('Invalid or expired OAuth access token');
+      }
+
+      if (options.requiredScope) {
+        const grantedScopes = verified.scope.split(' ').filter(Boolean);
+        if (!grantedScopes.includes(options.requiredScope)) {
+          throw new ForbiddenError(
+            `Missing required scope: '${options.requiredScope}'`,
+          );
+        }
+      }
+
+      if (options.requiredRole && !this.hasMinimumRole(verified.tenantContext.role, options.requiredRole)) {
+        throw new ForbiddenError(
+          `Insufficient role: required '${options.requiredRole}', granted '${verified.tenantContext.role}'`,
+        );
+      }
+
+      return verified.tenantContext;
     }
 
     // 2. Authenticate via Session Token

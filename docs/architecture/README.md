@@ -17,6 +17,8 @@ This directory defines the high-level system architecture, operational boundarie
    - OpenUI Lang streaming integration, trust boundaries, closed component allowlist in `@debo/ui`, AST streaming grammar, AG-UI protocol integration, server-side action dispatch, human approval gate, and deterministic fallback.
 5. **[Agent Harness Architecture](agent-harness.md)**
    - LangGraph JS cyclic state machine (`plan` -> `retrieve` -> `reason` -> `validate` -> `respond`), skill manifest registry (`SKILL.md`), multi-layer memory lifecycle, Trigger.dev 4.x durable workflows, non-LLM policy gates, approval interrupts, and OpenTelemetry tracing.
+6. **[OAuth 2.0 & OpenID Connect Architecture](oauth2-provider.md)**
+   - Sovereign OAuth 2.0 and OIDC provider engine ("Login with Debo"), PKCE (RFC 7636 S256), multi-tenant client registration, single-use authorization codes, JWT ID tokens, UserInfo endpoint, and edge routing on `https://auth.debo.life/`.
 
 ---
 

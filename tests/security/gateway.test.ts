@@ -23,6 +23,11 @@ const SERVICE_HOSTS = [
     route: "/events",
   },
   {
+    host: "auth.debo.life",
+    envKey: "DEBO_AUTH_APP_ORIGIN",
+    route: "/api/auth/oauth2/token",
+  },
+  {
     host: "docworker.debo.life",
     envKey: "DEBO_DOCUMENT_WORKER_ORIGIN",
     route: "/process-document",
@@ -111,6 +116,41 @@ describe("gateway upstream routing", () => {
     expect(html).toContain("remains a release gate");
     expect(html).not.toContain("Zero Hallucinations Guarantee");
     expect(html).not.toContain("0.00% under fuzzing");
+  });
+
+  it("serves the public auth & SSO portal on auth.debo.life", async () => {
+    const response = await gateway.fetch(
+      new Request("https://auth.debo.life/"),
+      {},
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    const html = await response.text();
+    expect(html).toContain("Login with Debo");
+    expect(html).toContain("OAuth 2.0 & OpenID Connect Provider");
+    expect(html).toContain("RFC 6749");
+    expect(html).toContain("RFC 7636");
+  });
+
+  it("serves OIDC discovery and JWKS at the edge on auth.debo.life", async () => {
+    const discoveryRes = await gateway.fetch(
+      new Request("https://auth.debo.life/.well-known/openid-configuration"),
+      {},
+    );
+    expect(discoveryRes.status).toBe(200);
+    const discovery = await discoveryRes.json() as any;
+    expect(discovery.issuer).toBe("https://auth.debo.life");
+    expect(discovery.authorization_endpoint).toBe("https://auth.debo.life/api/auth/oauth2/authorize");
+    expect(discovery.token_endpoint).toBe("https://auth.debo.life/api/auth/oauth2/token");
+
+    const jwksRes = await gateway.fetch(
+      new Request("https://auth.debo.life/api/auth/oauth2/jwks"),
+      {},
+    );
+    expect(jwksRes.status).toBe(200);
+    const jwks = await jwksRes.json() as any;
+    expect(jwks.keys).toBeDefined();
+    expect(jwks.keys[0].alg).toBe("HS256");
   });
 
   it("returns 404 for an unknown host", async () => {

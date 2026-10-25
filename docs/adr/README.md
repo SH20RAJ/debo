@@ -36,3 +36,4 @@ Every major architectural, structural, or infrastructure commitment must be reco
 | [ADR-0016](./ADR-0016-better-auth-migration.md) | Identity & Auth Migration | `accepted` | Better Auth + Drizzle Adapter + API Key Plugin |
 | [ADR-0017](./ADR-0017-billing-plans-and-quotas.md) | Billing Plans & Quotas | `accepted` | Plan Tiers (Free, Pro, Enterprise) & Feature Gating |
 | [ADR-0018](./ADR-0018-openui-and-agent-harness.md) | Bounded Generative UI and Agent-Harness Patterns | `proposed` | OpenUI Lang prototype + CowAgent pattern review; LangGraph remains primary runtime |
+| [ADR-0019](./ADR-0019-oauth2-provider.md) | Login with Debo OAuth 2.0 & OIDC Provider | `accepted` | OAuth 2.0 (RFC 6749) + PKCE (RFC 7636) + OIDC Core 1.0 Identity Provider |

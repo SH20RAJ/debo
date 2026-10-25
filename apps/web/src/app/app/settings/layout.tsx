@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Lock, Shield, User, Sparkles } from 'lucide-react';
+import { Lock, Shield, User, Sparkles, Code2 } from 'lucide-react';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -11,6 +11,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const tabs = [
     { name: 'Profile', href: '/app/settings/profile', icon: User },
     { name: 'Security & Auth', href: '/app/settings/security', icon: Lock },
+    { name: 'Developer & OAuth', href: '/app/settings/developer', icon: Code2 },
     { name: 'Privacy & Retention', href: '/app/settings/privacy', icon: Shield },
     { name: 'Assistant Style', href: '/app/settings/assistant', icon: Sparkles },
   ];

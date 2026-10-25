@@ -3,6 +3,10 @@ import {
   DeboApiKeyService,
   DeboAuthMiddleware,
   DeboWorkspaceService,
+  OAuthClientService,
+  OAuthCodeService,
+  OAuthConsentService,
+  OAuthTokenService,
 } from '@debo/auth';
 import { DeboError } from '@debo/types';
 import type { TenantContext, TenantRole } from '@debo/types';
@@ -12,6 +16,10 @@ let authInstance: ReturnType<typeof createDeboAuth> | null = null;
 let apiKeyServiceInstance: DeboApiKeyService | null = null;
 let workspaceServiceInstance: DeboWorkspaceService | null = null;
 let authMiddlewareInstance: DeboAuthMiddleware | null = null;
+let oauthClientServiceInstance: OAuthClientService | null = null;
+let oauthCodeServiceInstance: OAuthCodeService | null = null;
+let oauthConsentServiceInstance: OAuthConsentService | null = null;
+let oauthTokenServiceInstance: OAuthTokenService | null = null;
 
 export function getAuth(): any {
   if (!authInstance) {
@@ -63,6 +71,46 @@ export function getAuthMiddleware(): DeboAuthMiddleware | null {
     }
   }
   return authMiddlewareInstance;
+}
+
+export function getOAuthClientService(): OAuthClientService | null {
+  if (!oauthClientServiceInstance) {
+    const db = getDb();
+    if (db) {
+      oauthClientServiceInstance = new OAuthClientService(db);
+    }
+  }
+  return oauthClientServiceInstance;
+}
+
+export function getOAuthCodeService(): OAuthCodeService | null {
+  if (!oauthCodeServiceInstance) {
+    const db = getDb();
+    if (db) {
+      oauthCodeServiceInstance = new OAuthCodeService(db);
+    }
+  }
+  return oauthCodeServiceInstance;
+}
+
+export function getOAuthConsentService(): OAuthConsentService | null {
+  if (!oauthConsentServiceInstance) {
+    const db = getDb();
+    if (db) {
+      oauthConsentServiceInstance = new OAuthConsentService(db);
+    }
+  }
+  return oauthConsentServiceInstance;
+}
+
+export function getOAuthTokenService(): OAuthTokenService | null {
+  if (!oauthTokenServiceInstance) {
+    const db = getDb();
+    if (db) {
+      oauthTokenServiceInstance = new OAuthTokenService(db);
+    }
+  }
+  return oauthTokenServiceInstance;
 }
 
 /**
