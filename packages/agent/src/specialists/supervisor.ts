@@ -244,6 +244,17 @@ export class DeboSupervisorGraph {
           };
         }
 
+        if (!result.success) {
+          return {
+            specialistResults: { action_executor: result },
+            finalResponse: `Action failed: ${result.error ?? 'No action was performed.'}`,
+            isHalted: true,
+            haltReason: 'action_failed',
+            stepCount: state.stepCount + 1,
+            budgetUsage: tracker.getUsage(),
+          };
+        }
+
         return {
           specialistResults: { action_executor: result },
           stepCount: state.stepCount + 1,
@@ -265,8 +276,15 @@ export class DeboSupervisorGraph {
           const res = state.specialistResults['document_analyst'].output as any;
           finalResponse = `Document Analysis:\n${res?.summary ?? 'Analyzed document.'}`;
         } else if (state.specialistResults['action_executor']) {
-          const res = state.specialistResults['action_executor'].output as any;
-          finalResponse = `Action Executed: Tool '${res?.toolName}' succeeded.`;
+          const actionResult = state.specialistResults['action_executor'];
+          const res = actionResult.output as any;
+          if (!actionResult.success) {
+            finalResponse = `Action failed: ${actionResult.error ?? 'No action was performed.'}`;
+          } else if (res?.success === true && typeof res?.toolName === 'string') {
+            finalResponse = `Action Executed: Tool '${res.toolName}' succeeded.`;
+          } else {
+            finalResponse = 'Action outcome could not be verified; no success is claimed.';
+          }
         } else {
           finalResponse = `Supervisor completed task with results from: ${resultKeys.join(', ')}`;
         }
@@ -396,6 +414,7 @@ export class DeboSupervisorGraph {
         toolName: saved.pendingApproval.toolName,
         parameters: saved.pendingApproval.parameters,
         riskTier: saved.pendingApproval.riskTier.toLowerCase() as any,
+        approvalId: saved.pendingApproval.approvalId,
         approvalToken: signedApprovalToken,
       },
       context: {
