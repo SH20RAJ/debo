@@ -1,5 +1,20 @@
 # Production Build & Security Audit — 2026-10-25
 
+## Additional candidate audit — action executor false-success and risk downgrade
+
+A source audit of the LangGraph supervisor path found that an unregistered tool could return a fabricated `SUCCESS` object, request-controlled `riskTier` could lower the approval requirement, and supervisor synthesis could claim success without checking the executor result. This contradicts the non-LLM authority rule in `AGENTS.md` and the security specification.
+
+A separate candidate branch, `audit/action-executor-no-fake-success-2026-10-25`, now:
+- refuses to execute tools without a server-registered handler;
+- rejects malformed tool names/parameter payloads;
+- ignores caller/model-supplied risk fields and resolves risk from conservative tool-name rules plus trusted server-side classifications (unknown tools default to high risk);
+- binds approval-token verification to workspace, user, pending approval ID, tool, risk tier, and parameters;
+- halts the supervisor with an explicit failure instead of synthesizing a success message.
+
+Regression cases were added to `packages/agent/tests/harness.test.ts`. The source-editing script's static assertions passed, but **these tests and all build gates remain unexecuted**. Node.js/Git are available, but Bun is absent and local GitHub DNS resolution fails. GitHub Actions has no run or status-check evidence for the candidate head. This branch is intentionally unmerged.
+
+This change does not complete the server-owned approval issuance/UI flow or durable idempotency. Durable tenant-bound checkpointing, real model-backed reasoning, full privacy export/erasure, and deployment smoke tests also remain open.
+
 ## Scope and limits
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.
