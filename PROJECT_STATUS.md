@@ -1,6 +1,19 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25 (production entrypoint and legacy handler hardening)
+## Current audit override — 2026-10-25 (live branch reconciliation)
+
+- Live `main` reviewed: `45ff210370d23659372cbd6927ce6d7c0e424201` — [current source head](https://github.com/SH20RAJ/debo/commit/45ff210370d23659372cbd6927ce6d7c0e424201).
+- Branch-by-branch review: [`docs/operations/branch-reconciliation-audit-2026-10-25.md`](docs/operations/branch-reconciliation-audit-2026-10-25.md). All 18 live branches (main + 17 others) were compared against this main head; every branch has a recorded keep/port/archive decision and exact head SHA.
+- **Do not merge whole candidate branches.** The useful changes should be ported selectively: action executor no-fake-success/risk-downgrade prevention, approval verifier canonicalization/bindings, strict Supermemory response validation, and truthful public gateway readiness copy. The checkpointer and privacy safety changes are largely already present on main; stale frontend/dependency/docs branches would regress current architecture.
+- New finding on current main `45ff210370d23659372cbd6927ce6d7c0e424201`: `scripts/pull-verify-deploy.sh` rebases the current checkout onto `origin/main` when refs differ, without requiring the current branch to be `main`, a clean worktree, or absence of local-only commits. It then deploys the gateway only while displaying a generic deployment-success banner. Do not rely on this script until it is hardened to fast-forward-only synchronization, clean/main-only guards, exact commit/service reporting, and an explicit scope label.
+- Environment is unchanged: Node `v22.16.0` and Python `3.13.5` available; Bun absent; `git ls-remote` fails due DNS resolution of `github.com`. GitHub Actions for this main head: **0 runs / 0 status checks**.
+- No candidate branch has been merged in this pass; no tests, typecheck, lint, build, Python tests, deployment script, or smoke tests ran. Source inspection is not executable verification.
+
+**Current readiness: NOT VERIFIED.** Priority code corrections are identified, but executable gates are blocked. The audit report explains which branch ideas are necessary and why wholesale merges would be unsafe or redundant.
+
+---
+
+## Previous audit override — 2026-10-25 (production entrypoint and legacy handler hardening)
 
 - Audited live `main` at `99893672bbe469e6c8489127203955c68653e242` before changing code.
 - `apps/web/src/index.ts` starts the Next.js App Router through `next()`; `apps/web/package.json` points `main` and `start` to that entrypoint, and the canonical `/api/chat` App Router route derives identity from `resolveTenantContext(request)`.

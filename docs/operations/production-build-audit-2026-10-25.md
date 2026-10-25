@@ -4,6 +4,15 @@
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.
 
+## Live branch reconciliation audit — 2026-10-25
+
+- Compared all 18 live refs against `main` at `45ff210370d23659372cbd6927ce6d7c0e424201`; full branch heads, ahead/behind counts, and adoption decisions are recorded in [branch-reconciliation-audit-2026-10-25.md](branch-reconciliation-audit-2026-10-25.md).
+- High-priority branch ideas to port selectively: no-fake-success action execution and caller-risk downgrade prevention; stronger approval secret/hash/user/workspace/pending-ID/tool/risk/parameter binding; strict Supermemory malformed-response/failure behavior; removal of unsupported gateway readiness claims.
+- Do not merge whole branches: the action/approval/memory/public-copy candidates are divergent; the checkpointer and privacy safeguards are already represented on main; frontend, old production-readiness, dependency, and legacy upload branches are stale or target paths absent from main.
+- Reviewed current-main `scripts/pull-verify-deploy.sh`. It rebases whatever checkout it runs in onto `origin/main` when the SHAs differ, without validating branch, clean worktree, or local-only commits. It then deploys the gateway only and prints generic deployment success. Harden it before use; this script was not executed.
+- GitHub reports zero runs and zero commit status checks for main `45ff210370d23659372cbd6927ce6d7c0e424201`. Bun is absent and GitHub DNS resolution fails, so runtime tests/build gates and deploy smoke tests were not run. **Readiness remains NOT VERIFIED.**
+
+
 ## Production entrypoint and legacy demo handler audit — 2026-10-25
 
 - Rechecked live `main` at `99893672bbe469e6c8489127203955c68653e242` before the change. `apps/web/src/index.ts` creates a Next.js server and delegates requests to `app.getRequestHandler()`; it does not import the standalone legacy handler. `apps/web/package.json` declares that file as `main`, starts it with `bun run src/index.ts`, and builds the app with `next build --webpack`.
