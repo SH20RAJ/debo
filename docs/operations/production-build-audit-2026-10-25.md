@@ -5,7 +5,7 @@
 - Correction: removed the default secret; require an explicitly configured secret of at least 32 UTF-8 bytes; use constant-time comparison; fail closed with HTTP 503 for missing/weak auth configuration; separate liveness /health from auth-aware /ready and use readiness in the container health check. Missing content and malformed base64 are rejected, inline payloads are bounded, and multipart uploads are capped before application-memory reads. /jobs/parse now returns a typed 503 until the real SSRF-resistant R2 download and durable artifact-persistence pipeline exists; it no longer fabricates successful results.
 - Regression coverage authored: readiness/missing/weak-secret behavior, invalid credentials, absent content, malformed base64, bounded upload reads, and fail-closed job parsing without artifact URLs.
 - Verification: environment rechecked: Node v22.16.0, Python 3.13.5, pytest 9.0.2, FastAPI 0.128.2, Pydantic 2.13.5; Bun is absent and local GitHub DNS resolution fails. The new tests have not been executed against a repository checkout; typecheck/lint/build and deployment smoke tests were not run. Recheck CI on the resulting commit; no CI success is assumed.
-- Implementation commit: pending metadata follow-up after the code commit is created.
+- Implementation commit: [dd3d7d90257b06dc21930eb9e8d7f0f315ab932d](https://github.com/SH20RAJ/debo/commit/dd3d7d90257b06dc21930eb9e8d7f0f315ab932d).
 - Readiness: NOT VERIFIED. The default-credential and fake-success paths are removed in source, but the real R2 parsing pipeline, SSRF-safe networking, artifact persistence, full test/build gates, and end-to-end worker deployment remain unverified.
 
 ---
