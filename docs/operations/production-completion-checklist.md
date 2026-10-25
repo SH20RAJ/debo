@@ -3,6 +3,7 @@
 - Reviewed live `main` at `60442e8aef3fa9b89c93cd4458921548d70b0c2b`, the latest OAuth token endpoint diff and recent commit history. Re-read the agent rules, architecture, ADR index and security/multi-tenancy/database/workflow decisions, normative security/agent specs, contracts, roadmap, backlog, Definition of Done, project status and prior audit.
 - Added the approval lifecycle schema fields, state constraints, idempotency index, bounded tenant-bound event table, Drizzle migration/snapshot/journal, contract and schema/migration regression tests.
 - Implementation commit: [`edff9b0875165d4a9e74c1ff3dda4dbedaa42a7b`](https://github.com/SH20RAJ/debo/commit/edff9b0875165d4a9e74c1ff3dda4dbedaa42a7b). Follow-up corrected the migration journal timestamp and a test assertion; neither change is runtime-verified.
+- Post-write consistency audit corrected the approval-event primary-key flag in the Drizzle snapshot (commit `7e73f4156f7794bccdeee4754239fa235b0200e3`) and added a test assertion. The test was formatted manually; Prettier/lint remain unrun.
 - Legacy pending/approved records lacking canonical bindings are transitioned to `expired` by the migration and receive an expiry event; they cannot be used as approvals.
 - Schema/migration are authored only. The migration has not been applied to Neon; Bun is unavailable, GitHub DNS fails locally, and GitHub Actions is disabled. No tests, typecheck, lint, build, database migration, browser smoke test or deployment ran.
 - No approval service/route or real executor was enabled. Readiness remains NOT VERIFIED.

@@ -49,7 +49,10 @@ describe('@debo/db approval ledger schema', () => {
     };
     const current = JSON.parse(await readFile(snapshotUrl, 'utf8')) as {
       prevId: string;
-      tables: Record<string, { columns: Record<string, { primaryKey?: boolean; notNull?: boolean }> }>;
+      tables: Record<
+        string,
+        { columns: Record<string, { primaryKey?: boolean; notNull?: boolean }> }
+      >;
     };
     const previous = JSON.parse(await readFile(previousSnapshotUrl, 'utf8')) as { id: string };
     const latest = journal.entries.at(-1);
@@ -61,6 +64,11 @@ describe('@debo/db approval ledger schema', () => {
     expect(current.tables['public.tool_approvals']?.columns['requested_by']).toBeDefined();
     expect(current.tables['public.tool_approvals']?.columns['consumed_at']).toBeDefined();
     expect(current.tables['public.tool_approval_events']).toBeDefined();
-    expect(current.tables['public.tool_approval_events']?.columns['id']).toMatchObject({ primaryKey: true, notNull: true });
+    expect(
+      current.tables['public.tool_approval_events']?.columns['id'],
+    ).toMatchObject({
+      primaryKey: true,
+      notNull: true,
+    });
   });
 });
