@@ -90,3 +90,12 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Event requests MUST be JSON and MUST be limited to 64 KiB while streaming, regardless of `Content-Length`. Invalid UTF-8/JSON and unsupported event types MUST fail with typed errors; response bodies MUST NOT echo raw payloads or internal exceptions.
 - Responses containing workflow output or run metadata MUST set `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - The process-local `TaskExecutor` MUST be selectable only under explicit `NODE_ENV=development` or `NODE_ENV=test`. Production/staging/unset environments MUST NOT claim readiness or process events until a real durable Trigger.dev adapter and canonical tenant binding are wired. Liveness MAY remain healthy while readiness returns HTTP 503.
+
+
+## 11. OAuth token endpoint request parsing
+
+- The token endpoint MUST accept only `application/x-www-form-urlencoded` requests; JSON compatibility parsing is not part of the OAuth token endpoint contract.
+- The endpoint MUST reject declared bodies above 16 KiB before reading and MUST enforce the same ceiling against actual streamed bytes when `Content-Length` is missing or inaccurate.
+- Form parameter names MUST be unique. Duplicate `grant_type`, `client_id`, `client_secret`, `code`, `redirect_uri`, `code_verifier`, or `refresh_token` values MUST fail closed rather than silently selecting one.
+- A request MUST use exactly one client authentication method. HTTP Basic authentication MUST NOT be combined with body `client_id` or `client_secret`; confidential clients MUST prove possession of their secret; public clients MUST use `client_id` only.
+- Request parsing and authentication-shape validation MUST happen before database access. Responses MUST be non-cacheable and MUST NOT expose parser exceptions or credential values.

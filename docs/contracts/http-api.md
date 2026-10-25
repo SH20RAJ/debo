@@ -77,7 +77,16 @@ All `/api/*` endpoints (except `/api/auth/*` and public health checks) require a
 All other routes reject OAuth bearer tokens until an explicit resource-scope mapping is reviewed and tested. The route policy is additive to any route-level `requiredScope` and does not alter session-cookie or first-party API-key authorization.
 
 
-## 5. OAuth token revocation
+## 5. OAuth token endpoint
+
+### `POST /api/auth/oauth2/token`
+
+- Accepts OAuth `application/x-www-form-urlencoded` requests for `authorization_code` and `refresh_token` grants. JSON request bodies are rejected.
+- Request bodies are limited to 16 KiB using both an early `Content-Length` check and an actual streamed-byte ceiling. Duplicate form parameter names are rejected.
+- Client authentication uses exactly one method: HTTP Basic for confidential clients, body `client_id` + `client_secret` for confidential clients, or `client_id` only for public clients. Public clients MUST NOT submit a secret.
+- Responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Invalid grants do not reveal whether a code or refresh token exists.
+
+## 6. OAuth token revocation
 
 ### `POST /api/auth/oauth2/revoke`
 
@@ -88,7 +97,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Responses use `Cache-Control: no-store`; raw tokens are never echoed.
 
 
-## 6. Privacy export and purge
+## 7. Privacy export and purge
 
 ### `GET /api/privacy/export`
 - Requires an authenticated workspace owner.

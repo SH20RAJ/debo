@@ -4,6 +4,12 @@
 
 This is the persistent gap ledger to revisit on every production-audit run. It does not claim the repository is complete. Source presence, tests authored, tests executed, CI results, deployment health, and production evidence are different levels of proof.
 
+## Latest audit run — OAuth token endpoint parsing
+
+- Reviewed live `main` at `0302e22915bb455bdb2d0477a5420161356dabaf`, recent commit history and the diffs since the supplied prior reference.
+- Added a 16 KiB actual-stream request limit, duplicate form-field rejection, strict form content type, and unambiguous OAuth client authentication to the token endpoint. Regression tests were authored but have not been run.
+- Bun remains unavailable and local GitHub DNS resolution fails. Actions/status evidence was absent for the reviewed head. No requirement is verified by this source-only change; readiness remains NOT VERIFIED.
+
 ## Status vocabulary
 - [ ] Not implemented or not verified.
 - [x] Source/documentation change implemented, but the relevant gates have not necessarily passed.

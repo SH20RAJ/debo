@@ -1,3 +1,14 @@
+## OAuth token endpoint request hardening — 2026-10-26
+
+- **Reviewed live main base:** `0302e22915bb455bdb2d0477a5420161356dabaf`; the user-supplied prior ref `99893672bbe469e6c8489127203955c68653e242` is 38 commits behind the reviewed head.
+- **Finding:** `POST /api/auth/oauth2/token` buffered unbounded bodies via `request.text()` / `request.json()`, silently collapsed duplicate form keys with `Object.fromEntries`, accepted non-standard JSON bodies, and let HTTP Basic credentials override body client credentials instead of rejecting mixed authentication methods. Public clients were not explicitly rejected when they submitted a secret or used Basic authentication.
+- **Correction:** require form-encoded requests; enforce a 16 KiB ceiling against declared and actual streamed bytes; reject invalid UTF-8 and duplicate form fields; reject mixed client-auth methods; enforce public-client `client_id`-only and confidential-client secret requirements; standardize safe no-store/nosniff responses and catch database/key-verification errors.
+- **Regression coverage authored:** dishonest and oversized Content-Length handling, duplicate form fields, mixed Basic/body authentication, and rejection of JSON token requests. These tests are authored, not executed.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun unavailable; local GitHub DNS resolution still fails. Latest reviewed head had 0 Actions runs and 0 combined status entries. No test/typecheck/lint/build/browser/deployment checks executed. No deployment or external contact performed.
+- **Readiness: NOT VERIFIED.** OAuth hardening source changes do not establish full OAuth compliance or production readiness.
+
+---
+
 ## Approval parameter serialization bounds — 2026-10-26
 
 - **Reviewed live base:** `516aeb580a3274a6fdcf06fc5af532a4ab482384`. The supplied prior ref `99893672bbe469e6c8489127203955c68653e242` is an ancestor; live `main` is 36 commits ahead. Rechecked the current head and recent diffs before editing, plus AGENTS.md, architecture, ADRs 0001–0019, normative specs/contracts, roadmap, completion schedule/checklist, and current status.

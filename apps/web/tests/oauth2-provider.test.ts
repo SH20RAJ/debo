@@ -89,6 +89,72 @@ describe('OAuth 2.0 & OIDC Web Endpoints', () => {
     expect(['invalid_request', 'server_error']).toContain(jsonNoGrant.error);
   });
 
+
+  it('rejects oversized OAuth token request bodies using actual streamed bytes', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': '1',
+      },
+      body: 'grant_type=refresh_token&client_id=client_test&refresh_token=' + 'x'.repeat(16_384),
+    });
+    const res = await postToken(req);
+    expect(res.status).toBe(413);
+    expect((await res.json()).error).toBe('invalid_request');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('rejects declared oversized OAuth token request bodies before parsing', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': '16385',
+      },
+      body: 'grant_type=refresh_token&client_id=client_test',
+    });
+    const res = await postToken(req);
+    expect(res.status).toBe(413);
+    expect((await res.json()).error).toBe('invalid_request');
+  });
+
+  it('rejects duplicate form parameters instead of silently selecting one value', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=authorization_code&grant_type=refresh_token&client_id=client_test',
+    });
+    const res = await postToken(req);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('invalid_request');
+  });
+
+  it('rejects mixed Basic and body client authentication before database access', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Authorization: 'Basic ' + Buffer.from('client_test:secret').toString('base64'),
+      },
+      body: 'grant_type=refresh_token&client_id=client_test&refresh_token=debo_ort_fake',
+    });
+    const res = await postToken(req);
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toBe('invalid_client');
+  });
+
+  it('rejects JSON token requests instead of accepting a non-standard alternate parser', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant_type: 'refresh_token', client_id: 'client_test' }),
+    });
+    const res = await postToken(req);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('invalid_request');
+  });
+
   it('userinfo endpoint fails closed without bearer token', async () => {
     const req = new Request('https://auth.debo.life/api/auth/oauth2/userinfo');
     const res = await getUserInfo(req);
