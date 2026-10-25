@@ -9,7 +9,7 @@ import { DeboTracer, tracer } from '@debo/config';
 import { StagehandBrowserManager, validateSafeUrl } from '@debo/connectors';
 import { DeboMcpServer } from '@debo/mcp';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
-import { createSignedToken } from '@debo/auth';
+import { createMcpAuthResolver, createSignedToken } from '@debo/auth';
 import { assertCan, authorizeToolExecution, can, hasMinimumRole } from '@debo/permissions';
 import { buildSourceStorageKey, sanitizeFilename } from '@debo/storage';
 import type { TenantContext } from '@debo/types';
@@ -104,7 +104,13 @@ describe('Debo Phase 14: Security Hardening & Observability Suite', () => {
     it('safely wraps malicious injection payloads inside untrusted source delimiters', async () => {
       const testSecret = 'test-hardening-cryptographic-secret-2026-mcp';
       const memoryService = new MemoryService(new DegradedMemoryProvider());
-      const server = new DeboMcpServer({ memoryService, secret: testSecret });
+      const server = new DeboMcpServer({
+        memoryService,
+        authResolver: createMcpAuthResolver({
+          secret: testSecret,
+          lookupCanonicalIdentity: async (c) => ({ ...c, role: 'member' }),
+        }),
+      });
       const handler = server.createHttpHandler();
 
       const context: TenantContext = {

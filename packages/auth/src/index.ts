@@ -12,3 +12,4 @@ export * from './workspace';
 export * from './better-auth';
 export * from './middleware';
 export * from './oauth';
+export { createDbClient } from '@debo/db';

@@ -346,7 +346,10 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     const limitedServer = new DeboMcpServer({
       memoryService,
       rateLimiter: tightLimiter,
-      secret: TEST_SECRET,
+      authResolver: createMcpAuthResolver({
+        secret: TEST_SECRET,
+        lookupCanonicalIdentity,
+      }),
     });
     const limitedHandler = limitedServer.createHttpHandler();
 

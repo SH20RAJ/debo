@@ -1,5 +1,4 @@
-import { createMcpAuthResolver } from '@debo/auth';
-import { createDbClient } from '@debo/db';
+import { createDbClient, createMcpAuthResolver } from '@debo/auth';
 import { DeboMcpServer } from '@debo/mcp';
 import { createDefaultMemoryService } from '@debo/memory';
 import { requireMcpAuthSecret } from './config';
