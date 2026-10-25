@@ -119,3 +119,33 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 Source review found that `signApprovalToken()` rejects secrets shorter than 16 characters, but `verifyApprovalToken()` did not enforce the same minimum. A token signed with an empty or short, attacker-known HMAC key could therefore verify if a caller supplied that weak key. Verification now fails closed before parsing or computing HMAC when the secret is absent or shorter than 16 characters. A regression test constructs correctly signed tokens with empty and short keys to cover the case.
 
 Candidate branch: `audit/approval-gate-hardening-2026-10-25`. The source and test changes are committed, but Bun is unavailable in this environment; the regression test, typecheck, lint, and build have not been executed. GitHub Actions reports no workflow run/status for the current candidate head. This remains unverified and must not be merged until executable checks pass.
+
+## Follow-up security audit — approval replay/consumption gate (2026-10-25)
+
+### Live refs and CI evidence
+- Live `main` at this recheck: `dc60edaa8e2648b90171146ea0fcdbad2dc14ea8` (a status-documentation commit beyond the historical `73d73da1af6806355cde03df8814f1e4e71689a7` baseline).
+- Candidate branch before this follow-up's source/test edits: `3a25f74529f87e1a9dd3ac36946f889c0defa303`. The latest source/test commit is `0bf6c6b5d11d079a550f4a4c96bd10b617f31cc8`; the branch's documentation commits follow this update.
+- The live comparison after the source/test edits showed the candidate 24 commits ahead and 5 behind `main`. Earlier notes saying 2 behind are historical snapshots, not the current relationship.
+- GitHub check-runs for `0bf6c6b5d11d079a550f4a4c96bd10b617f31cc8` returned zero runs. The branch is unprotected and has no required status checks. Code scanning has not run, so an empty alert response is not evidence of a clean scan.
+
+### Finding
+The candidate verifier binds the HMAC token to workspace, user, tool, risk tier, parameters, expiry, and approval ID. However, `resumeWithApproval()` previously had no durable one-time consumption step before calling the injected executor. Concurrent requests could verify the same token before the graph checkpoint recorded completion. Passing an approval ID as an idempotency key is only a contract comment; it does not enforce deduplication.
+
+The `tool_approvals` table exists in `packages/db/src/schema/audit.ts`, but source inspection found no writer or server-owned pending-approval issuance/resolution endpoint. The graph's current `reasonNode` synthesizes pending approval state in the graph checkpoint. The schema currently records only `pending`, `approved`, or `rejected`; it has no distinct consumption/claim state. The current `main` implementation intentionally keeps graph resumption disabled, and the candidate UI action route returns HTTP 501 for sensitive actions without a real executor.
+
+### Candidate mitigation staged for review
+- `GraphExecutionOptions` now accepts a `consumeApproval` callback whose contract requires an atomic, durable claim of the matching server-owned approval record.
+- `resumeWithApproval()` fails closed when the consumer is absent, and refuses to execute when the consumer reports that the approval is no longer pending/available. The claim occurs after token verification and executor-presence checks but before side-effect dispatch.
+- Regression tests cover missing-consumer fail-closed behavior and two concurrent resumes racing against a compare-and-set test double. The executor must still deduplicate by approval ID if a process fails after the external side effect succeeds but before the graph records completion.
+
+**Important limitation:** this is an interface-level fail-closed guard, not a production durable-consumption implementation. The test double is not a Neon adapter, and the new tests have not been executed. Do not treat this as closing the approval replay blocker.
+
+### Remaining release blockers
+1. Define the canonical approval lifecycle, including an explicit atomic one-time claim/consumption state and a migration compatible with the existing table.
+2. Implement a server-owned approval creation and human-confirmed issuance/resolution flow, with authenticated user/workspace binding, role/capability checks, canonical parameters, expiry, and no client exposure of the signing secret.
+3. Implement and wire the Neon-backed atomic consumer, then register a real authorized action executor with durable idempotency and explicit failure/retry semantics.
+4. Execute the approval unit/integration tests, including duplicate concurrent requests, cross-tenant and cross-user replay, expiry, crash-after-side-effect retry, and database transaction/claim behavior.
+5. Run the complete frozen install, TypeScript tests, Python tests, typecheck, lint, production build, and deployment smoke tests against the updated candidate.
+
+**Readiness remains NOT VERIFIED. Keep this branch unmerged.**
+
