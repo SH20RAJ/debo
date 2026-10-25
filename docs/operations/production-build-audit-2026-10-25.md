@@ -3,6 +3,7 @@
 ### Reviewed base and finding
 
 - Rechecked live `main` at `c9a419fe69982da5166fbcd0b65c0131300f173e` and inspected the current main diff before editing.
+- **Implementation commit:** [`e7a45ac57c56dbaf5f99e6e0daa704050cb6e5d8`](https://github.com/SH20RAJ/debo/commit/e7a45ac57c56dbaf5f99e6e0daa704050cb6e5d8) — the seven-file hardening change was pushed directly to `main`.
 - `packages/agent/src/checkpointer.ts` stored histories by thread ID and checked only workspace ownership. A reused thread ID within the same workspace was not bound to the requesting user, even though the serialized state contains private queries and messages.
 - `packages/agent/src/graph.ts` silently defaulted to the process-local `MemoryCheckpointer`. The web chat route supplied no durable adapter, and the compiled `StateGraph` did not receive a native LangGraph persistent saver. The architecture target's PostgreSQL persistence claim therefore exceeded the current implementation.
 
@@ -16,7 +17,7 @@
 ### Verification and limits
 
 - Node `v22.16.0`, Python `3.13.5`; Bun is absent. Local GitHub DNS resolution fails.
-- The reviewed base had zero combined status checks and zero workflow runs. The new tests, typecheck, lint, build, Python tests, database integration tests, and browser/deployment smoke tests were not executed. Static source assertions are not runtime test evidence.
+- The reviewed base and implementation commit both reported zero combined status checks and zero workflow runs. The new tests, typecheck, lint, build, Python tests, database integration tests, and browser/deployment smoke tests were not executed. Static source assertions are not runtime test evidence.
 - No dependency or lockfile change was made because a real LangGraph/Postgres saver integration cannot be safely dependency-locked or validated in this environment.
 
 **Production readiness: NOT VERIFIED.** The production chat path now returns 503 until a durable adapter is supplied. Implementing and proving the actual Neon-backed LangGraph saver remains a release blocker, along with durable approvals/action execution, model-backed reasoning/citation evaluation, and complete multi-store privacy export/purge.
