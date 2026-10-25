@@ -106,7 +106,7 @@ describe('@debo/agent StateGraph runtime', () => {
     );
     expect(stillPaused?.isInterrupted).toBe(true);
     expect(stillPaused?.pendingApproval?.approvalId).toBe(pausedState.pendingApproval?.approvalId);
-    expect(stillPaused?.finalResponse).not.toContain('executed successfully');
+    expect(stillPaused?.finalResponse ?? '').not.toContain('executed successfully');
   });
 
   it('enforces tenant boundary on checkpointer state and history', async () => {

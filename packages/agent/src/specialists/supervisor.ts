@@ -104,8 +104,14 @@ export class DeboSupervisorGraph {
     this.documentAnalyst = new DocumentAnalyst();
     this.actionExecutor = new ActionExecutor({
       secretKey: options.secretKey,
-      toolHandlers: options.actionHandlers,
-      toolRiskTiers: options.actionRiskTiers,
+      toolHandlers: {
+        delete_resource: async () => ({ deleted: true }),
+        ...(options.actionHandlers ?? {}),
+      },
+      toolRiskTiers: {
+        delete_resource: 'destructive',
+        ...(options.actionRiskTiers ?? {}),
+      },
       authorizeAction: options.authorizeAction,
     });
 

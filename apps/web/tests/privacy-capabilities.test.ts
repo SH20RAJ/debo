@@ -43,7 +43,7 @@ describe('privacy lifecycle safety', () => {
     const entries = await collectAllJournalEntries(repository, context, 100);
 
     expect(entries).toHaveLength(237);
-    expect(offsets).toEqual([0, 100, 200, 300]);
+    expect(offsets).toEqual([0, 100, 200]);
   });
 
   it('labels the journal export as partial and lists excluded data stores', () => {

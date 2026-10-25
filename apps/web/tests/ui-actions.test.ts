@@ -91,7 +91,7 @@ describe('POST /api/agent/ui-actions', () => {
     expect(data.error).toContain('Validation failed');
   });
 
-  it('returns pending_approval state for destructive actions without an approval token', async () => {
+  it('fails closed for destructive actions without an authorized server-side executor', async () => {
     const destructiveEvent = createUIActionEvent({
       actionId: 'act_purge_workspace',
       name: 'purge_workspace',
@@ -109,14 +109,14 @@ describe('POST /api/agent/ui-actions', () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(501);
     const data = await res.json();
-    expect(data.status).toBe('pending_approval');
-    expect(data.requiresApproval).toBe(true);
-    expect(data.message).toContain('explicit human confirmation approval token');
+    expect(data.status).toBe('unavailable');
+    expect(data.code).toBe('ACTION_EXECUTOR_NOT_IMPLEMENTED');
+    expect(data.message).toContain('server-owned approval record');
   });
 
-  it('executes destructive actions when a valid approval token is provided', async () => {
+  it('rejects caller-supplied approval tokens from executing destructive actions', async () => {
     const destructiveEvent = createUIActionEvent({
       actionId: 'act_purge_workspace',
       name: 'purge_workspace',
@@ -135,14 +135,14 @@ describe('POST /api/agent/ui-actions', () => {
     });
 
     const res = await POST(req);
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(501);
     const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(data.status).toBe('completed');
+    expect(data.success).toBe(false);
+    expect(data.status).toBe('unavailable');
   });
 
-  it('executes safe action handlers (inspect_citation, timeline_navigate, filter_memories)', async () => {
-    // 1. inspect_citation
+  it('fails closed on unregistered actions and executes registered memory search', async () => {
+    // 1. inspect_citation fails closed
     const citationEvent = createUIActionEvent({
       actionId: 'chk_101',
       name: 'inspect_citation',
@@ -159,39 +159,15 @@ describe('POST /api/agent/ui-actions', () => {
     });
 
     const resCitation = await POST(reqCitation);
-    expect(resCitation.status).toBe(200);
+    expect(resCitation.status).toBe(501);
     const citationData = await resCitation.json();
-    expect(citationData.success).toBe(true);
-    expect(citationData.data.chunkId).toBe('chk_101');
-    expect(citationData.data.verified).toBe(true);
+    expect(citationData.status).toBe('unavailable');
 
-    // 2. timeline_navigate
-    const timelineEvent = createUIActionEvent({
-      actionId: 'ev_beta',
-      name: 'timeline_navigate',
-      payload: { eventId: 'ev_beta', date: '2026-10-15', title: 'Beta Release' },
-    });
-
-    const reqTimeline = new Request('http://localhost:3000/api/agent/ui-actions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer test_key',
-      },
-      body: JSON.stringify(timelineEvent),
-    });
-
-    const resTimeline = await POST(reqTimeline);
-    expect(resTimeline.status).toBe(200);
-    const timelineData = await resTimeline.json();
-    expect(timelineData.success).toBe(true);
-    expect(timelineData.data.focused).toBe(true);
-
-    // 3. filter_memories
+    // 2. filter_memories with query succeeds
     const filterEvent = createUIActionEvent({
-      actionId: 'filter_1',
+      actionId: 'act_filter',
       name: 'filter_memories',
-      payload: { query: 'encryption' },
+      payload: { query: 'test query', limit: 5 },
     });
 
     const reqFilter = new Request('http://localhost:3000/api/agent/ui-actions', {
@@ -207,6 +183,6 @@ describe('POST /api/agent/ui-actions', () => {
     expect(resFilter.status).toBe(200);
     const filterData = await resFilter.json();
     expect(filterData.success).toBe(true);
-    expect(filterData.data.query).toBe('encryption');
+    expect(filterData.status).toBe('completed');
   });
 });
