@@ -24,10 +24,28 @@ function isBoundedIdentity(value: unknown, maxLength = 256): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
 }
 
+interface InputCanonicalizationBudget {
+  nodes: number;
+  bytes: number;
+}
+
+function accountCanonicalFragment(
+  fragment: string,
+  budget: InputCanonicalizationBudget,
+): string {
+  budget.bytes += Buffer.byteLength(fragment, 'utf8');
+  if (budget.bytes > MAX_CANONICAL_INPUT_BYTES) {
+    throw new ValidationError(
+      'Workflow input exceeds the 1 MiB idempotency fingerprint limit.',
+    );
+  }
+  return fragment;
+}
+
 function canonicalizeWorkflowInput(
   value: unknown,
   ancestors: Set<object>,
-  budget: { nodes: number },
+  budget: InputCanonicalizationBudget,
   depth = 0,
 ): string {
   budget.nodes += 1;
@@ -35,20 +53,24 @@ function canonicalizeWorkflowInput(
     throw new ValidationError('Workflow input exceeds the canonicalization complexity limit.');
   }
 
-  if (value === undefined) return 'undefined';
-  if (value === null) return 'null';
+  if (value === undefined) return accountCanonicalFragment('undefined', budget);
+  if (value === null) return accountCanonicalFragment('null', budget);
   if (typeof value === 'string') {
     if (Buffer.byteLength(value, 'utf8') > MAX_CANONICAL_INPUT_BYTES) {
-      throw new ValidationError('Workflow input exceeds the 1 MiB idempotency fingerprint limit.');
+      throw new ValidationError(
+        'Workflow input exceeds the 1 MiB idempotency fingerprint limit.',
+      );
     }
-    return JSON.stringify(value) as string;
+    return accountCanonicalFragment(JSON.stringify(value) as string, budget);
   }
-  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (typeof value === 'boolean') {
+    return accountCanonicalFragment(value ? 'true' : 'false', budget);
+  }
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) {
       throw new ValidationError('Workflow input must contain finite JSON numbers.');
     }
-    return JSON.stringify(value) as string;
+    return accountCanonicalFragment(JSON.stringify(value) as string, budget);
   }
   if (typeof value !== 'object') {
     throw new ValidationError('Workflow input must contain only bounded JSON-compatible values.');
@@ -66,15 +88,17 @@ function canonicalizeWorkflowInput(
       );
     }
     ancestors.add(value);
-    const items: string[] = [];
+    const items: string[] = [accountCanonicalFragment('[', budget)];
     for (let index = 0; index < value.length; index += 1) {
       if (!Object.prototype.hasOwnProperty.call(value, index)) {
         throw new ValidationError('Sparse workflow input arrays are not supported.');
       }
+      if (index > 0) items.push(accountCanonicalFragment(',', budget));
       items.push(canonicalizeWorkflowInput(value[index], ancestors, budget, depth + 1));
     }
+    items.push(accountCanonicalFragment(']', budget));
     ancestors.delete(value);
-    return '[' + items.join(',') + ']';
+    return items.join('');
   }
 
   const prototype = Object.getPrototypeOf(value);
@@ -92,8 +116,9 @@ function canonicalizeWorkflowInput(
   }
 
   ancestors.add(value);
-  const entries: string[] = [];
-  for (const key of keys) {
+  const entries: string[] = [accountCanonicalFragment('{', budget)];
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index]!;
     if (
       Buffer.byteLength(key, 'utf8') > MAX_CANONICAL_INPUT_BYTES ||
       key === '__proto__' ||
@@ -106,20 +131,18 @@ function canonicalizeWorkflowInput(
     if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
       throw new ValidationError('Workflow input accessor properties are not supported.');
     }
-    entries.push(
-      (JSON.stringify(key) as string) + ':' +
-      canonicalizeWorkflowInput(descriptor.value, ancestors, budget, depth + 1),
-    );
+    if (index > 0) entries.push(accountCanonicalFragment(',', budget));
+    entries.push(accountCanonicalFragment(JSON.stringify(key) as string, budget));
+    entries.push(accountCanonicalFragment(':', budget));
+    entries.push(canonicalizeWorkflowInput(descriptor.value, ancestors, budget, depth + 1));
   }
+  entries.push(accountCanonicalFragment('}', budget));
   ancestors.delete(value);
-  return '{' + entries.join(',') + '}';
+  return entries.join('');
 }
 
 function hashWorkflowInput(input: unknown): string {
-  const canonical = canonicalizeWorkflowInput(input, new Set<object>(), { nodes: 0 });
-  if (Buffer.byteLength(canonical, 'utf8') > MAX_CANONICAL_INPUT_BYTES) {
-    throw new ValidationError('Workflow input exceeds the 1 MiB idempotency fingerprint limit.');
-  }
+  const canonical = canonicalizeWorkflowInput(input, new Set<object>(), { nodes: 0, bytes: 0 });
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 

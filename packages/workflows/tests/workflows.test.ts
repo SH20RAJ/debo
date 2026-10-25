@@ -352,6 +352,19 @@ describe('@debo/workflows engine', () => {
       }),
     ).rejects.toThrow(ValidationError);
 
+    const oversizedAggregate = {
+      first: 'a'.repeat(600_000),
+      second: 'b'.repeat(600_000),
+    };
+    await expect(
+      executor.execute({
+        taskId: 'input.validation',
+        workspaceId: 'ws_123',
+        idempotencyKey: 'input_aggregate_key',
+        input: oversizedAggregate,
+      }),
+    ).rejects.toThrow(ValidationError);
+
     expect(executions).toBe(0);
   });
 
