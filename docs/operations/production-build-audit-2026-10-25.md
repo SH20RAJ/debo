@@ -1,19 +1,29 @@
 # Production Build & Security Audit — 2026-10-25
 
-## Additional candidate audit — action executor false-success and risk downgrade
+## Latest candidate audit — action executor false-success and risk downgrade
 
-A source audit of the LangGraph supervisor path found that an unregistered tool could return a fabricated `SUCCESS` object, request-controlled `riskTier` could lower the approval requirement, and supervisor synthesis could claim success without checking the executor result. This contradicts the non-LLM authority rule in `AGENTS.md` and the security specification.
+Current refs were rechecked on 2026-10-25:
+- `main`: `73d73da1af6806355cde03df8814f1e4e71689a7`.
+- Approval hardening candidate: `25dd31bc143aab83bcf606c5c6346c57637e7f9f`.
+- Privacy fail-closed candidate: `dd349ec754bd87bb9056fc052281226b4677b9ac`.
+- Memory-provider candidate: `160278e8110ff3e14c4ed241654b2f327baae6ef`.
+- Action-executor candidate: `b9113d28abf56a00df5cbad4ac52356896698641`, 25 commits ahead and 2 behind `main`.
 
-A separate candidate branch, `audit/action-executor-no-fake-success-2026-10-25`, now:
+The action-executor source audit found that an unregistered tool could return a fabricated `SUCCESS` object, request-controlled `riskTier` could lower the approval requirement, and supervisor synthesis could claim success without checking the executor result. This contradicts the non-LLM authority rule in `AGENTS.md` and the security specification.
+
+The candidate branch `audit/action-executor-no-fake-success-2026-10-25` now:
 - refuses to execute tools without a server-registered handler;
 - rejects malformed tool names/parameter payloads;
 - ignores caller/model-supplied risk fields and resolves risk from conservative tool-name rules plus trusted server-side classifications (unknown tools default to high risk);
 - binds approval-token verification to workspace, user, pending approval ID, tool, risk tier, and parameters;
 - halts the supervisor with an explicit failure instead of synthesizing a success message.
 
-Regression cases were added to `packages/agent/tests/harness.test.ts`. The source-editing script's static assertions passed, but **these tests and all build gates remain unexecuted**. Node.js/Git are available, but Bun is absent and local GitHub DNS resolution fails. GitHub Actions has no run or status-check evidence for the candidate head. This branch is intentionally unmerged.
+Regression cases were added to `packages/agent/tests/harness.test.ts`. The source-editing script's static assertions passed. The security-spec update is in commit `4bdeac13eac37d60fa7c1c94b9899167f0525759`; the latest source-formatting follow-up is `b9113d28abf56a00df5cbad4ac52356896698641`.
+
+**Verification remains blocked.** Node.js `v22.16.0` and Git `2.47.3` are available, but Bun is absent and local DNS cannot resolve `github.com`. GitHub Actions returned zero workflow runs for the candidate head, and the commit has no status checks. Tests, typecheck, lint, build, and deployment smoke tests have not run. This branch is intentionally unmerged.
 
 This change does not complete the server-owned approval issuance/UI flow or durable idempotency. Durable tenant-bound checkpointing, real model-backed reasoning, full privacy export/erasure, and deployment smoke tests also remain open.
+
 
 ## Scope and limits
 
