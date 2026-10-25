@@ -1,3 +1,16 @@
+## Current audit override — bounded Supermemory provider transport (2026-10-25)
+
+- **Reviewed live `main` / exact base:** `67ef2484618b2eb58b52658d84afabb88c99cd3c`. The current ref and latest test-only diff were inspected before auditing this separate provider boundary.
+- **Finding:** `packages/memory/src/supermemory.ts` parsed successful provider responses with unbounded `response.json()`, did not cap search query length at the adapter boundary, accepted result collections larger than the requested limit, and sent provider requests without an abort timeout. A malformed or unexpectedly large upstream response could consume unbounded memory/CPU in the web or worker process.
+- **Correction:** read successful JSON bodies incrementally with a strict 2 MiB actual-byte ceiling; use `Content-Length` only for early rejection and retain the streaming byte cap; reject invalid UTF-8/JSON; cancel oversized bodies; attach a 15-second abort signal to all five provider operations; cap search queries at 2,048 JavaScript string characters; and reject result collections exceeding the requested 1–25 result limit. The memory-provider contract now matches the current TypeScript interface and records these transport bounds.
+- **Regression coverage authored:** declared oversize, streamed oversize without a trustworthy length, overlong query rejected before network dispatch, oversized result collections, and presence of a bounded request signal.
+- **Implementation commit:** [`baf7ec1b79f5ab2fb43c773fb638c6ece05e95b5`](https://github.com/SH20RAJ/debo/commit/baf7ec1b79f5ab2fb43c773fb638c6ece05e95b5) — source, regression tests and contract in one cohesive implementation commit.
+- **Verification:** Node `v22.16.0` and Python `3.13.5` are available; Bun is absent. Local `git ls-remote` fails because DNS cannot resolve `github.com`. GitHub combined status and workflow-run queries returned no checks/runs for the implementation SHA. Static source consistency assertions: 8 passed. The Bun regression suite, typecheck, lint, production build, Python tests, integration tests and browser/deployment smoke tests were not executed.
+- **Readiness: NOT VERIFIED.** This bounds provider transport and adapter output size; it does not establish Supermemory benchmark performance, source-grounding correctness, cross-workspace isolation under live provider behavior, durable Neon state, durable approvals, model-backed reasoning, or complete multi-store privacy export/purge.
+- **Deployment-script reconciliation:** current `scripts/pull-verify-deploy.sh` was re-read. It now requires a clean `main` checkout, permits fast-forward-only synchronization, refuses rebase/reset, runs quality gates before optional deployment, and deploys only when `DEBO_DEPLOY_GATEWAY=1`. This supersedes the historical warning below that described the earlier unsafe script version.
+
+---
+
 ## Current audit override — bounded generative UI action request parsing (2026-10-25)
 
 - **Reviewed live `main` / exact base:** `72ff2fed5088525be9faecebc76b86b9bdc65807`. The main ref and latest document-worker diff were rechecked before auditing this separate UI-action boundary.
