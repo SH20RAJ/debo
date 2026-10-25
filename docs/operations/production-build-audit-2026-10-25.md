@@ -67,3 +67,24 @@ The service deployments also need their own production config, including `DATABA
 4. Finish service-by-service auth, tenant isolation, request validation, rate limiting, and safe-error audit.
 5. Complete privacy export/purge workflows and confirm storage/memory-provider deletion.
 6. Smoke-test sign-in/signup, journal CRUD, memory indexing, Ask Debo, workspace switching, MCP auth and all deployment origins.
+
+
+## Public readiness-claim correction — candidate branch only (2026-10-25)
+
+### Finding
+The public static landing page claimed a production build was active, “zero hallucinations,” 0.00% cross-tenant leakage, and 98% confidence without current-head verification or supporting measurements. It presented a specific ADR offset as if it were a live retrieval result. The static docs page labelled the worker, MCP, and web services “200 OK” even though the gateway returns HTTP 503 for missing or invalid upstream configuration.
+
+### Candidate changes
+- Branch: `audit/public-readiness-claims-2026-10-25`.
+- Source-copy change: `c4c32c3d262be272e895f42114b3856d1eada5c4`.
+- Regression-test change: `7a694fd3ac5c9b76b23fec9771ed8f33fd605c57`.
+- The landing page now says production verification is pending, labels the sample answer as illustrative, and removes unsupported numeric safety/confidence claims.
+- The docs page now explicitly says live health is not verified by the static document instead of displaying fixed 200 OK statuses.
+- `PROJECT_STATUS.md` records the finding and verification limits.
+
+### Verification
+- Source replacement assertions matched each intended phrase exactly once and found no remaining targeted claims in the edited gateway source.
+- The Bun test suite, typecheck, lint, build, and deployment smoke tests remain **not run**. Bun is absent, `git ls-remote` cannot resolve `github.com`, and npm registry access fails with DNS `EAI_AGAIN`.
+- The regression tests are present but unexecuted. Static string assertions are not a substitute for running the test suite.
+
+**Status: candidate only; not production-verified and not merged into `main`.**
