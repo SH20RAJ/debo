@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'bun:test';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
-import { TenantMismatchError } from '@debo/types';
+import { ForbiddenError, TenantMismatchError } from '@debo/types';
 import { createDeboAgentGraph, createInitialAgentState } from '../src/graph';
+import { DurableCheckpointRequiredError, MemoryCheckpointer, resolveAgentCheckpointer } from '../src/checkpointer';
 import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
 
 describe('@debo/agent StateGraph runtime', () => {
+  it('rejects missing or ephemeral checkpointing in production', () => {
+    expect(() => resolveAgentCheckpointer(undefined, 'production')).toThrow(DurableCheckpointRequiredError);
+    expect(() => resolveAgentCheckpointer(new MemoryCheckpointer(), 'production')).toThrow(DurableCheckpointRequiredError);
+    expect(resolveAgentCheckpointer(undefined, 'test')).toBeInstanceOf(MemoryCheckpointer);
+  });
+
   it('executes full graph pipeline: plan -> retrieve -> reason -> validate -> respond', async () => {
     const memoryService = new MemoryService(new DegradedMemoryProvider());
     await memoryService.remember(
@@ -99,7 +106,7 @@ describe('@debo/agent StateGraph runtime', () => {
       expect(saved?.isInterrupted).toBe(false);
       expect(saved?.pendingApproval).toBeNull();
       await expect(
-        graph.resumeWithApproval(state.threadId, state.workspaceId, 'appr_v1.fake.payload'),
+        graph.resumeWithApproval(state.threadId, state.workspaceId, state.userId, 'appr_v1.fake.payload'),
       ).rejects.toThrow(/not currently paused on approval/);
     }
   });
@@ -119,36 +126,40 @@ describe('@debo/agent StateGraph runtime', () => {
 
     // Access from legitimate workspace succeeds.
     const originalQuery = completedState.query;
-    const latest = await checkpointer.getLatest('ws_company_a', completedState.threadId);
+    const latest = await checkpointer.getLatest('ws_company_a', 'usr_alice', completedState.threadId);
     expect(latest?.threadId).toBe(completedState.threadId);
     if (!latest) throw new Error('Expected a checkpoint for the legitimate workspace');
 
     // Returned snapshots are defensive copies, not mutable references to stored state.
     latest.query = 'mutated by caller';
-    expect((await checkpointer.getLatest('ws_company_a', completedState.threadId))?.query).toBe(
+    expect((await checkpointer.getLatest('ws_company_a', 'usr_alice', completedState.threadId))?.query).toBe(
       originalQuery,
     );
 
-    const history = await checkpointer.getHistory('ws_company_a', completedState.threadId);
+    const history = await checkpointer.getHistory('ws_company_a', 'usr_alice', completedState.threadId);
     expect(history.length).toBeGreaterThan(0);
     history[0]!.state.query = 'mutated through history';
     history[0]!.workspaceId = 'ws_company_b';
-    expect((await checkpointer.getLatest('ws_company_a', completedState.threadId))?.query).toBe(
+    expect((await checkpointer.getLatest('ws_company_a', 'usr_alice', completedState.threadId))?.query).toBe(
       originalQuery,
     );
-    expect((await checkpointer.getHistory('ws_company_a', completedState.threadId))[0]?.workspaceId).toBe(
+    expect((await checkpointer.getHistory('ws_company_a', 'usr_alice', completedState.threadId))[0]?.workspaceId).toBe(
       'ws_company_a',
     );
 
     // Neither cross-workspace reads nor writes may reuse the thread.
-    await expect(checkpointer.getLatest('ws_company_b', completedState.threadId)).rejects.toThrow(
+    await expect(checkpointer.getLatest('ws_company_b', 'usr_alice', completedState.threadId)).rejects.toThrow(
       TenantMismatchError,
     );
-    await expect(checkpointer.getHistory('ws_company_b', completedState.threadId)).rejects.toThrow(
+    await expect(checkpointer.getHistory('ws_company_b', 'usr_alice', completedState.threadId)).rejects.toThrow(
       TenantMismatchError,
     );
     await expect(
       checkpointer.save({ ...completedState, workspaceId: 'ws_company_b' }),
     ).rejects.toThrow(TenantMismatchError);
+
+    await expect(checkpointer.getLatest('ws_company_a', 'usr_bob', completedState.threadId)).rejects.toThrow(ForbiddenError);
+    await expect(checkpointer.getHistory('ws_company_a', 'usr_bob', completedState.threadId)).rejects.toThrow(ForbiddenError);
+    await expect(checkpointer.save({ ...completedState, userId: 'usr_bob' })).rejects.toThrow(ForbiddenError);
   });
 });

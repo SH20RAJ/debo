@@ -1,3 +1,15 @@
+## Current audit override — checkpoint identity binding and production fail-closed guard (2026-10-25)
+
+- **Reviewed live `main` / exact base:** `c9a419fe69982da5166fbcd0b65c0131300f173e` (`fix(privacy): bound and tenant-check journal exports`). The live main head and latest diff were rechecked before editing.
+- **Finding:** `MemoryCheckpointer` keyed history only by `threadId` and checked workspace ownership but not user ownership. Within a shared workspace, a thread ID reused by another user could expose the first user's serialized query/messages. Separately, `DeboAgentGraph` silently selected this process-local adapter in production; the web chat route did not inject a durable adapter, and the compiled LangGraph was not wired to a native persistent saver.
+- **Correction:** checkpoint records now bind `workspaceId`, `userId`, and `threadId`; reads/writes validate record metadata and serialized-state identity, and cross-user access within the same workspace fails closed. The memory adapter declares itself ephemeral. Production graph construction now returns a typed 503 unless a durable adapter is explicitly supplied. The current web route supplies none, so production chat is intentionally unavailable rather than silently using non-durable snapshots until a real adapter exists.
+- **Regression coverage authored:** production rejection of missing/ephemeral adapters, same-workspace cross-user read/history/write denial, cross-workspace denial, and defensive-copy behavior. Tests are authored but were not executed.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun is absent. Local `git ls-remote` fails because DNS cannot resolve `github.com`. GitHub Actions and combined commit status returned zero runs/checks for the reviewed base. Static source consistency assertions were run during patch preparation; they are not runtime tests. Typecheck, lint, build, Python tests, database integration tests, and browser/deployment smoke tests remain unexecuted.
+- **Implementation commit:** this change is committed directly to `main`; its exact SHA is pinned in a metadata follow-up in this run.
+- **Readiness: NOT VERIFIED.** This closes a cross-user in-memory thread reuse path and prevents silent production fallback. It does not implement durable Neon LangGraph persistence. The current production chat path will return 503 until a real durable adapter is implemented, wired, and verified. Durable approvals/action execution, model-backed reasoning/citation evaluation, and complete multi-store privacy export/purge remain open blockers.
+
+---
+
 ## Current audit override — bounded journal export hardening (2026-10-25)
 
 - **Reviewed live `main` / base:** `a1c29bbe7da4fabb821dda154f29597ba4bd3b0b`; the live `main` ref and the preceding OAuth revocation diff were inspected before this change.

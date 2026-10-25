@@ -1,7 +1,7 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import type { MemoryService } from '@debo/memory';
 import { DEFAULT_ASSISTANT_PREFERENCES, type AssistantPreferences } from '@debo/types';
-import { AgentCheckpointer, MemoryCheckpointer } from './checkpointer';
+import { AgentCheckpointer, resolveAgentCheckpointer } from './checkpointer';
 import { planNode } from './nodes/plan';
 import { reasonNode } from './nodes/reason';
 import { respondNode } from './nodes/respond';
@@ -73,7 +73,7 @@ export const AgentStateAnnotation = Annotation.Root({
 
 /**
  * DeboAgentGraph
- * LangGraph JS StateGraph with a checkpointer abstraction (in-memory by default),
+ * LangGraph JS StateGraph with explicit checkpoint durability requirements.
  * citation validation gate, and fail-closed handling for sensitive action intents.
  */
 export class DeboAgentGraph {
@@ -84,7 +84,7 @@ export class DeboAgentGraph {
 
   constructor(memoryService: MemoryService, options: GraphExecutionOptions = {}) {
     this.memoryService = memoryService;
-    this.checkpointer = options.checkpointer ?? new MemoryCheckpointer();
+    this.checkpointer = resolveAgentCheckpointer(options.checkpointer);
     this.maxSteps = options.maxSteps ?? 25;
     this.compiledGraph = this.buildGraph();
   }
@@ -163,9 +163,10 @@ export class DeboAgentGraph {
   async resumeWithApproval(
     threadId: string,
     workspaceId: string,
+    userId: string,
     _approvalId: string,
   ): Promise<AgentState> {
-    const savedState = await this.checkpointer.getLatest(workspaceId, threadId);
+    const savedState = await this.checkpointer.getLatest(workspaceId, userId, threadId);
     if (!savedState) {
       throw new Error(
         `No saved state found for thread '${threadId}' in workspace '${workspaceId}'`,

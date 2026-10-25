@@ -217,3 +217,10 @@ Debo integrates **OpenTelemetry** (`@debo/config`) with LangSmith and Sentry:
 ## 8. Verification & Test Evidence
 
 Existing tests currently cover deterministic retrieval/citation filtering, refusal of sensitive intents, disabled approval resumption, ActionExecutor fail-closed behavior, and in-memory checkpoint tenant isolation. They do **not** prove durable approval issuance/consumption, real external-action execution, durable Neon checkpointing, or production readiness. The approval-token helper tests cover cryptographic envelope validation only; they are not a substitute for database-backed replay/concurrency tests.
+
+
+## Production checkpointing implementation gate — 2026-10-25
+
+The target architecture describes Neon-backed LangGraph checkpointing, but the implementation previously defaulted to `MemoryCheckpointer`, saved snapshots manually around graph nodes, and did not attach a native persistent LangGraph saver to the compiled graph. The web chat route supplies no durable adapter.
+
+The current hardening binds checkpoint identity to both user and workspace and rejects a missing/ephemeral adapter when `NODE_ENV=production`. This deliberately fails closed with HTTP 503 through the existing API error mapper until a durable adapter is implemented and injected. It is an availability blocker, not a completed persistence implementation: no Neon-backed LangGraph saver, migration, restart/concurrency integration test, or production thread registry is claimed by this change. The durability marker is a wiring guard only and must not substitute for executable evidence.

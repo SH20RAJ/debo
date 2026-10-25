@@ -43,3 +43,11 @@ export const AskDeboAnnotation = Annotation.Root({
 
 export type AskDeboStateType = typeof AskDeboAnnotation.State;
 ```
+
+
+## 2. Checkpoint persistence and identity requirements
+
+- Every checkpoint MUST bind canonical `workspaceId`, `userId`, and `threadId`; reads and writes MUST verify all three and validate identity fields inside the serialized state.
+- `MemoryCheckpointer` is an ephemeral development/test adapter only. Production graph construction MUST reject a missing or ephemeral adapter with HTTP 503 rather than silently claiming durable state.
+- The `durability: "durable"` marker is only a wiring guard, not proof of persistence or authorization. Acceptance requires a real Neon-backed LangGraph checkpointer, restart-persistence tests, concurrent-write/replay tests, and workspace/user isolation tests.
+- The current repository does not yet provide or wire that durable adapter. Production graph construction therefore remains unavailable until the implementation and verification gates are complete.
