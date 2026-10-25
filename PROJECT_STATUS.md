@@ -1,5 +1,15 @@
 # Debo Project Status Dashboard
 
+## Latest audit override — public readiness-claim correction (2026-10-25)
+
+- Candidate branch: `audit/public-readiness-claims-2026-10-25`; `main` remains unchanged.
+- Source-copy correction commit: `c4c32c3d262be272e895f42114b3856d1eada5c4`. Regression-test commit: `7a694fd3ac5c9b76b23fec9771ed8f33fd605c57`.
+- Finding: the static landing page asserted “production build active”, zero hallucinations, 0.00% cross-tenant leakage, and 98% confidence without current-head verification or supporting measurements. It also showed a specific ADR citation/offset as if it were a live result. The static docs page labelled worker, MCP, and web services “200 OK” despite the gateway deliberately returning 503 when upstream origins are unset.
+- Candidate change: public copy now labels production verification as pending, labels the answer card illustrative, removes unsupported quantitative/security guarantees, and says static documentation does not verify live service health.
+- Regression coverage added in `tests/security/gateway.test.ts`: checks the landing page for unsupported readiness/safety claims and checks that static docs do not present service health as measured.
+- Verification: string-replacement assertions on the source edits matched the intended occurrences and found no remaining target phrases in the edited gateway source. Bun is unavailable; GitHub DNS resolution and npm registry DNS remain unavailable. The Bun regression suite, typecheck, lint, build, and deployment smoke tests have not run.
+- **Readiness remains NOT VERIFIED.** This is a candidate-only copy/test correction, not evidence of production behavior. Keep it unmerged until executable checks pass.
+
 ## Current audit override — 2026-10-25 (latest source re-audit)
 
 The phase ledger and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
