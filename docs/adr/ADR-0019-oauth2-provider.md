@@ -61,3 +61,11 @@ To achieve this while upholding `AGENTS.md` principles:
 ## Implementation addendum — least-privilege resource scopes (2026-10-25)
 
 OAuth access tokens are capabilities, not general-purpose sessions. The shared authentication middleware MUST apply an explicit normalized path + HTTP method policy before returning a tenant context for an OAuth bearer token. The current allowlist is limited to retrieval (`POST /api/chat`, `GET/HEAD /api/journal[/:id]`) with `memory:read`, and journal mutations (`POST /api/journal`, `PUT/PATCH/DELETE /api/journal/:id`) with `memory:write`. Unclassified routes fail closed. Route-level additional scope requirements are cumulative, never a bypass for the route policy.
+
+
+## Implementation addendum — client-bound RFC 7009 revocation
+
+- The revocation endpoint MUST authenticate confidential clients with the registered client secret. Public clients may identify with `client_id` only; they MUST NOT use Basic authentication or submit a client secret.
+- A request MUST NOT combine HTTP Basic client authentication with body `client_id`/`client_secret` credentials.
+- Revocation writes MUST include the authenticated client's canonical ID and MUST NOT revoke a token issued to a different client.
+- For a valid client, unknown, expired, already-revoked, malformed, and foreign-client token values MUST receive the same HTTP 200 response to avoid token-existence disclosure. Invalid client authentication MUST fail with HTTP 401 and no revocation side effect.

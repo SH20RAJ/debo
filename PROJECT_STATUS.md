@@ -1,3 +1,14 @@
+## Current audit override — OAuth token revocation client binding (2026-10-25)
+
+- **Reviewed live `main` / base:** `179f0ff54e1761605ce200a2f6a82bd4752883c1`, following the OAuth route-scope enforcement change. The live `main` ref was rechecked immediately before this commit.
+- **Finding:** `POST /api/auth/oauth2/revoke` instantiated `OAuthClientService` but never used it, accepted token-only requests, and called `revokeToken` without client ownership binding. A party with a known token value could trigger revocation without authenticating as the client, including for a token issued to another client.
+- **Correction:** confidential clients must prove their registered secret; public clients identify with `client_id` only; mixed authentication methods and duplicate form fields are rejected. The route bounds request bodies, returns safe 401/503 failures, uses no-store headers, and calls a revocation service whose database predicate includes the authenticated canonical client ID. Unknown or foreign tokens retain RFC 7009's non-disclosing HTTP 200 behavior.
+- **Regression coverage authored:** client-bound SQL predicate and unknown token-type checks in `packages/auth/tests/oauth-provider.test.ts`; unauthenticated revocation denial in `apps/web/tests/oauth2-provider.test.ts`.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun is absent. Local `git ls-remote` fails because DNS cannot resolve `github.com`. The reviewed base reported zero workflow runs and zero combined status checks. The new tests are authored but not executed; typecheck, lint, build, Python tests, migration checks, and browser/deployment smoke tests remain unexecuted.
+- **Readiness: NOT VERIFIED.** This closes the unauthenticated/cross-client revocation path in source only. Durable approvals, real idempotent action executors, tenant-bound Neon checkpointing, model-backed reasoning/citation evaluation, complete multi-store privacy export/purge, and end-to-end auth/tenant verification remain release blockers.
+
+---
+
 ## Current audit override — OAuth bearer-token route-scope enforcement (2026-10-25)
 
 - **Reviewed live main/base:** `0949829d5e5dd3d81d58aee23774c1c49b5cedb8` (the prior head was a narrow RS256 JWT parsing guard).

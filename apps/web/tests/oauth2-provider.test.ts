@@ -98,7 +98,7 @@ describe('OAuth 2.0 & OIDC Web Endpoints', () => {
     expect(json.error).toBe('invalid_token');
   });
 
-  it('revocation endpoint handles token revocation or service degradation cleanly', async () => {
+  it('rejects token revocation without OAuth client authentication', async () => {
     const req = new Request('https://auth.debo.life/api/auth/oauth2/revoke', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -106,7 +106,12 @@ describe('OAuth 2.0 & OIDC Web Endpoints', () => {
     });
 
     const res = await postRevoke(req);
-    // When DB is unconfigured, it returns 503; if configured, it returns 200
-    expect([200, 503]).toContain(res.status);
+    // When services are unconfigured this fails closed with 503; otherwise client_id is required.
+    expect([401, 503]).toContain(res.status);
+    if (res.status === 401) {
+      const json = await res.json();
+      expect(json.error).toBe('invalid_client');
+      expect(res.headers.get('www-authenticate')).toContain('Basic');
+    }
   });
 });

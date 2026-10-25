@@ -1,3 +1,28 @@
+## OAuth token revocation client binding — 2026-10-25
+
+### Reviewed base and finding
+
+- Reviewed live `main` at `179f0ff54e1761605ce200a2f6a82bd4752883c1`; this follows the OAuth bearer-token route-scope enforcement commit. The base and latest history were rechecked before preparing this change.
+- `apps/web/src/app/api/auth/oauth2/revoke/route.ts` obtained an OAuth client service but did not authenticate the requesting client. It accepted a token alone and called `OAuthTokenService.revokeToken(rawToken)`, whose database predicate was not constrained by `client_id`. This bypassed the confidential-client authentication requirement and permitted a known token from another client to be revoked.
+
+### Changes in this round
+
+- Require registered client authentication before revocation: confidential clients must prove their secret; public clients identify using `client_id` only.
+- Reject mixed Basic/body client-auth methods, duplicate form parameters, malformed body shapes, unsupported content types, and oversized bodies.
+- Return safe 401 for invalid client credentials, 503 for service failures, and RFC 7009-compatible non-disclosing HTTP 200 for unknown or foreign-client token values.
+- Restrict the token-service update predicate to the canonical authenticated client ID, token hash, and unrevoked state. Only known access/refresh token prefixes enter the update path.
+- Add regression coverage for the client-bound predicate, invalid token type, and missing client authentication. Align ADR-0019, OAuth architecture, security spec, HTTP contract, project status, and production checklist.
+
+### Verification and limits
+
+- Environment recheck: Node `v22.16.0`, Python `3.13.5`, Bun unavailable; local GitHub DNS resolution still fails.
+- The reviewed base reported zero GitHub Actions runs and zero combined status checks. The new regression tests are authored but **not executed**; typecheck, lint, build, Python tests, and browser/deployment smoke tests were not run.
+- The resulting implementation is committed directly to `main`; its exact SHA is available from the live commit metadata after this report is committed. No CI or deployment success is implied.
+
+**Production readiness: NOT VERIFIED.**
+
+---
+
 # OAuth bearer-token route-scope audit — 2026-10-25
 
 ## Reviewed base and finding

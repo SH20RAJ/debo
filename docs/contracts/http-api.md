@@ -65,3 +65,14 @@ All `/api/*` endpoints (except `/api/auth/*` and public health checks) require a
 | `/api/journal/:id` | `PUT`, `PATCH`, `DELETE` | `memory:write` | Update or delete a journal record. |
 
 All other routes reject OAuth bearer tokens until an explicit resource-scope mapping is reviewed and tested. The route policy is additive to any route-level `requiredScope` and does not alter session-cookie or first-party API-key authorization.
+
+
+## 4. OAuth token revocation
+
+### `POST /api/auth/oauth2/revoke`
+
+- Accepts `application/x-www-form-urlencoded` requests and JSON compatibility requests containing `token` plus client credentials.
+- Confidential clients MUST authenticate using either HTTP Basic credentials or body `client_id` + `client_secret`; public clients MUST send `client_id` only. The endpoint rejects mixed authentication methods.
+- The server revokes a token only when its stored client ID matches the authenticated client's canonical ID.
+- A valid client receives HTTP 200 for unknown, expired, already-revoked, malformed, or foreign-client token values, as required to avoid token-existence disclosure. Invalid client authentication returns HTTP 401; service/database failures return HTTP 503.
+- Responses use `Cache-Control: no-store`; raw tokens are never echoed.

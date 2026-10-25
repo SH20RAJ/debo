@@ -92,3 +92,8 @@ The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS conf
 - `GET /api/oauth/clients`: Lists developer's registered OAuth applications.
 - `POST /api/oauth/clients`: Registers a new OAuth application and generates `client_id` and one-time `client_secret`.
 - `DELETE /api/oauth/clients/:id`: Deletes/revokes an OAuth application.
+
+
+## Revocation authorization boundary
+
+The RFC 7009 endpoint authenticates confidential clients with their registered secret and accepts `client_id` alone for public clients. It rejects mixed authentication methods and binds every revocation update to the authenticated client's canonical ID. Unknown or other-client tokens return the same HTTP 200 response; invalid client authentication returns HTTP 401 without changing token state.

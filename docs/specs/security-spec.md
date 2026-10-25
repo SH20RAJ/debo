@@ -60,3 +60,12 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - `memory:write` MUST NOT imply `memory:read`. Route-required scopes and any explicitly requested additional scope MUST all be present.
 - Unclassified routes MUST reject OAuth access tokens by default, including workspace administration/switching, OAuth client management, privacy export/purge, agent UI actions, and future routes until a reviewed scope policy exists.
 - Session-cookie and first-party API-key behavior is unchanged by the OAuth-specific route policy.
+
+
+## 8. OAuth token revocation
+
+- The RFC 7009 revocation endpoint MUST authenticate confidential clients with their registered client secret. Public clients MUST identify with `client_id` only and MUST NOT submit a client secret or use HTTP Basic authentication.
+- A request MUST NOT use more than one client authentication method. Ambiguous or duplicate form parameters MUST fail closed.
+- Token revocation MUST atomically scope its update to the authenticated client's canonical ID as well as the token hash and unrevoked state. A client MUST NOT revoke another client's token.
+- Unknown, expired, already-revoked, malformed, and foreign-client token values MUST have a non-disclosing HTTP 200 response after successful client authentication. Invalid client authentication MUST return HTTP 401 and MUST NOT mutate token state.
+- Revocation parsing MUST enforce a bounded request size, and operational database failures MUST return a safe unavailable response rather than an uncaught error.

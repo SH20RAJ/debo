@@ -37,6 +37,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 
 ## P0 — Authentication, authorization and tenant isolation
 - [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.
+- [x] Require client authentication and client-bound token updates for OAuth revocation; regression tests are authored but runtime verification remains open.
 - [ ] Prove caller-controlled body/query/header workspace/user IDs cannot override verified session/API-key identity or canonical membership.
 - [ ] Verify Better Auth session expiration/rotation/revocation, cookie attributes, CSRF for mutations, origin checks, logout and API-key hashing/rotation.
 - [x] Re-bind MCP HMAC token claims to current Neon workspace membership and derive role from membership; secret-only token verification fails closed (runtime gates still unverified).

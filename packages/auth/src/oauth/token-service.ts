@@ -193,15 +193,23 @@ export class OAuthTokenService {
     };
   }
 
-  /** RFC 7009 token revocation; hashes are used for lookup and raw values are never persisted. */
-  async revokeToken(rawToken: string): Promise<boolean> {
+  /** RFC 7009 revocation; only the authenticated owning client may revoke its token row. */
+  async revokeToken(rawToken: string, clientId: string): Promise<boolean> {
     const token = rawToken.startsWith('Bearer ') ? rawToken.slice(7).trim() : rawToken.trim();
-    if (!token || token.length > 128) return false;
+    if (!clientId || clientId.length > 256 || !token || token.length > 128) return false;
+
+    const isRefreshToken = token.startsWith('debo_ort_');
+    if (!isRefreshToken && !token.startsWith('debo_oat_')) return false;
+
     const tokenHash = await sha256Hex(token);
     await this.db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(
+      eq(oauthTokens.clientId, clientId),
       isNull(oauthTokens.revokedAt),
-      token.startsWith('debo_ort_') ? eq(oauthTokens.refreshTokenHash, tokenHash) : eq(oauthTokens.accessTokenHash, tokenHash),
+      isRefreshToken
+        ? eq(oauthTokens.refreshTokenHash, tokenHash)
+        : eq(oauthTokens.accessTokenHash, tokenHash),
     ));
+    // Do not reveal whether a token exists or belongs to another client.
     return true;
   }
 

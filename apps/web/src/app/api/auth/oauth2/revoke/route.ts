@@ -1,12 +1,33 @@
 import { NextResponse } from 'next/server';
 import { getOAuthClientService, getOAuthTokenService } from '@/lib/auth';
 
-function corsHeaders(): HeadersInit {
+const MAX_BODY_BYTES = 16_384;
+
+function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Cache-Control': 'no-store',
+    Pragma: 'no-cache',
   };
+}
+
+function oauthError(error: string, status: number, description?: string) {
+  const headers = corsHeaders();
+  if (status === 401) headers['WWW-Authenticate'] = 'Basic realm="oauth"';
+  return NextResponse.json(
+    { error, ...(description ? { error_description: description } : {}) },
+    { status, headers },
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function decodeBasicComponent(value: string): string {
+  return decodeURIComponent(value.replace(/\+/g, ' '));
 }
 
 export async function OPTIONS() {
@@ -18,39 +39,109 @@ export async function POST(request: Request) {
   const clientService = getOAuthClientService();
 
   if (!tokenService || !clientService) {
-    return NextResponse.json(
-      { error: 'server_error', error_description: 'OAuth service unavailable' },
-      { status: 503, headers: corsHeaders() },
-    );
+    return oauthError('server_error', 503, 'OAuth service unavailable');
   }
 
-  let params: Record<string, string> = {};
-  const contentType = request.headers.get('content-type') || '';
+  const contentType = (request.headers.get('content-type') || '').toLowerCase();
+  const declaredLength = Number(request.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return oauthError('invalid_request', 400, 'Request body is too large');
+  }
 
-  if (contentType.includes('application/x-www-form-urlencoded')) {
-    const text = await request.text();
-    const searchParams = new URLSearchParams(text);
-    searchParams.forEach((value, key) => {
-      params[key] = value;
-    });
-  } else {
+  let params: Record<string, unknown>;
+  try {
+    const body = await request.text();
+    if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) {
+      return oauthError('invalid_request', 400, 'Request body is too large');
+    }
+
+    if (contentType.includes('application/x-www-form-urlencoded')) {
+      const parsed: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+      for (const [key, value] of new URLSearchParams(body).entries()) {
+        if (Object.prototype.hasOwnProperty.call(parsed, key)) {
+          return oauthError('invalid_request', 400, 'Duplicate form parameters are not allowed');
+        }
+        parsed[key] = value;
+      }
+      params = parsed;
+    } else if (contentType.includes('application/json')) {
+      const parsed: unknown = JSON.parse(body);
+      if (!isRecord(parsed)) return oauthError('invalid_request', 400, 'A JSON object is required');
+      params = parsed;
+    } else {
+      return oauthError('invalid_request', 400, 'Use application/x-www-form-urlencoded or application/json');
+    }
+  } catch {
+    return oauthError('invalid_request', 400, 'Invalid request body');
+  }
+
+  const token = typeof params.token === 'string' ? params.token : '';
+  if (!token) return oauthError('invalid_request', 400, 'token is required');
+
+  const authHeader = (request.headers.get('authorization') || '').trim();
+  const hasBodyClientId = Object.prototype.hasOwnProperty.call(params, 'client_id');
+  const hasBodyClientSecret = Object.prototype.hasOwnProperty.call(params, 'client_secret');
+  let clientId = '';
+  let clientSecret: string | undefined;
+  let authMethod: 'basic' | 'body' | 'none' = 'none';
+
+  if (authHeader) {
+    if (!/^Basic\s+/i.test(authHeader) || hasBodyClientId || hasBodyClientSecret) {
+      return oauthError('invalid_client', 401, 'Use exactly one OAuth client authentication method');
+    }
     try {
-      params = (await request.json()) as Record<string, string>;
+      const decoded = atob(authHeader.replace(/^Basic\s+/i, '').trim());
+      const separator = decoded.indexOf(':');
+      if (separator <= 0) return oauthError('invalid_client', 401, 'Invalid client credentials');
+      clientId = decodeBasicComponent(decoded.slice(0, separator));
+      clientSecret = decodeBasicComponent(decoded.slice(separator + 1));
+      authMethod = 'basic';
     } catch {
-      params = {};
+      return oauthError('invalid_client', 401, 'Invalid client credentials');
+    }
+  } else {
+    clientId = typeof params.client_id === 'string' ? params.client_id.trim() : '';
+    if (hasBodyClientSecret) {
+      if (typeof params.client_secret !== 'string') {
+        return oauthError('invalid_client', 401, 'Invalid client credentials');
+      }
+      clientSecret = params.client_secret;
+      authMethod = 'body';
     }
   }
 
-  const token = params.token;
-  if (!token) {
-    return NextResponse.json(
-      { error: 'invalid_request', error_description: 'token is required' },
-      { status: 400, headers: corsHeaders() },
-    );
+  if (!clientId || clientId.length > 256 || (clientSecret !== undefined && clientSecret.length > 512)) {
+    return oauthError('invalid_client', 401, 'Invalid client credentials');
   }
 
-  await tokenService.revokeToken(token);
+  let clientAuth;
+  try {
+    clientAuth = await clientService.verifyClientSecret(clientId, clientSecret);
+  } catch {
+    return oauthError('server_error', 503, 'OAuth client verification is unavailable');
+  }
+  if (!clientAuth.valid || !clientAuth.client) {
+    return oauthError('invalid_client', 401, 'Client authentication failed');
+  }
 
-  // RFC 7009 specifies returning HTTP 200 OK even if token was invalid or already revoked
+  // Public clients identify themselves with client_id only; confidential clients
+  // must prove possession of their registered secret. Never accept two methods.
+  if (clientAuth.client.isPublic) {
+    if (authMethod === 'basic' || hasBodyClientSecret) {
+      return oauthError('invalid_client', 401, 'Public clients must identify with client_id only');
+    }
+  } else if (!clientSecret) {
+    return oauthError('invalid_client', 401, 'Confidential clients must authenticate');
+  }
+
+  try {
+    // RFC 7009 requires a non-disclosing success for unknown, expired, already
+    // revoked, or foreign-client tokens. The service binds the update to this
+    // authenticated client's canonical ID.
+    await tokenService.revokeToken(token, clientAuth.client.id);
+  } catch {
+    return oauthError('server_error', 503, 'Token revocation is unavailable');
+  }
+
   return new NextResponse(null, { status: 200, headers: corsHeaders() });
 }

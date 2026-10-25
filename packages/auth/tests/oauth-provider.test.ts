@@ -399,4 +399,44 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(metadata.scopes_supported).toContain('openid');
     });
   });
+  it('binds token revocation to the authenticated client and ignores unknown token types', async () => {
+    let capturedWhere: unknown;
+    let capturedPatch: Record<string, unknown> | undefined;
+    let updateCalls = 0;
+    const mockDb: any = {
+      update(table: unknown) {
+        expect(table).toBe(oauthTokens);
+        return {
+          set(patch: Record<string, unknown>) {
+            capturedPatch = patch;
+            return {
+              where(condition: unknown) {
+                updateCalls += 1;
+                capturedWhere = condition;
+                return Promise.resolve();
+              },
+            };
+          },
+        };
+      },
+    };
+
+    function containsNestedValue(value: unknown, target: unknown, seen = new Set<object>()): boolean {
+      if (value === target) return true;
+      if (value === null || typeof value !== 'object' || seen.has(value as object)) return false;
+      seen.add(value as object);
+      return Object.values(value as Record<string, unknown>)
+        .some(child => containsNestedValue(child, target, seen));
+    }
+
+    const service = new OAuthTokenService(mockDb);
+    await expect(service.revokeToken('debo_oat_test-access-token', 'client_expected')).resolves.toBe(true);
+    expect(capturedPatch?.revokedAt).toBeInstanceOf(Date);
+    expect(containsNestedValue(capturedWhere, 'client_expected')).toBe(true);
+    expect(containsNestedValue(capturedWhere, 'client_id')).toBe(true);
+
+    await expect(service.revokeToken('debo_oac_not-a-token', 'client_expected')).resolves.toBe(false);
+    expect(updateCalls).toBe(1);
+  });
+
 });
