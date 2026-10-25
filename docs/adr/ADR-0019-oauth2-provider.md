@@ -12,7 +12,7 @@ Debo acts as a private, source-grounded personal AI memory and context operating
 To achieve this while upholding `AGENTS.md` principles:
 - **Canonical Neon / Drizzle Sovereignty**: All OAuth clients, authorization codes, consent records, and access tokens must reside in Debo's own PostgreSQL database (`@debo/db`), preserving tenant isolation by `workspace_id`.
 - **Zero Lock-in / Non-LLM Authority**: Authorization decisions and cryptographic operations must be deterministic, transparent, and standards-compliant (RFC 6749, RFC 7636 PKCE, OpenID Connect Core 1.0, RFC 8414, RFC 7009). Models never grant permissions.
-- **High Security Standards**: Plaintext client secrets and tokens must never be persisted. Mandatory PKCE (`S256`) for public clients. Strict redirect URI validation (no open wildcards). Single-use authorization codes with 10-minute maximum lifetime.
+- **High Security Standards**: Plaintext client secrets and tokens must never be persisted. Mandatory PKCE (`S256`) for every client, including confidential clients. Strict redirect URI validation (no open wildcards). Single-use authorization codes with 10-minute maximum lifetime.
 - **Unified Domain Edge**: `https://auth.debo.life/` provides the edge entry point and identity discovery surface alongside `web.debo.life`.
 
 ## Decision
@@ -20,12 +20,12 @@ To achieve this while upholding `AGENTS.md` principles:
    - Provide an in-house, zero-external-network-dependency OAuth 2.0 & OIDC engine in `@debo/auth` built on standard Web Crypto API.
    - Support Authorization Code Grant with mandatory PKCE (`S256`) for public clients and confidential clients.
    - Support standard OpenID Connect scopes (`openid`, `profile`, `email`, `offline_access`) and Debo resource scopes (`memory:read`, `memory:write`).
-   - Issue signed OIDC `id_token` JWTs and unforgeable bearer access tokens (`debo_oat_...`).
+   - Issue externally verifiable RS256 OIDC `id_token` JWTs from a configured private key, publish only the matching public RSA JWK, and issue opaque bearer access tokens (`debo_oat_...`) whose raw values are never stored.
 2. **Canonical Relational Schemas in `@debo/db`**:
    - `oauth_clients`: Registered applications with SHA-256 hashed client secrets, allowed redirect URIs, and allowed scopes, strictly bound to `workspace_id` and `owner_user_id`.
-   - `oauth_authorization_codes`: Single-use codes with PKCE `code_challenge` and 10-minute expiry.
+   - `oauth_authorization_codes`: SHA-256 code hashes with PKCE `code_challenge`, OIDC `nonce`, atomic single-use consumption, and a 10-minute expiry.
    - `oauth_consents`: Persistent user grants mapping `client_id` + `user_id` + `workspace_id` to granted scopes.
-   - `oauth_tokens`: Issued access and refresh tokens with SHA-256 hashes and expiry tracking.
+   - `oauth_tokens`: SHA-256 hashes only for access/refresh tokens, atomic refresh rotation, one-hour access expiry, and a separate 30-day refresh expiry.
 3. **Endpoints & Discovery in `apps/web`**:
    - `GET/POST /api/auth/oauth2/authorize`: Authorization endpoint enforcing active user session and consent verification.
    - `GET /oauth/authorize`: Interactive, accessible consent screen presenting app metadata, active workspace, and requested scopes with explicit Approve/Deny controls.

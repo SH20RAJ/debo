@@ -8,18 +8,18 @@ import { POST as postRevoke } from '../src/app/api/auth/oauth2/revoke/route';
 
 describe('OAuth 2.0 & OIDC Web Endpoints', () => {
   it('serves compliant OpenID Connect Discovery document', async () => {
-    const req = new Request('https://auth.debo.life/.well-known/openid-configuration', {
-      headers: {
-        'x-forwarded-host': 'auth.debo.life',
-        'x-forwarded-proto': 'https',
-      },
-    });
-
-    const res = await getOpenIdConfig(req);
-    expect(res.status).toBe(200);
-
-    const json = await res.json();
-    expect(json.issuer).toBe('https://auth.debo.life');
+    const previousKey = process.env.OAUTH_SIGNING_PUBLIC_JWK;
+    const previousIssuer = process.env.OAUTH_ISSUER_URL;
+    process.env.OAUTH_SIGNING_PUBLIC_JWK = JSON.stringify({ kty: 'RSA', kid: 'test-key', alg: 'RS256', use: 'sig', n: 'A'.repeat(342), e: 'AQAB' });
+    process.env.OAUTH_ISSUER_URL = 'https://auth.debo.life';
+    try {
+      const req = new Request('https://auth.debo.life/.well-known/openid-configuration', {
+        headers: { 'x-forwarded-host': 'attacker.example', 'x-forwarded-proto': 'http' },
+      });
+      const res = await getOpenIdConfig(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.issuer).toBe('https://auth.debo.life');
     expect(json.authorization_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/authorize');
     expect(json.token_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/token');
     expect(json.userinfo_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/userinfo');
@@ -27,34 +27,52 @@ describe('OAuth 2.0 & OIDC Web Endpoints', () => {
     expect(json.scopes_supported).toContain('openid');
     expect(json.scopes_supported).toContain('profile');
     expect(json.scopes_supported).toContain('email');
-    expect(json.code_challenge_methods_supported).toContain('S256');
+      expect(json.code_challenge_methods_supported).toContain('S256');
+    } finally {
+      if (previousKey === undefined) delete process.env.OAUTH_SIGNING_PUBLIC_JWK;
+      else process.env.OAUTH_SIGNING_PUBLIC_JWK = previousKey;
+      if (previousIssuer === undefined) delete process.env.OAUTH_ISSUER_URL;
+      else process.env.OAUTH_ISSUER_URL = previousIssuer;
+    }
   });
 
   it('serves compliant RFC 8414 OAuth Authorization Server document', async () => {
-    const req = new Request('https://auth.debo.life/.well-known/oauth-authorization-server', {
-      headers: {
-        'x-forwarded-host': 'auth.debo.life',
-        'x-forwarded-proto': 'https',
-      },
-    });
-
-    const res = await getOAuthAuthServer(req);
-    expect(res.status).toBe(200);
-
-    const json = await res.json();
-    expect(json.issuer).toBe('https://auth.debo.life');
-    expect(json.token_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/token');
+    const previousKey = process.env.OAUTH_SIGNING_PUBLIC_JWK;
+    const previousIssuer = process.env.OAUTH_ISSUER_URL;
+    process.env.OAUTH_SIGNING_PUBLIC_JWK = JSON.stringify({ kty: 'RSA', kid: 'test-key', alg: 'RS256', use: 'sig', n: 'A'.repeat(342), e: 'AQAB' });
+    process.env.OAUTH_ISSUER_URL = 'https://auth.debo.life';
+    try {
+      const req = new Request('https://auth.debo.life/.well-known/oauth-authorization-server', {
+        headers: { 'x-forwarded-host': 'attacker.example', 'x-forwarded-proto': 'http' },
+      });
+      const res = await getOAuthAuthServer(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.issuer).toBe('https://auth.debo.life');
+      expect(json.token_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/token');
+    } finally {
+      if (previousKey === undefined) delete process.env.OAUTH_SIGNING_PUBLIC_JWK;
+      else process.env.OAUTH_SIGNING_PUBLIC_JWK = previousKey;
+      if (previousIssuer === undefined) delete process.env.OAUTH_ISSUER_URL;
+      else process.env.OAUTH_ISSUER_URL = previousIssuer;
+    }
   });
 
-  it('serves JWKS metadata key set', async () => {
-    const res = await getJwks();
-    expect(res.status).toBe(200);
-
-    const json = await res.json();
-    expect(json.keys).toBeDefined();
-    expect(Array.isArray(json.keys)).toBe(true);
-    expect(json.keys.length).toBeGreaterThan(0);
-    expect(json.keys[0].alg).toBe('HS256');
+  it('serves only configured public RS256 JWKS material', async () => {
+    const previousKey = process.env.OAUTH_SIGNING_PUBLIC_JWK;
+    process.env.OAUTH_SIGNING_PUBLIC_JWK = JSON.stringify({ kty: 'RSA', kid: 'test-key', alg: 'RS256', use: 'sig', n: 'A'.repeat(342), e: 'AQAB' });
+    try {
+      const res = await getJwks();
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.keys).toHaveLength(1);
+      expect(json.keys[0].alg).toBe('RS256');
+      expect(json.keys[0].n).toBe('A'.repeat(342));
+      expect(json.keys[0].d).toBeUndefined();
+    } finally {
+      if (previousKey === undefined) delete process.env.OAUTH_SIGNING_PUBLIC_JWK;
+      else process.env.OAUTH_SIGNING_PUBLIC_JWK = previousKey;
+    }
   });
 
   it('token endpoint fails closed securely when auth service is unconfigured or parameters are invalid', async () => {

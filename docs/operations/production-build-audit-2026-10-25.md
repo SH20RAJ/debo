@@ -1,3 +1,29 @@
+# OAuth 2.0/OIDC token lifecycle audit — 2026-10-25
+
+## Reviewed base and findings
+
+- **Reviewed live `main` base:** `3c064e7da0b4208ee8522d7dd672c3449ba670ce`.
+- The OAuth schema existed in TypeScript but was absent from `packages/db/drizzle/meta/_journal.json` and the tracked SQL migration history, so a clean migration-only deployment would not create the OAuth tables.
+- Raw authorization codes, access tokens and refresh tokens were persisted beside their hashes, contrary to ADR-0019. Authorization-code consumption and refresh rotation were read-then-unconditional-update operations, allowing concurrent replay races. Refresh validation did not enforce a distinct refresh expiry. Authorization/consent routes did not verify requested scopes against the registered client's allowed-scope list. OAuth access-token verification could accept a missing workspace-membership row.
+- OIDC ID tokens were signed with a server HMAC secret while the JWKS endpoint described an unusable symmetric key without verification material. Issuer metadata was derived from forwarded host/protocol headers. These behaviors prevented safe, interoperable OIDC validation.
+
+## Changes in this round
+
+- Added `0001_oauth_provider_security.sql` plus Drizzle journal/snapshot entries. The migration creates the OAuth tables, adds missing user profile columns, backfills legacy code/token hashes where plaintext columns exist, invalidates legacy codes without S256 binding, adds an independent refresh expiry, and drops plaintext code/access/refresh columns.
+- Authorization codes are now hash-only, require S256 PKCE, preserve the OIDC nonce, and are consumed with a conditional `UPDATE ... WHERE used_at IS NULL AND expires_at > now RETURNING` operation.
+- Access/refresh tokens are hash-only; refresh rotation is atomic and refresh tokens expire independently after 30 days. Token validation fails closed if canonical workspace membership is absent or has an unknown role.
+- Authorization and consent submission reject unsupported, duplicate or non-allowlisted scopes. Redirect registration disallows credentials/fragments and permits plain HTTP only for loopback.
+- OIDC uses RS256 and a matching public-only JWKS. The issuer is a canonical HTTPS origin and never comes from forwarded request headers. Token exchange validates the private/public key pair before consuming an authorization code; absent/mismatched signing configuration fails closed.
+- Added focused regression tests for concurrency/replay, refresh expiry, hash-only storage, membership revocation, nonce propagation, RS256 verification and issuer spoofing.
+
+## Verification and remaining blockers
+
+- Source-level checks only; no runtime tests, typecheck, lint, build, migration execution, or browser smoke test is claimed. Bun is absent in the runner. Check GitHub Actions for the resulting commit; zero runs/checks is not successful verification.
+- Configure `OAUTH_SIGNING_PRIVATE_KEY_PEM`, matching public-only `OAUTH_SIGNING_PUBLIC_JWK`, and canonical `OAUTH_ISSUER_URL` as appropriate before enabling the provider in production.
+- **Production readiness: NOT VERIFIED.** Migration execution against the target Neon database, actual signing-key provisioning/rotation, end-to-end auth/tenant audit, durable approval issuance/atomic consumption/idempotent executors, durable tenant-bound checkpoints, and complete multi-store privacy export/purge remain open.
+
+---
+
 # MCP canonical identity audit — 2026-10-25
 
 ## Finding and correction

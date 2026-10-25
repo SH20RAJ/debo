@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'bun:test';
+import { oauthTokens, workspaceMembers } from '@debo/db';
 import {
   base64UrlDecode,
   base64UrlEncode,
   generateRandomToken,
-  getJwksMetadata,
   getOAuthDiscoveryMetadata,
+  getOAuthIssuer,
+  getJwksMetadata,
+  validateRs256KeyPair,
+  verifyRs256Jwt,
   OAuthClientService,
   OAuthCodeService,
   OAuthConsentService,
@@ -146,79 +150,67 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
     });
   });
 
+  describe('OAuth scope allowlist', () => {
+    it('rejects unregistered and duplicate scopes', () => {
+      const service = new OAuthClientService({} as any);
+      const client: any = { allowedScopes: ['openid', 'profile'] };
+      expect(service.validateRequestedScopes(client, ['openid'])).toBe(true);
+      expect(service.validateRequestedScopes(client, ['memory:write'])).toBe(false);
+      expect(service.validateRequestedScopes(client, ['openid', 'openid'])).toBe(false);
+    });
+  });
+
   describe('OAuth Authorization Code Service', () => {
-    it('creates and consumes single-use authorization code with PKCE', async () => {
-      const storage = new Map<string, any>();
-      const mockDb: any = {
-        insert: () => ({
-          values: async (data: any) => {
-            storage.set(data.code, { ...data });
-            return [data];
-          },
-        }),
-        select: () => ({
-          from: () => ({
-            where: () => ({
-              limit: async () => {
-                const item = Array.from(storage.values())[0];
-                return item ? [item] : [];
-              },
-            }),
-          }),
-        }),
-        update: () => ({
-          set: (data: any) => ({
-            where: async () => {
-              const item = Array.from(storage.values())[0];
-              if (item) {
-                Object.assign(item, data);
-              }
-            },
-          }),
-        }),
+    function createCodeDb(storage: Map<string, any>) {
+      return {
+        insert: () => ({ values: async (data: any) => { storage.set(data.codeHash, { ...data }); return [data]; } }),
+        select: () => ({ from: () => ({ where: () => ({ limit: async () => {
+          const item = Array.from(storage.values())[0];
+          return item ? [{ ...item }] : [];
+        } }) }) }),
+        update: () => ({ set: (patch: any) => ({ where: () => ({ returning: async () => {
+          const item = Array.from(storage.values())[0];
+          if (!item || item.usedAt !== null || item.expiresAt.getTime() <= Date.now()) return [];
+          Object.assign(item, patch);
+          return [{ ...item }];
+        } }) }) }),
       };
-
-      const codeService = new OAuthCodeService(mockDb);
-
-      const verifier = 'my-pkce-verifier-string-1234567890';
-      const hashBuffer = await crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(verifier),
-      );
-      const challenge = base64UrlEncode(new Uint8Array(hashBuffer));
-
-      const code = await codeService.createAuthorizationCode({
-        clientId: 'client_123',
-        userId: 'usr_user',
-        workspaceId: 'wsp_main',
-        redirectUri: 'https://myapp.com/callback',
-        scope: 'openid profile email',
-        codeChallenge: challenge,
-        codeChallengeMethod: 'S256',
+    }
+    async function createCode(service: OAuthCodeService) {
+      const verifier = 'my-pkce-verifier-string-1234567890-abcdEFGH';
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      const challenge = base64UrlEncode(new Uint8Array(hash));
+      const code = await service.createAuthorizationCode({
+        clientId: 'client_123', userId: 'usr_user', workspaceId: 'wsp_main',
+        redirectUri: 'https://myapp.com/callback', scope: 'openid profile email',
+        codeChallenge: challenge, codeChallengeMethod: 'S256', nonce: 'nonce-test',
       });
-
+      return { code, verifier };
+    }
+    it('stores only a code hash and atomically consumes with PKCE and nonce binding', async () => {
+      const storage = new Map<string, any>();
+      const service = new OAuthCodeService(createCodeDb(storage) as any);
+      const { code, verifier } = await createCode(service);
+      const stored = Array.from(storage.values())[0];
       expect(code.startsWith('debo_oac_')).toBe(true);
-
-      // Successfully consume with correct verifier
-      const consumed = await codeService.consumeAuthorizationCode({
-        code,
-        clientId: 'client_123',
-        redirectUri: 'https://myapp.com/callback',
-        codeVerifier: verifier,
-      });
-
-      expect(consumed.code).toBe(code);
-      expect(storage.get(code)?.usedAt).not.toBeNull();
-
-      // Consuming again must throw replay error
-      expect(
-        codeService.consumeAuthorizationCode({
-          code,
-          clientId: 'client_123',
-          redirectUri: 'https://myapp.com/callback',
-          codeVerifier: verifier,
-        }),
-      ).rejects.toThrow(/replay detected/);
+      expect(stored.codeHash).toBeDefined();
+      expect(stored.code).toBeUndefined();
+      const consumed = await service.consumeAuthorizationCode({ code, clientId: 'client_123', redirectUri: 'https://myapp.com/callback', codeVerifier: verifier });
+      expect(consumed.codeHash).not.toBe(code);
+      expect(consumed.nonce).toBe('nonce-test');
+      expect(storage.values().next().value.usedAt).not.toBeNull();
+      await expect(service.consumeAuthorizationCode({ code, clientId: 'client_123', redirectUri: 'https://myapp.com/callback', codeVerifier: verifier })).rejects.toThrow(/replay detected/);
+    });
+    it('allows only one winner when the same code is redeemed concurrently', async () => {
+      const storage = new Map<string, any>();
+      const service = new OAuthCodeService(createCodeDb(storage) as any);
+      const { code, verifier } = await createCode(service);
+      const attempts = await Promise.allSettled([
+        service.consumeAuthorizationCode({ code, clientId: 'client_123', redirectUri: 'https://myapp.com/callback', codeVerifier: verifier }),
+        service.consumeAuthorizationCode({ code, clientId: 'client_123', redirectUri: 'https://myapp.com/callback', codeVerifier: verifier }),
+      ]);
+      expect(attempts.filter(item => item.status === 'fulfilled')).toHaveLength(1);
+      expect(attempts.filter(item => item.status === 'rejected')).toHaveLength(1);
     });
   });
 
@@ -287,66 +279,122 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
   });
 
   describe('OAuth Token Service & Discovery Metadata', () => {
-    it('issues Access Token, Refresh Token and signed OIDC ID Token', async () => {
-      const tokensInserted: any[] = [];
+    async function createSigningKeys() {
+      const pair = await crypto.subtle.generateKey(
+        { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+        true, ['sign', 'verify'],
+      ) as CryptoKeyPair;
+      const der = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+      let binary = '';
+      for (const byte of der) binary += String.fromCharCode(byte);
+      const encoded = btoa(binary);
+      const lines = encoded.match(/.{1,64}/g) || [];
+      const privateKeyPem = '-----BEGIN PRIVATE KEY-----\n' + lines.join('\n') + '\n-----END PRIVATE KEY-----';
+      const exported = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      const publicJwk = { kty: 'RSA' as const, use: 'sig' as const, kid: 'test-rs256-key', alg: 'RS256' as const, n: exported.n!, e: exported.e! };
+      return { privateKeyPem, publicJwk };
+    }
+    it('issues hash-only opaque tokens and an externally verifiable RS256 ID token', async () => {
+      const keys = await createSigningKeys();
+      const inserted: any[] = [];
       const mockDb: any = {
-        insert: () => ({
-          values: async (data: any) => {
-            tokensInserted.push(data);
-            return [data];
-          },
-        }),
-        select: () => ({
-          from: () => ({
-            where: () => ({
-              limit: async () => [
-                {
-                  id: 'usr_123',
-                  email: 'dev@example.com',
-                  name: 'Debo Developer',
-                  emailVerified: true,
-                },
-              ],
-            }),
-          }),
-        }),
+        insert: () => ({ values: async (data: any) => { inserted.push(data); return [data]; } }),
+        select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+          if (table === workspaceMembers) return [{ role: 'member' }];
+          return [{
+            id: 'usr_123', email: 'dev@example.com', name: 'Debo Developer', emailVerified: true,
+            image: 'https://cdn.example.com/avatar.png', updatedAt: new Date(),
+          }];
+        } }) }) }),
       };
-
-      const tokenService = new OAuthTokenService(mockDb);
-      const res = await tokenService.issueTokens({
-        clientId: 'client_abc',
-        userId: 'usr_123',
-        workspaceId: 'wsp_main',
-        scope: 'openid profile email offline_access',
-        jwtSecret: TEST_JWT_SECRET,
-        issuer: 'https://auth.debo.life',
+      const response = await new OAuthTokenService(mockDb).issueTokens({
+        clientId: 'client_abc', userId: 'usr_123', workspaceId: 'wsp_main',
+        scope: 'openid profile email offline_access', signingPrivateKeyPem: keys.privateKeyPem,
+        signingPublicJwk: keys.publicJwk, issuer: 'https://auth.debo.life', nonce: 'nonce-123',
       });
-
-      expect(res.access_token.startsWith('debo_oat_')).toBe(true);
-      expect(res.refresh_token?.startsWith('debo_ort_')).toBe(true);
-      expect(res.id_token).toBeDefined();
-
-      const decodedIdToken = await verifyJwt<any>(res.id_token!, TEST_JWT_SECRET);
-      expect(decodedIdToken?.sub).toBe('usr_123');
-      expect(decodedIdToken?.email).toBe('dev@example.com');
-      expect(decodedIdToken?.name).toBe('Debo Developer');
-      expect(decodedIdToken?.workspace_id).toBe('wsp_main');
-      expect(decodedIdToken?.iss).toBe('https://auth.debo.life');
-      expect(decodedIdToken?.aud).toBe('client_abc');
+      expect(response.access_token.startsWith('debo_oat_')).toBe(true);
+      expect(response.refresh_token?.startsWith('debo_ort_')).toBe(true);
+      expect(inserted[0].accessToken).toBeUndefined();
+      expect(inserted[0].refreshToken).toBeUndefined();
+      expect(inserted[0].accessTokenHash).toBeDefined();
+      expect(inserted[0].refreshTokenHash).toBeDefined();
+      expect(inserted[0].refreshExpiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 60 * 60 * 1000);
+      const decoded = await verifyRs256Jwt<Record<string, unknown>>(response.id_token!, keys.publicJwk);
+      expect(decoded?.sub).toBe('usr_123');
+      expect(decoded?.email).toBe('dev@example.com');
+      expect(decoded?.name).toBe('Debo Developer');
+      expect(decoded?.workspace_id).toBe('wsp_main');
+      expect(decoded?.iss).toBe('https://auth.debo.life');
+      expect(decoded?.aud).toBe('client_abc');
+      expect(decoded?.nonce).toBe('nonce-123');
+      expect(await validateRs256KeyPair(keys.privateKeyPem, keys.publicJwk)).toBe(true);
+      expect(getJwksMetadata(keys.publicJwk).keys[0]?.alg).toBe('RS256');
+      expect(JSON.stringify(getJwksMetadata(keys.publicJwk))).not.toContain('"d"');
     });
-
-    it('generates compliant discovery metadata and JWKS', () => {
-      const meta = getOAuthDiscoveryMetadata('https://auth.debo.life');
-      expect(meta.issuer).toBe('https://auth.debo.life');
-      expect(meta.authorization_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/authorize');
-      expect(meta.token_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/token');
-      expect(meta.userinfo_endpoint).toBe('https://auth.debo.life/api/auth/oauth2/userinfo');
-      expect(meta.response_types_supported).toContain('code');
-      expect(meta.scopes_supported).toContain('openid');
-
-      const jwks = getJwksMetadata();
-      expect(jwks.keys.length).toBeGreaterThan(0);
-      expect(jwks.keys[0]?.alg).toBe('HS256');
+    it('rejects concurrent refresh-token replay and refuses expired refresh tokens', async () => {
+      const keys = await createSigningKeys();
+      const refreshToken = 'debo_ort_test-refresh-token';
+      const refreshHash = await (await import('../src/hash')).sha256Hex(refreshToken);
+      const existing: any = {
+        id: 'tok_old', clientId: 'client_abc', userId: 'usr_123', workspaceId: 'wsp_main',
+        refreshTokenHash: refreshHash, scope: 'memory:read', expiresAt: new Date(Date.now() - 1000),
+        refreshExpiresAt: new Date(Date.now() + 60000), revokedAt: null, createdAt: new Date(),
+      };
+      const inserted: any[] = [];
+      const mockDb: any = {
+        select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+          if (table === workspaceMembers) return [{ role: 'member' }];
+          if (table === oauthTokens) return existing.revokedAt ? [] : [{ ...existing }];
+          return [];
+        } }) }) }),
+        update: () => ({ set: (patch: any) => ({ where: () => ({ returning: async () => {
+          if (existing.revokedAt || !existing.refreshExpiresAt || existing.refreshExpiresAt.getTime() <= Date.now()) return [];
+          Object.assign(existing, patch);
+          return [{ ...existing }];
+        } }) }) }),
+        insert: () => ({ values: async (data: any) => { inserted.push(data); return [data]; } }),
+      };
+      const service = new OAuthTokenService(mockDb);
+      const attempts = await Promise.allSettled([
+        service.refreshTokens({ refreshToken, clientId: 'client_abc', signingPrivateKeyPem: keys.privateKeyPem, signingPublicJwk: keys.publicJwk, issuer: 'https://auth.debo.life' }),
+        service.refreshTokens({ refreshToken, clientId: 'client_abc', signingPrivateKeyPem: keys.privateKeyPem, signingPublicJwk: keys.publicJwk, issuer: 'https://auth.debo.life' }),
+      ]);
+      expect(attempts.filter(item => item.status === 'fulfilled')).toHaveLength(1);
+      expect(attempts.filter(item => item.status === 'rejected')).toHaveLength(1);
+      expect(inserted).toHaveLength(1);
+      expect(inserted[0].accessToken).toBeUndefined();
+      const expiredRecord = { ...existing, id: 'tok_expired', revokedAt: null, refreshExpiresAt: new Date(Date.now() - 1000) };
+      const expiredDb: any = {
+        select: () => ({ from: () => ({ where: () => ({ limit: async () => [expiredRecord] }) }) }),
+        update: () => ({ set: () => ({ where: () => ({ returning: async () => { throw new Error('must not consume expired refresh'); } }) }) }),
+        insert: () => ({ values: async () => { throw new Error('must not issue expired refresh'); } }),
+      };
+      await expect(new OAuthTokenService(expiredDb).refreshTokens({
+        refreshToken, clientId: 'client_abc', signingPrivateKeyPem: keys.privateKeyPem,
+        signingPublicJwk: keys.publicJwk, issuer: 'https://auth.debo.life',
+      })).rejects.toThrow(/expired/);
+    });
+    it('rejects access tokens after workspace membership is revoked', async () => {
+      const rawToken = 'debo_oat_membership-test';
+      const tokenHash = await (await import('../src/hash')).sha256Hex(rawToken);
+      const tokenRecord: any = { id: 'tok_member', accessTokenHash: tokenHash, clientId: 'client_abc',
+        userId: 'usr_removed', workspaceId: 'wsp_main', scope: 'memory:read',
+        expiresAt: new Date(Date.now() + 60000), revokedAt: null };
+      let selectCount = 0;
+      const mockDb: any = { select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+        if (table === oauthTokens) return [tokenRecord];
+        if (table === workspaceMembers) return [];
+        selectCount += 1; return [];
+      } }) }) }) };
+      expect(await new OAuthTokenService(mockDb).verifyAccessToken(rawToken)).toBeNull();
+    });
+    it('publishes a stable HTTPS issuer and RS256 discovery metadata', () => {
+      expect(getOAuthIssuer('https://auth.debo.life')).toBe('https://auth.debo.life');
+      expect(getOAuthIssuer('http://attacker.example')).toBeNull();
+      const metadata = getOAuthDiscoveryMetadata('https://auth.debo.life');
+      expect(metadata.issuer).toBe('https://auth.debo.life');
+      expect(metadata.id_token_signing_alg_values_supported).toContain('RS256');
+      expect(metadata.scopes_supported).toContain('openid');
     });
   });
 });

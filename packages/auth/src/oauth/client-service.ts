@@ -25,27 +25,30 @@ export class OAuthClientService {
       throw new Error('At least one redirect URI is required');
     }
 
-    // Prohibit wildcards in redirect URIs
+    const isPublic = Boolean(params.isPublic);
+
+    // Exact redirect URI registration only; plain HTTP is limited to loopback development clients.
     for (const uri of params.redirectUris) {
-      if (uri.includes('*')) {
-        throw new Error(`Wildcards are not permitted in redirect URI: ${uri}`);
-      }
+      if (uri.includes('*')) throw new Error('Wildcards are not permitted in redirect URIs');
       try {
         const parsed = new URL(uri);
-        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-          throw new Error(`Invalid protocol in redirect URI: ${uri}`);
-        }
-      } catch {
-        throw new Error(`Invalid redirect URI format: ${uri}`);
+        if (parsed.username || parsed.password || parsed.hash) throw new Error('Redirect URIs must not contain credentials or fragments');
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Redirect URI must use HTTPS or loopback HTTP');
+        const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname.toLowerCase());
+        if (parsed.protocol === 'http:' && !loopback) throw new Error('Plain HTTP redirect URIs are allowed only for loopback clients');
+      } catch (error) {
+        throw new Error(error instanceof Error ? error.message : 'Invalid redirect URI format');
       }
     }
 
+    if (params.allowedScopes && params.allowedScopes.length > 0 &&
+      params.allowedScopes.some(scope => !SUPPORTED_SCOPES.includes(scope as OAuthScope))) {
+      throw new Error('Client requested an unsupported OAuth scope');
+    }
     const scopes: string[] = params.allowedScopes && params.allowedScopes.length > 0
-      ? params.allowedScopes.filter(s => SUPPORTED_SCOPES.includes(s as OAuthScope))
+      ? Array.from(new Set(params.allowedScopes))
       : ['openid', 'profile', 'email'];
-
-    const clientId = `client_${generateRandomToken('', 16)}`;
-    const isPublic = Boolean(params.isPublic);
+    const clientId = 'client_' + generateRandomToken('', 16);
 
     let clientSecret: string | undefined;
     let secretHash: string | null = null;
@@ -124,6 +127,17 @@ export class OAuthClientService {
   ): boolean {
     const uris = client.redirectUris as string[];
     return uris.includes(requestedUri);
+  }
+
+  validateRequestedScopes(
+    client: typeof oauthClients.$inferSelect,
+    requestedScopes: string[],
+  ): boolean {
+    if (!Array.isArray(requestedScopes) || requestedScopes.length === 0) return false;
+    if (new Set(requestedScopes).size !== requestedScopes.length) return false;
+    if (!Array.isArray(client.allowedScopes)) return false;
+    const allowed = new Set(client.allowedScopes.filter(scope => typeof scope === 'string'));
+    return requestedScopes.every(scope => SUPPORTED_SCOPES.includes(scope as OAuthScope) && allowed.has(scope));
   }
 
   async listClients(

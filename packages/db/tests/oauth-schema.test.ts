@@ -28,8 +28,9 @@ describe('@debo/db OAuth 2.0 schema definition', () => {
     expect(oauthClients.allowedScopes).toBeDefined();
 
     expect(oauthAuthorizationCodes.id).toBeDefined();
-    expect(oauthAuthorizationCodes.code).toBeDefined();
+    expect(oauthAuthorizationCodes.codeHash).toBeDefined();
     expect(oauthAuthorizationCodes.clientId).toBeDefined();
+    expect(oauthAuthorizationCodes.nonce).toBeDefined();
     expect(oauthAuthorizationCodes.codeChallenge).toBeDefined();
 
     expect(oauthConsents.id).toBeDefined();
@@ -38,7 +39,10 @@ describe('@debo/db OAuth 2.0 schema definition', () => {
     expect(oauthConsents.grantedScopes).toBeDefined();
 
     expect(oauthTokens.id).toBeDefined();
-    expect(oauthTokens.accessToken).toBeDefined();
+    expect((oauthTokens as any).accessToken).toBeUndefined();
+    expect((oauthTokens as any).refreshToken).toBeUndefined();
     expect(oauthTokens.accessTokenHash).toBeDefined();
+    expect(oauthTokens.refreshTokenHash).toBeDefined();
+    expect(oauthTokens.refreshExpiresAt).toBeDefined();
   });
 });

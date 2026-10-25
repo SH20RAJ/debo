@@ -48,7 +48,7 @@ Debo supports the following scopes:
 ## Cryptographic Security & Tokens
 
 ### 1. Proof Key for Code Exchange (PKCE)
-PKCE with `S256` (`code_challenge_method=S256`) is **mandatory** for public clients (Single-Page Apps, mobile apps) and strongly recommended for confidential server-side clients.
+PKCE with `S256` (`code_challenge_method=S256`) is **mandatory for every client**, including confidential server-side clients. The authorization endpoint rejects missing challenges and every method other than `S256`.
 
 Verification rule:
 $$\text{code\_challenge} = \text{base64url}(\text{SHA-256}(\text{code\_verifier}))$$
@@ -59,11 +59,15 @@ Plain code challenges (`code_challenge_method=plain`) are rejected in production
 - **Authorization Code**: `debo_oac_<crypto_random_32_bytes>`. Lifetime: 10 minutes. Strictly single-use. Replay triggers revocation.
 - **Access Token**: `debo_oat_<crypto_random_32_bytes>`. Lifetime: 1 hour (3600 seconds).
 - **Refresh Token**: `debo_ort_<crypto_random_32_bytes>`. Lifetime: 30 days. Token rotation on refresh.
-- **ID Token**: Cryptographically signed JWT (HS256 with `BETTER_AUTH_SECRET`). Contains standard OIDC claims.
+- **ID Token**: RS256-signed JWT using `OAUTH_SIGNING_PRIVATE_KEY_PEM`; the matching public RSA JWK is published through `OAUTH_SIGNING_PUBLIC_JWK`. The issuer is a configured canonical HTTPS origin (`OAUTH_ISSUER_URL`, default `https://auth.debo.life`), never derived from forwarded request headers.
 
-All tokens and client secrets are stored hashed (`SHA-256`) in the database; raw strings are never persisted.
+Authorization codes, access tokens, refresh tokens, and client secrets are stored as SHA-256 hashes only; raw values are returned to the caller once and never persisted. Code consumption and refresh-token rotation use conditional database updates so only one concurrent request can win. Refresh tokens have their own 30-day expiry, independent of the one-hour access-token expiry.
 
 ---
+
+## Signing-Key and Issuer Configuration
+
+The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS configuration is absent or mismatched. Configure `OAUTH_SIGNING_PRIVATE_KEY_PEM` with a PKCS#8 RSA private-key PEM and `OAUTH_SIGNING_PUBLIC_JWK` with the matching **public-only** JWK (`kty`, `kid`, `n`, `e`; no private fields). Set `OAUTH_ISSUER_URL` only to the canonical HTTPS origin. The token endpoint validates the private/public pair before consuming an authorization code. The JWKS endpoint never exposes private key material.
 
 ## Protocol Endpoints
 

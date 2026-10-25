@@ -41,3 +41,13 @@ Sensitive execution MUST additionally load the canonical Neon approval row and a
 ## 5. MCP signed bearer identity
 
 HMAC verification establishes only that a token envelope was signed by a holder of the shared secret. Before any MCP tool or resource dispatch, the server MUST resolve the token's `(workspaceId, userId)` against current canonical Neon workspace membership and MUST derive the effective role from that membership record. A token-supplied role MUST NOT grant or preserve permissions after a role change or membership revocation. A secret-only verifier without a canonical membership lookup MUST reject signed tokens. Token issuers/verifiers MUST require a secret of at least 32 UTF-8 bytes, an exact bounded claim set, a valid role, and a lifetime no longer than 15 minutes.
+
+
+## 6. OAuth 2.0 and OpenID Connect token lifecycle
+
+- Authorization codes, access tokens, refresh tokens and client secrets MUST be stored only as SHA-256 hashes. Raw bearer credentials MUST NOT appear in database columns, logs or audit metadata.
+- Authorization codes MUST be bound to the exact registered redirect URI, client, tenant, scope, PKCE S256 challenge and optional OIDC nonce. Code redemption MUST atomically transition an unconsumed, unexpired row and return the updated row; a prior read followed by an unconditional update is insufficient.
+- PKCE S256 MUST be required for public and confidential clients. Requested scopes MUST be a duplicate-free subset of the registered client's allowed scopes at both authorization and consent submission.
+- Refresh tokens MUST have an independent bounded expiry and MUST be rotated with a conditional atomic consume. Concurrent replay MUST NOT issue multiple token pairs. Access-token verification MUST fail closed if canonical workspace membership is absent or the role is invalid.
+- OIDC ID tokens MUST use an externally verifiable asymmetric signing algorithm. The issuer MUST be a configured canonical HTTPS origin and MUST NOT be derived from forwarded host/protocol headers. JWKS MUST publish public key material only. Token issuance MUST fail closed if the private key and published public JWK are missing or do not match.
+- Database migrations MUST create the OAuth tables and remove legacy plaintext code/token columns after hashing existing values. OAuth readiness remains NOT VERIFIED until the migration and adversarial tests run against the target database and build gates pass.

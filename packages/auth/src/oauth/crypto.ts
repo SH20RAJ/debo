@@ -149,3 +149,96 @@ export async function verifyJwt<T = Record<string, unknown>>(
     return null;
   }
 }
+
+
+export interface OAuthPublicSigningJwk {
+  kty: 'RSA';
+  use: 'sig';
+  kid: string;
+  alg: 'RS256';
+  n: string;
+  e: string;
+}
+
+function pemToPkcs8Bytes(pem: string): Uint8Array {
+  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
+  if (!match) throw new Error('OAuth signing key must be a PKCS#8 PRIVATE KEY PEM');
+  const encoded = match[1].replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('OAuth signing key PEM contains invalid base64');
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export async function signRs256Jwt(
+  payload: Record<string, unknown>,
+  privateKeyPem: string,
+  keyId: string,
+): Promise<string> {
+  if (!privateKeyPem.trim() || !keyId) throw new Error('OAuth RS256 signing configuration is missing');
+  const header = { alg: 'RS256', typ: 'JWT', kid: keyId };
+  const encodedHeader = base64UrlEncode(new TextEncoder().encode(JSON.stringify(header)));
+  const encodedPayload = base64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));
+  const signingInput = encodedHeader + '.' + encodedPayload;
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    pemToPkcs8Bytes(privateKeyPem) as unknown as BufferSource,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(signingInput));
+  return signingInput + '.' + base64UrlEncode(new Uint8Array(signature));
+}
+
+export async function verifyRs256Jwt<T extends Record<string, unknown>>(
+  token: string,
+  publicJwk: OAuthPublicSigningJwk,
+): Promise<T | null> {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0]))) as Record<string, unknown>;
+    if (header.alg !== 'RS256' || header.kid !== publicJwk.kid || header.typ !== 'JWT') return null;
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1]))) as Record<string, unknown>;
+    if (!payload || Array.isArray(payload)) return null;
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== 'number' || payload.exp <= nowSeconds) return null;
+    if (typeof payload.iat !== 'number' || payload.iat > nowSeconds + 60) return null;
+    if (typeof payload.iss !== 'string' || typeof payload.sub !== 'string' || typeof payload.aud !== 'string') return null;
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      { kty: 'RSA', n: publicJwk.n, e: publicJwk.e, alg: 'RS256', use: 'sig', ext: true } as JsonWebKey,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    );
+    const valid = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5',
+      key,
+      base64UrlDecode(parts[2]) as unknown as BufferSource,
+      new TextEncoder().encode(parts[0] + '.' + parts[1]),
+    );
+    return valid ? payload as T : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function validateRs256KeyPair(
+  privateKeyPem: string,
+  publicJwk: OAuthPublicSigningJwk,
+): Promise<boolean> {
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const probe = await signRs256Jwt(
+      { iss: 'debo-key-check', sub: 'debo-key-check', aud: 'debo-key-check', iat: now, exp: now + 60 },
+      privateKeyPem,
+      publicJwk.kid,
+    );
+    return (await verifyRs256Jwt(probe, publicJwk)) !== null;
+  } catch {
+    return false;
+  }
+}

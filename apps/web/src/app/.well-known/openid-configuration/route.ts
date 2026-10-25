@@ -1,17 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getOAuthDiscoveryMetadata } from '@debo/auth';
-
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const host = request.headers.get('x-forwarded-host') || url.host;
-  const proto = request.headers.get('x-forwarded-proto') || url.protocol.replace(':', '');
-  const origin = `${proto}://${host}`;
-
-  const metadata = getOAuthDiscoveryMetadata(origin);
-  return NextResponse.json(metadata, {
-    headers: {
-      'Cache-Control': 'public, max-age=3600',
-      'Access-Control-Allow-Origin': '*',
-    },
+import { getOAuthDiscoveryMetadata, getOAuthIssuer, parseOAuthPublicJwk } from '@debo/auth';
+export async function GET(_request: Request) {
+  const issuer = getOAuthIssuer();
+  const publicJwk = parseOAuthPublicJwk();
+  if (!issuer || !publicJwk) return NextResponse.json({ error: 'OAuth discovery is unavailable until issuer and RS256 public key are configured' }, { status: 503 });
+  return NextResponse.json(getOAuthDiscoveryMetadata(issuer), {
+    headers: { 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' },
   });
 }

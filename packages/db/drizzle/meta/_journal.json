@@ -8,6 +8,13 @@
       "when": 1791098704563,
       "tag": "0000_windy_gideon",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1792929521893,
+      "tag": "0001_oauth_provider_security",
+      "breakpoints": true
     }
   ]
 }

@@ -53,6 +53,12 @@ async function handleUserInfo(request: Request) {
     );
   }
 
+  if (!verified.scope.split(/\s+/).includes('openid')) {
+    return NextResponse.json(
+      { error: 'insufficient_scope', error_description: 'The openid scope is required' },
+      { status: 403, headers: { ...corsHeaders(), 'WWW-Authenticate': 'Bearer error="insufficient_scope", scope="openid"' } },
+    );
+  }
   const userInfo = await tokenService.getUserInfo(
     verified.tenantContext.userId,
     verified.tenantContext.workspaceId,

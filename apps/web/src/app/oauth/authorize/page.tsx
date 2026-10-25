@@ -13,6 +13,7 @@ function ConsentScreenContent() {
   const state = searchParams.get('state') || '';
   const codeChallenge = searchParams.get('code_challenge') || '';
   const codeChallengeMethod = searchParams.get('code_challenge_method') || '';
+  const nonce = searchParams.get('nonce') || '';
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +83,7 @@ function ConsentScreenContent() {
           state,
           codeChallenge,
           codeChallengeMethod,
+          nonce,
           action,
         }),
       });
