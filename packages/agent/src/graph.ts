@@ -32,6 +32,12 @@ export interface GraphExecutionOptions {
   checkpointer?: AgentCheckpointer;
   /** HMAC secret shared with the server-side approval issuer. Must be 32+ chars. */
   approvalSecret?: string;
+  /**
+   * Must atomically and durably consume the matching server-owned approval record.
+   * It must return true only once for a given approval ID; an in-memory-only
+   * implementation is not sufficient for production use.
+   */
+  consumeApproval?: (request: ApprovedActionRequest) => Promise<boolean>;
   /** Real executor; omitted means approval cannot resume into a fake success. */
   executeApprovedAction?: (request: ApprovedActionRequest) => Promise<string>;
 }
@@ -92,6 +98,7 @@ export class DeboAgentGraph {
   private readonly checkpointer: AgentCheckpointer;
   private readonly maxSteps: number;
   private readonly approvalSecret: string | undefined;
+  private readonly consumeApproval: GraphExecutionOptions['consumeApproval'];
   private readonly executeApprovedAction: GraphExecutionOptions['executeApprovedAction'];
   private readonly compiledGraph: ReturnType<typeof this.buildGraph>;
 
@@ -100,6 +107,7 @@ export class DeboAgentGraph {
     this.checkpointer = options.checkpointer ?? new MemoryCheckpointer();
     this.maxSteps = options.maxSteps ?? 25;
     this.approvalSecret = options.approvalSecret ?? process.env.DEBO_APPROVAL_SECRET;
+    this.consumeApproval = options.consumeApproval;
     this.executeApprovedAction = options.executeApprovedAction;
     this.compiledGraph = this.buildGraph();
   }
@@ -215,17 +223,30 @@ export class DeboAgentGraph {
     if (!this.executeApprovedAction) {
       throw new Error('Approved action executor is not configured; no action was executed');
     }
+    if (!this.consumeApproval) {
+      throw new Error('Atomic durable approval consumer is not configured; no action was executed');
+    }
 
-    // The executor receives the stable approval ID as an idempotency key. It must
-    // deduplicate retries because the action may succeed before a later graph step fails.
-    const actionResult = await this.executeApprovedAction({
+    const actionRequest: ApprovedActionRequest = {
       approvalId: pending.approvalId,
       workspaceId,
       userId: savedState.userId,
       toolName: pending.toolName,
       riskTier: pending.riskTier,
       parameters: pending.parameters,
-    });
+    };
+
+    // Signature verification alone does not prevent replay. Claim the canonical
+    // approval record atomically before dispatch; the storage adapter must reject
+    // duplicate claims across processes and survive restarts.
+    const consumed = await this.consumeApproval(actionRequest);
+    if (!consumed) {
+      throw new UnauthorizedError('Approval has already been consumed or is not pending');
+    }
+
+    // The executor must still deduplicate by approvalId: a process can fail after
+    // the side effect succeeds but before the graph records the completed result.
+    const actionResult = await this.executeApprovedAction(actionRequest);
 
     // Resumption graph continues only after verified approval and real execution.
     const resumeBuilder = new StateGraph(AgentStateAnnotation)
