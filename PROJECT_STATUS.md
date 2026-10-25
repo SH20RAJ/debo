@@ -1,5 +1,15 @@
 # Debo Project Status Dashboard
 
+## Additional audit override — action execution fail-closed (2026-10-25)
+
+- Candidate branch: `audit/action-executor-no-fake-success-2026-10-25`, based on approval-hardening candidate head `25dd31bc143aab83bcf606c5c6346c57637e7f9f`. The candidate is not merged.
+- Source audit found three related failures in the supervisor/action path: `ActionExecutor` fabricated a successful result when no handler was registered; request-supplied `riskTier` could downgrade a destructive tool; and the supervisor synthesized a success message without checking the executor result.
+- Candidate code commits: `4f92a6813851c93af639ac07ff492be3e8402830` binds approval verification to the pending approval ID; `a816f979a5d3efe40ec30c915ccf4806ec9c4a93` requires a registered handler and resolves risk without trusting caller fields; `b46c7ad742f26be94dd0e0d10074eacc77d4508e` makes supervisor failures explicit; `b5e04e20342d93a0289332d5fd91d32a6ce00dde` adds regression coverage.
+- Candidate tests cover attempted risk-tier downgrade, missing action handlers, supervisor false-success behavior, and approval-ID binding. Static source assertions passed while preparing the patch. The tests have **not** been executed.
+- Environment recheck: Node.js `v22.16.0`, Git `2.47.3`, and global `tsc` are present; Bun is absent; Git cannot resolve `github.com`; no repository checkout or dependency installation is available locally. GitHub Actions currently reports zero runs, and no status checks are available for this candidate head.
+- Remaining blockers include a server-owned approval issuance/UI flow, durable idempotent action execution, durable tenant-bound LangGraph checkpointing, genuine model-backed reasoning, complete multi-store privacy export/erasure, and deployment smoke tests.
+- **Readiness remains NOT VERIFIED.** Do not merge this candidate until the full relevant test, typecheck, lint, build, and deployment checks pass.
+
 ## Current audit override — 2026-10-25 (latest source re-audit)
 
 The phase ledger and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
