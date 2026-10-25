@@ -93,6 +93,39 @@ describe("gateway upstream routing", () => {
     expect(html).not.toContain("Building Debo: Private Memory OS Architecture");
   });
 
+  it("does not make unverified production, confidence, hallucination, or tenant-safety claims", async () => {
+    const response = await gateway.fetch(new Request("https://debo.life/"), {});
+    expect(response.status).toBe(200);
+    const html = await response.text();
+
+    expect(html).toContain("PRODUCTION VERIFICATION PENDING");
+    expect(html).toContain("ILLUSTRATIVE EXAMPLE");
+    for (const unsupportedClaim of [
+      "PRODUCTION BUILD ACTIVE",
+      "0.00% CROSS-TENANT LEAKAGE",
+      "mathematical certainty",
+      "zero hallucinations",
+      "98% CONFIDENCE",
+      "0.00% under fuzzing",
+      "Zero Hallucinations Guarantee",
+      "ADR-0007-mcp.md (Offset: 412",
+    ]) {
+      expect(html.toLowerCase()).not.toContain(unsupportedClaim.toLowerCase());
+    }
+  });
+
+  it("does not present static documentation as live health-check evidence", async () => {
+    const response = await gateway.fetch(new Request("https://docs.debo.life/"), {});
+    expect(response.status).toBe(200);
+    const html = await response.text();
+
+    expect(html).toContain("Live Health Not Verified Here");
+    expect(html).toContain("Not verified by this static document");
+    expect(html).not.toContain("200 OK (Workflow Engine)");
+    expect(html).not.toContain("200 OK (Streamable MCP)");
+    expect(html).not.toContain("200 OK (Next.js Application)");
+  });
+
   it("returns 404 for an unknown host", async () => {
     const response = await gateway.fetch(
       new Request("https://unrecognized.example.com/"),
