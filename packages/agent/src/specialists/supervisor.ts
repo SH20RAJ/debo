@@ -7,7 +7,8 @@ import {
   ExecutionBudget,
 } from '../planner/types';
 import { CitationAssertion, PendingApproval, RetrievedChunk } from '../state';
-import { ActionExecutor } from './action-executor';
+import { ActionExecutor, type ActionAuthorizationRequest } from './action-executor';
+import type { RiskTier } from '../safety/approval';
 import { DocumentAnalyst } from './document-analyst';
 import { ResearchSpecialist } from './research';
 import {
@@ -26,6 +27,9 @@ export interface SupervisorGraphOptions {
     string,
     (params: Record<string, unknown>, context: { workspaceId: string; userId: string }) => Promise<unknown>
   >;
+  actionRiskTiers?: Record<string, RiskTier>;
+  /** Server-owned authorization against canonical user/workspace membership and tool policy. */
+  authorizeAction?: (request: ActionAuthorizationRequest) => boolean | Promise<boolean>;
 }
 
 export const SupervisorStateAnnotation = Annotation.Root({
@@ -101,6 +105,8 @@ export class DeboSupervisorGraph {
     this.actionExecutor = new ActionExecutor({
       secretKey: options.secretKey,
       toolHandlers: options.actionHandlers,
+      toolRiskTiers: options.actionRiskTiers,
+      authorizeAction: options.authorizeAction,
     });
 
     this.compiledGraph = this.buildGraph();
@@ -265,16 +271,25 @@ export class DeboSupervisorGraph {
           const res = state.specialistResults['document_analyst'].output as any;
           finalResponse = `Document Analysis:\n${res?.summary ?? 'Analyzed document.'}`;
         } else if (state.specialistResults['action_executor']) {
-          const res = state.specialistResults['action_executor'].output as any;
-          finalResponse = `Action Executed: Tool '${res?.toolName}' succeeded.`;
+          const actionResult = state.specialistResults['action_executor'];
+          if (actionResult.success) {
+            const output = actionResult.output as { toolName?: string } | null;
+            finalResponse = `Action handler completed for tool '${output?.toolName ?? 'unknown'}'.`;
+          } else {
+            finalResponse = `Action was not executed. ${actionResult.error ?? 'The action executor did not confirm completion.'}`;
+          }
         } else {
           finalResponse = `Supervisor completed task with results from: ${resultKeys.join(', ')}`;
         }
 
+        const actionFailed =
+          state.specialistResults['action_executor'] !== undefined &&
+          !state.specialistResults['action_executor'].success;
+
         return {
           finalResponse,
           isHalted: true,
-          haltReason: 'completed',
+          haltReason: actionFailed ? 'action_failed' : 'completed',
           stepCount: state.stepCount + 1,
         };
       })
@@ -374,78 +389,19 @@ export class DeboSupervisorGraph {
    * Resumes an interrupted supervisor state with a cryptographically signed approval token.
    * Model cannot self-approve; the token must be signed by an authorized human.
    */
+  /**
+   * Approval resumption is intentionally disabled until Debo has a durable,
+   * server-owned approval record, canonical parameter/user/workspace binding,
+   * atomic one-time consumption, and an idempotent real executor.
+   */
   async resumeWithApproval(
-    threadId: string,
-    workspaceId: string,
-    signedApprovalToken: string,
+    _threadId: string,
+    _workspaceId: string,
+    _signedApprovalToken: string,
   ): Promise<SupervisorState> {
-    const saved = await this.checkpointer.getLatest(workspaceId, threadId);
-    if (!saved) {
-      throw new Error(`No saved state found for thread '${threadId}' in workspace '${workspaceId}'`);
-    }
-
-    if (!saved.isInterrupted || !saved.pendingApproval) {
-      throw new Error(`Thread '${threadId}' is not paused on approval`);
-    }
-
-    // Reconstruct handoff request with the verified signed approval token
-    const resumeHandoff: HandoffRequest = {
-      targetSpecialist: 'action_executor',
-      reason: 'Resuming paused action execution with signed human approval token',
-      input: {
-        toolName: saved.pendingApproval.toolName,
-        parameters: saved.pendingApproval.parameters,
-        riskTier: saved.pendingApproval.riskTier.toLowerCase() as any,
-        approvalToken: signedApprovalToken,
-      },
-      context: {
-        workspaceId,
-        userId: saved.userId,
-        threadId,
-      },
-    };
-
-    const actionResult = await this.actionExecutor.execute(resumeHandoff);
-
-    if (!actionResult.success || actionResult.requiresApproval) {
-      throw new Error(`Approval resumption failed: ${actionResult.error}`);
-    }
-
-    const resumedState: SupervisorState = {
-      threadId,
-      workspaceId,
-      userId: saved.userId,
-      goal: saved.query,
-      currentSpecialist: 'action_executor',
-      handoffHistory: [resumeHandoff],
-      specialistResults: { action_executor: actionResult },
-      retrievedChunks: saved.retrievedChunks,
-      citations: saved.citations,
-      pendingApproval: null,
-      isInterrupted: false,
-      finalResponse: `Action '${saved.pendingApproval.toolName}' was cryptographically approved and executed successfully.`,
-      budget: this.defaultBudget,
-      budgetUsage: {
-        stepsExecuted: saved.stepCount + 1,
-        tokensUsed: 200,
-        startedAt: Date.now(),
-        elapsedMs: 10,
-      },
-      stepCount: saved.stepCount + 1,
-      isHalted: true,
-      haltReason: 'completed',
-    };
-
-    // Save resumed checkpoint
-    await this.checkpointer.save({
-      ...saved,
-      isInterrupted: false,
-      pendingApproval: null,
-      finalResponse: resumedState.finalResponse,
-      stepCount: resumedState.stepCount,
-    });
-
-    return resumedState;
+    throw new Error(
+      'Approval resumption is disabled until durable server-owned approval issuance, atomic one-time consumption, and idempotent action execution are implemented.',
+    );
   }
 
   getCheckpointer(): AgentCheckpointer {

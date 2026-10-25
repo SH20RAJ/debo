@@ -4,6 +4,15 @@
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.
 
+## ActionExecutor fail-closed follow-up — 2026-10-25
+
+- Rechecked live `main` at `9a6a3f54623ba7056655cef276674fa07ca01be0` before implementation.
+- The existing `packages/agent/src/specialists/action-executor.ts` returned synthetic `SUCCESS` for unregistered tools, trusted caller-controlled `riskTier`, and accepted signed-token verification without a server-owned durable pending-approval record or atomic one-time consumption. The supervisor also rendered unconditional success text and had a token-only resume path.
+- The focused fix requires an explicitly registered handler, server-owned risk metadata and a host-provided canonical authorization callback; inherited object properties are not treated as tools. Only read-only handlers may execute. Write-capable, high-risk and destructive tiers fail closed until idempotent real executors, durable audit, canonical approval issuance and atomic one-time consumption exist. Supervisor approval resumption is explicitly disabled, and result text now reports failure truthfully.
+- Added `packages/agent/tests/action-executor.test.ts` for missing handlers, inherited property names, caller risk downgrade, token-shaped input, write blocking, authorization, malformed parameters, exception redaction, and truthful supervisor status.
+- Environment recheck: Node `v22.16.0`, Python `3.13.5`, Bun absent; local GitHub DNS resolution fails. The reviewed base SHA had zero workflow runs and zero status checks. Tests/typecheck/lint/build/Python/browser/deployment gates were not executed.
+- **Readiness remains NOT VERIFIED.** Source inspection and regression test authoring are not execution evidence.
+
 ## Live branch reconciliation audit — 2026-10-25
 
 - Compared all 18 live refs against `main` at `45ff210370d23659372cbd6927ce6d7c0e424201`; full branch heads, ahead/behind counts, and adoption decisions are recorded in [branch-reconciliation-audit-2026-10-25.md](branch-reconciliation-audit-2026-10-25.md).

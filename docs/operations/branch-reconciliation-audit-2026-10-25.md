@@ -6,6 +6,13 @@ This review compares every live branch ref in `SH20RAJ/debo` with the live `main
 
 This is a source/diff audit, not a successful build or runtime verification. Branches are **not merged wholesale**: several are substantially divergent from main, and the useful security ideas are to be ported as focused patches only when their tests and checks can be run.
 
+## Follow-up implementation — ActionExecutor safety port (2026-10-25)
+
+- Base `main` was rechecked at `9a6a3f54623ba7056655cef276674fa07ca01be0`. The earlier table below remains a historical comparison against `45ff210370d23659372cbd6927ce6d7c0e424201`.
+- The no-fake-success/caller-risk-downgrade fix has been ported selectively: no unregistered or inherited handler can run; caller-supplied risk is ignored; read-only execution requires explicit server risk metadata and a canonical server authorization callback; write-capable/sensitive actions remain disabled pending idempotent executors and durable approval issuance/atomic consumption.
+- The separate supervisor resume path is now explicitly disabled, and failure messages no longer claim that an action succeeded. Regression tests were added but have not been executed because Bun is absent and GitHub DNS resolution is blocked.
+- This follow-up does **not** complete the approval lifecycle or make readiness verified. Strict Supermemory response validation and truthful public readiness claims remain outstanding.
+
 ## Findings by live branch
 
 | Branch | Live HEAD | Delta vs main | Decision |

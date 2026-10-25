@@ -1,6 +1,17 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25 (live branch reconciliation)
+## Current audit override — 2026-10-25 (ActionExecutor fail-closed hardening)
+
+- Live `main` was rechecked before this change at `9a6a3f54623ba7056655cef276674fa07ca01be0` ([branch-reconciliation documentation commit](https://github.com/SH20RAJ/debo/commit/9a6a3f54623ba7056655cef276674fa07ca01be0)). The earlier branch-reconciliation audit's `45ff210370d23659372cbd6927ce6d7c0e424201` reference was its historical comparison base, not the current head.
+- Source review found that `ActionExecutor` could manufacture a successful result without a registered handler, accept caller-supplied `riskTier`, and treat an HMAC token as sufficient approval without a canonical durable record. `DeboSupervisorGraph` also emitted an unconditional “Action Executed” success message and retained a token-based resume path.
+- The current hardening change removes synthetic execution, ignores caller risk claims, requires an explicit server-owned risk map and canonical authorization callback for read-only handlers, blocks all write-capable and sensitive tiers until idempotent executors/audit and durable approval issuance/atomic consumption exist, disables supervisor approval resumption, and makes final status text reflect failure. Regression coverage is added in `packages/agent/tests/action-executor.test.ts`.
+- The code and this status update are committed together on `main`; the implementation commit SHA is the commit containing this entry and is visible in the repository's current HEAD metadata. Base SHA reviewed: `9a6a3f54623ba7056655cef276674fa07ca01be0`.
+- Environment recheck: Node `v22.16.0`, Python `3.13.5`; Bun is absent. `git ls-remote` still fails because DNS cannot resolve `github.com`. GitHub Actions and combined status for the reviewed base SHA: **0 workflow runs / 0 status checks**. The new regression tests, typecheck, lint, build, Python suite, and browser/deployment smoke tests were not executed.
+- **Current readiness: NOT VERIFIED.** This patch is source-reviewed only; it is not proof that the repository builds or that production services are configured correctly.
+
+---
+
+## Previous audit override — 2026-10-25 (live branch reconciliation; historical comparison base)
 
 - Live `main` reviewed: `45ff210370d23659372cbd6927ce6d7c0e424201` — [current source head](https://github.com/SH20RAJ/debo/commit/45ff210370d23659372cbd6927ce6d7c0e424201).
 - Branch-by-branch review: [`docs/operations/branch-reconciliation-audit-2026-10-25.md`](docs/operations/branch-reconciliation-audit-2026-10-25.md). All 18 live branches (main + 17 others) were compared against this main head; every branch has a recorded keep/port/archive decision and exact head SHA.
