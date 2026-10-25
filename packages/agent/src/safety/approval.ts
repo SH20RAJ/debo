@@ -86,6 +86,7 @@ export function signApprovalToken(payload: ApprovalTokenPayload, secretKey: stri
 export interface VerifyApprovalOptions {
   workspaceId: string;
   userId?: string;
+  approvalId?: string;
   toolName: string;
   riskTier?: RiskTier;
   parameters?: Record<string, unknown>;
@@ -155,6 +156,14 @@ export function verifyApprovalToken(
     return {
       valid: false,
       reason: `Tenant mismatch: token workspace '${payload.workspaceId}' does not match expected '${expected.workspaceId}'`,
+    };
+  }
+
+  // Approval IDs bind the signature to one server-created pending request.
+  if (expected.approvalId && payload.approvalId !== expected.approvalId) {
+    return {
+      valid: false,
+      reason: 'Approval ID mismatch: token does not authorize this pending request',
     };
   }
 
