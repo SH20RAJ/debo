@@ -37,7 +37,9 @@ export class ActionExecutor {
 
   constructor(options: ActionExecutorOptions) {
     if (!options.secretKey || options.secretKey.length < 16) {
-      throw new Error('ActionExecutor requires a secretKey of at least 16 characters for cryptographic validation');
+      throw new Error(
+        'ActionExecutor requires a secretKey of at least 16 characters for cryptographic validation',
+      );
     }
     this.secretKey = options.secretKey;
     this.toolHandlers = options.toolHandlers ?? {};
@@ -124,7 +126,7 @@ export class ActionExecutor {
           output: null,
           requiresApproval: true,
           pendingApproval,
-          error: `Non-LLM Authority: Action '${toolName}' (${riskTier}) requires a cryptographically signed approval token.`,
+          error: `Action '${toolName}' (${riskTier}) requires a signed human approval token.`,
         };
       }
 
@@ -154,7 +156,7 @@ export class ActionExecutor {
           success: false,
           output: null,
           requiresApproval: true,
-          error: `Cryptographic approval validation failed: ${verification.reason ?? 'invalid token'}`,
+          error: `Approval validation failed: ${verification.reason ?? 'invalid token'}`,
         };
       }
     }
@@ -205,13 +207,31 @@ export class ActionExecutor {
   private inferRiskTier(toolName: string): RiskTier | undefined {
     const lower = toolName.toLowerCase();
 
-    if (/(delete|purge|drop|destroy|remove|erase|wipe|terminate|revoke|reset)/.test(lower)) {
+    const destructiveTerms = [
+      'delete', 'purge', 'drop', 'destroy', 'remove', 'erase', 'wipe', 'terminate', 'revoke', 'reset',
+    ];
+    if (destructiveTerms.some(term => lower.includes(term))) {
       return 'destructive';
     }
-    if (/(send|write|update|create|modify|set|post|put|patch|execute|run|commit|publish|invite|grant|transfer|charge|pay|upload|sync)/.test(lower)) {
+
+    const highRiskTerms = [
+      'send', 'write', 'update', 'create', 'modify', 'set', 'post', 'put', 'patch', 'execute',
+      'run', 'commit', 'publish', 'invite', 'grant', 'transfer', 'charge', 'pay', 'upload', 'sync',
+    ];
+    if (highRiskTerms.some(term => lower.includes(term))) {
       return 'high';
     }
-    if (/^(get|list|search|read|fetch|recall|inspect|describe|health|profile|find|query|lookup)(?:[_:./-]|$)/.test(lower)) {
+
+    const readOnlyPrefixes = [
+      'get', 'list', 'search', 'read', 'fetch', 'recall', 'inspect', 'describe', 'health', 'profile',
+      'find', 'query', 'lookup',
+    ];
+    const separators = ['_', ':', '.', '/', '-'];
+    if (
+      readOnlyPrefixes.some(
+        prefix => lower === prefix || separators.some(separator => lower.startsWith(`${prefix}${separator}`)),
+      )
+    ) {
       return 'read';
     }
     return undefined;
