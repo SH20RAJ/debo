@@ -114,3 +114,10 @@ Candidate commits:
 - `9f7debd03a7eee5b249b0f1f7236abf2d1fc6299` — record findings in `PROJECT_STATUS.md`.
 
 Static source assertions confirm the fabricated `verified`/perfect-confidence values are gone and the tests assert the new failure modes. Tests were not executed. Bun is absent, GitHub DNS/clone remains blocked, and no current-head CI run/status has been reported. The candidate branch remains unmerged and is 2 commits behind `main`; synchronize it and run all tests/build gates before considering merge. Canonical citation resolution, server-owned approval issuance, an idempotent sensitive-action executor, and durable tenant-bound checkpointer remain open production blockers.
+
+
+## Follow-up source audit — approval verification secret strength (2026-10-25)
+
+Finding: `signApprovalToken()` enforces a 16-character minimum secret, while the verifier previously accepted any string as its HMAC key. If a verifier was configured with an empty or short known secret, an attacker could construct a matching HMAC and produce a token that passed signature verification. The verifier now rejects missing/short secrets before token parsing or HMAC computation.
+
+Regression coverage creates a valid token payload and signs it with empty and short keys, asserting both are rejected. The test is written but not executed. Bun is absent, GitHub DNS/clone access is unavailable, and no current-head Actions run or status check exists. The branch remains unmerged and NOT VERIFIED.
