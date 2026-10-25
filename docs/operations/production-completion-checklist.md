@@ -39,6 +39,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.
 - [ ] Prove caller-controlled body/query/header workspace/user IDs cannot override verified session/API-key identity or canonical membership.
 - [ ] Verify Better Auth session expiration/rotation/revocation, cookie attributes, CSRF for mutations, origin checks, logout and API-key hashing/rotation.
+- [x] Re-bind MCP HMAC token claims to current Neon workspace membership and derive role from membership; secret-only token verification fails closed (runtime gates still unverified).
 - [ ] Prove every workspace SQL query, vector lookup, storage key, cache, checkpoint, connector and workflow is tenant-bound before access.
 - [ ] Test owner/admin/member/guest/viewer capabilities for every protected read and mutation.
 - [ ] Add IDOR, guessed-ID, forged-tenant, stale-membership, thread collision, provider metadata mismatch and concurrent workspace-switch tests.
@@ -167,3 +168,12 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - Hardened the standalone approval-token envelope and authored adversarial regression tests; no action executor was enabled.
 - Node `v22.16.0`, Python `3.13.5`; Bun unavailable; local GitHub DNS unresolved; base SHA has 0 Actions runs and 0 combined status checks.
 - Tests/typecheck/lint/build/Python/browser/deployment gates not executed. Readiness remains NOT VERIFIED.
+
+
+### Run log — 2026-10-25 (MCP canonical identity audit)
+- Reviewed live `main` at `755f81a7010a5da74e3dbef8af5c229198d6ae16` and inspected the current authentication/tenant implementation.
+- Found that the production MCP entrypoint accepted HMAC-signed workspace, user and role claims without checking current Neon membership; token roles could therefore remain authoritative after membership/role changes. Static/hash/custom resolver paths also lacked a mandatory canonical identity re-check.
+- Added canonical membership re-resolution and database-derived roles for signed tokens and non-database credential adapters; a secret-only resolver now fails closed. Production MCP startup requires `DATABASE_URL` and wires the canonical database. Signed token issuance/verification now enforces strong secrets, exact bounded claims, valid roles and a 15-minute maximum lifetime.
+- Added regression coverage for absent membership lookup, revoked membership, role spoofing, malformed/expired/future/overlong claims and weak secrets.
+- Environment: Node `v22.16.0`, Python `3.13.5`; Bun absent; local GitHub DNS resolution still fails. The current main head reports zero Actions runs and zero combined status checks. Tests, typecheck, lint, build, Python suite and browser/deployment smoke tests were not executed.
+- Readiness remains **NOT VERIFIED**.

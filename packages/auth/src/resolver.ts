@@ -1,5 +1,7 @@
-import type { TenantContext } from '@debo/types';
+import type { TenantContext, TenantRole } from '@debo/types';
+import { and, eq } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
+import { workspaceMembers } from '@debo/db';
 import { DeboApiKeyService } from './api-keys';
 import { sha256Hex, timingSafeEqualStrings } from './hash';
 import { verifySignedToken } from './tokens';
@@ -15,44 +17,115 @@ export interface McpAuthResolverOptions {
   secret?: string;
   db?: DeboDatabase;
   apiKeyService?: DeboApiKeyService;
+  /** Static key fixtures must still be checked against canonical membership. */
   apiKeys?: McpAuthApiKeyRecord[];
   lookupKeyHash?: (hash: string) => Promise<TenantContext | null>;
+  /** Resolves current canonical membership and returns the database-owned role. */
+  lookupCanonicalIdentity?: (candidate: TenantContext) => Promise<TenantContext | null>;
+  /** A custom credential resolver; its identity is still checked against canonical membership. */
   customResolver?: (authHeader: string | null) => Promise<TenantContext | null>;
 }
 
+const TENANT_ROLES: readonly TenantRole[] = ['owner', 'admin', 'member', 'guest'];
+
+function isTenantRole(role: unknown): role is TenantRole {
+  return typeof role === 'string' && TENANT_ROLES.includes(role as TenantRole);
+}
+
 /**
- * Creates a production-grade, cryptographically unforgeable MCP authentication resolver.
- * Strictly verifies Better Auth API keys (debo_live_...) and HMAC signed tokens (debo_tok_...).
- * Rejects unsigned, unhashed, or structurally forgeable bearer tokens (e.g. key_<ws>_<user>).
+ * Creates a fail-closed MCP authentication resolver.
+ *
+ * HMAC tokens authenticate the token envelope only. A signed workspace/user/role
+ * claim is not canonical identity: every non-database credential path must be
+ * re-bound to current workspace membership, and the role must come from that
+ * canonical lookup. A secret-only resolver therefore rejects signed tokens.
  */
 export function createMcpAuthResolver(options: McpAuthResolverOptions) {
   const apiKeyService = options.apiKeyService || (options.db ? new DeboApiKeyService(options.db) : null);
+
+  const resolveCanonicalIdentity = async (
+    candidate: TenantContext,
+  ): Promise<TenantContext | null> => {
+    if (
+      typeof candidate?.workspaceId !== 'string' ||
+      !candidate.workspaceId.trim() ||
+      typeof candidate?.userId !== 'string' ||
+      !candidate.userId.trim()
+    ) {
+      return null;
+    }
+
+    try {
+      if (options.lookupCanonicalIdentity) {
+        const resolved = await options.lookupCanonicalIdentity(candidate);
+        if (
+          !resolved ||
+          resolved.workspaceId !== candidate.workspaceId ||
+          resolved.userId !== candidate.userId ||
+          !isTenantRole(resolved.role)
+        ) {
+          return null;
+        }
+        return {
+          workspaceId: candidate.workspaceId,
+          userId: candidate.userId,
+          role: resolved.role,
+        };
+      }
+
+      if (options.db) {
+        const [member] = await options.db
+          .select()
+          .from(workspaceMembers)
+          .where(
+            and(
+              eq(workspaceMembers.workspaceId, candidate.workspaceId),
+              eq(workspaceMembers.userId, candidate.userId),
+            ),
+          )
+          .limit(1);
+
+        if (!member || !isTenantRole(member.role)) {
+          return null;
+        }
+
+        return {
+          workspaceId: candidate.workspaceId,
+          userId: candidate.userId,
+          role: member.role,
+        };
+      }
+    } catch {
+      // Database/lookup failure must never degrade into token-claim authorization.
+      return null;
+    }
+
+    return null;
+  };
 
   return async (authHeader: string | null): Promise<TenantContext | null> => {
     if (!authHeader) {
       return null;
     }
 
-    let rawToken = '';
-    if (authHeader.startsWith('Bearer ')) {
-      rawToken = authHeader.slice(7).trim();
-    } else {
-      rawToken = authHeader.trim();
-    }
-
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const rawToken = (bearerMatch?.[1] ?? authHeader).trim();
     if (!rawToken) {
       return null;
     }
 
-    // 1. If token is a signed token (debo_tok_...) and secret is configured, verify HMAC signature
+    // 1. HMAC tokens are envelopes only; resolve current membership and role.
     if (options.secret && rawToken.startsWith('debo_tok_')) {
-      const signedResult = await verifySignedToken(rawToken, options.secret);
-      if (signedResult) {
-        return signedResult;
+      const signedClaims = await verifySignedToken(rawToken, options.secret);
+      if (signedClaims) {
+        const canonical = await resolveCanonicalIdentity(signedClaims);
+        if (canonical) {
+          return canonical;
+        }
       }
     }
 
-    // 2. If token is a Debo Better Auth API key (debo_live_...) and apiKeyService is available
+    // 2. Production Better Auth API keys are verified and membership-bound by the service.
     if (apiKeyService && rawToken.startsWith('debo_live_')) {
       try {
         const verified = await apiKeyService.verifyApiKey(rawToken);
@@ -66,37 +139,45 @@ export function createMcpAuthResolver(options: McpAuthResolverOptions) {
       }
     }
 
-    // 3. If apiKeys array is provided in options
+    // 3. Static records and external hash lookups are not trusted as role authority.
     if (options.apiKeys && options.apiKeys.length > 0) {
       const hash = await sha256Hex(rawToken);
-      const match = options.apiKeys.find((k) => timingSafeEqualStrings(k.keyHash, hash));
+      const match = options.apiKeys.find((key) => timingSafeEqualStrings(key.keyHash, hash));
       if (match) {
-        return {
+        const candidate: TenantContext = {
           workspaceId: match.workspaceId,
           userId: match.userId,
-          role: (match.role as any) || 'member',
+          role: isTenantRole(match.role) ? match.role : 'member',
         };
+        const canonical = await resolveCanonicalIdentity(candidate);
+        if (canonical) {
+          return canonical;
+        }
       }
     }
 
-    // 4. If lookupKeyHash callback is provided (e.g. for testing or external stores)
     if (options.lookupKeyHash) {
       const hash = await sha256Hex(rawToken);
-      const res = await options.lookupKeyHash(hash);
-      if (res) {
-        return res;
+      const candidate = await options.lookupKeyHash(hash);
+      if (candidate) {
+        const canonical = await resolveCanonicalIdentity(candidate);
+        if (canonical) {
+          return canonical;
+        }
       }
     }
 
-    // 5. Delegate to custom resolver if provided
     if (options.customResolver) {
-      const customResult = await options.customResolver(authHeader);
-      if (customResult) {
-        return customResult;
+      const candidate = await options.customResolver(authHeader);
+      if (candidate) {
+        const canonical = await resolveCanonicalIdentity(candidate);
+        if (canonical) {
+          return canonical;
+        }
       }
     }
 
-    // Strictly fail closed. Never trust caller-supplied unverified identity tokens.
+    // Strictly fail closed. Signed claims, prefixes and static role data are not identity.
     return null;
   };
 }

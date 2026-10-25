@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { createMcpAuthResolver, createSignedToken, sha256Hex } from '@debo/auth';
 import { DeboMcpServer, MCP_PROTOCOL_VERSION, MemoryRateLimiter } from '@debo/mcp';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
+import type { TenantContext } from '@debo/types';
 
 describe('Debo MCP Server (apps/mcp)', async () => {
   const TEST_SECRET = 'debo-test-cryptographic-secret-2026-mcp-key-32';
@@ -23,9 +24,24 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     TEST_SECRET,
   )}`;
 
+  const canonicalMemberships = new Map<string, TenantContext['role']>([
+    ['ws100:usr200', 'member'],
+    ['wsOTHER:usr300', 'member'],
+    ['wsRate:usrRate', 'member'],
+  ]);
+  const lookupCanonicalIdentity = async (
+    candidate: TenantContext,
+  ): Promise<TenantContext | null> => {
+    const role = canonicalMemberships.get(`${candidate.workspaceId}:${candidate.userId}`);
+    return role ? { workspaceId: candidate.workspaceId, userId: candidate.userId, role } : null;
+  };
+
   const server = new DeboMcpServer({
     memoryService,
-    secret: TEST_SECRET,
+    authResolver: createMcpAuthResolver({
+      secret: TEST_SECRET,
+      lookupCanonicalIdentity,
+    }),
   });
   const handler = server.createHttpHandler();
 
@@ -160,9 +176,13 @@ describe('Debo MCP Server (apps/mcp)', async () => {
               keyHash,
               workspaceId: 'ws_api_key',
               userId: 'usr_api_key',
-              role: 'admin',
+              role: 'owner',
             },
           ],
+          lookupCanonicalIdentity: async (candidate) =>
+            candidate.workspaceId === 'ws_api_key' && candidate.userId === 'usr_api_key'
+              ? { ...candidate, role: 'admin' }
+              : null,
         }),
       });
       const apiKeyHandler = apiKeyServer.createHttpHandler();

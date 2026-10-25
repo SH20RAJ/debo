@@ -1,3 +1,18 @@
+# MCP canonical identity audit — 2026-10-25
+
+## Finding and correction
+
+- **Reviewed base/main:** `755f81a7010a5da74e3dbef8af5c229198d6ae16`.
+- **Finding:** the production MCP entrypoint configured the resolver with an HMAC secret only. `verifySignedToken` authenticated the envelope but the resolver treated its workspace, user and role claims as sufficient identity. Current membership was not rechecked, so a signed token could continue to carry stale role/membership state until expiry. The static API-key fixture, hash lookup and custom resolver paths likewise had no mandatory canonical identity step.
+- **Correction:** the resolver now re-resolves signed and non-database credential identities against current canonical workspace membership, returns the database-owned role rather than the token's role, and fails closed if canonical lookup is absent, mismatched or unavailable. The production MCP entrypoint requires `DATABASE_URL`, passes a Drizzle database to the resolver and declares `@debo/db` as a direct dependency.
+- **Token hardening:** exact five-field payload; bounded non-empty workspace/user IDs; valid role; finite integer timestamps; strict base64url/signature shape; 8 KiB token ceiling; minimum 32 UTF-8-byte secret; no more than 15 minutes between issue and expiry.
+- **Regression coverage authored:** no canonical lookup, no current membership, signed-role escalation, expired tokens, future issue times, excessive lifetime, invalid role/extra claims and weak secret/lifetime issuance. MCP server tests now model canonical membership lookup rather than treating signed claims as identity.
+- **Files changed:** `packages/auth/src/resolver.ts`, `packages/auth/src/tokens.ts`, `packages/auth/tests/auth.test.ts`, `packages/auth/tests/token-expiry.test.ts`, `apps/mcp/src/index.ts`, `apps/mcp/package.json`, `apps/mcp/tests/mcp.test.ts`, `bun.lock`, `docs/specs/security-spec.md`, `docs/security/threat-model.md`, `docs/operations/production-completion-checklist.md`, and `PROJECT_STATUS.md`.
+- **Verification:** source-level review only. Node `v22.16.0` and Python `3.13.5` are available; Bun is absent and local GitHub DNS fails. The reviewed base had 0 Actions runs and 0 combined status checks. Unit tests, typecheck, lint, build, Python tests, browser and deployment smoke tests were not executed.
+- **Readiness: NOT VERIFIED.** The change does not implement durable approval issuance/atomic consumption, real idempotent action executors, durable tenant-bound Neon checkpoints, model-backed reasoning/citation evaluations, or complete multi-store privacy export/purge.
+
+---
+
 ## Approval-token envelope hardening — 2026-10-25
 
 - Reviewed live `main` at `b149db9c440cad9b833ea8d6687a2a456ff423b4`; compared the seven commits since `99893672bbe469e6c8489127203955c68653e242` and confirmed the current main head before writing.

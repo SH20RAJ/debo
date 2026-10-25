@@ -19,6 +19,7 @@
       "dependencies": {
         "@debo/auth": "workspace:*",
         "@debo/config": "workspace:*",
+        "@debo/db": "workspace:*",
         "@debo/mcp": "workspace:*",
         "@debo/memory": "workspace:*",
         "@debo/storage": "workspace:*",

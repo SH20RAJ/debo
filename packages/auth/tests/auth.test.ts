@@ -576,12 +576,66 @@ describe('@debo/auth engine', () => {
       expect(resolved).toBeNull();
     });
 
+    it('rejects signed identity claims when canonical membership lookup is unavailable', async () => {
+      const mcpResolver = createMcpAuthResolver({ secret: TEST_SECRET });
+      const signedTok = await createSignedToken(
+        { workspaceId: 'ws_token', userId: 'usr_token', role: 'owner' },
+        TEST_SECRET,
+      );
+      expect(await mcpResolver(`Bearer ${signedTok}`)).toBeNull();
+    });
+
+    it('re-resolves signed token role from canonical workspace membership', async () => {
+      const mockDb: any = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async () => [
+                { workspaceId: 'ws_alpha', userId: 'usr_charlie', role: 'member' },
+              ],
+            }),
+          }),
+        }),
+      };
+      const token = await createSignedToken(
+        { workspaceId: 'ws_alpha', userId: 'usr_charlie', role: 'owner' },
+        TEST_SECRET,
+      );
+      const mcpResolver = createMcpAuthResolver({ secret: TEST_SECRET, db: mockDb });
+      expect(await mcpResolver(`Bearer ${token}`)).toEqual({
+        workspaceId: 'ws_alpha',
+        userId: 'usr_charlie',
+        role: 'member',
+      });
+    });
+
+    it('rejects signed tokens for users without current workspace membership', async () => {
+      const mockDb: any = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async () => [],
+            }),
+          }),
+        }),
+      };
+      const token = await createSignedToken(
+        { workspaceId: 'ws_missing', userId: 'usr_missing', role: 'owner' },
+        TEST_SECRET,
+      );
+      const mcpResolver = createMcpAuthResolver({ secret: TEST_SECRET, db: mockDb });
+      expect(await mcpResolver(`Bearer ${token}`)).toBeNull();
+    });
+
     it('MCP resolver strictly rejects forgeable caller-chosen strings', async () => {
       const mcpResolver = createMcpAuthResolver({
         secret: TEST_SECRET,
+        lookupCanonicalIdentity: async (candidate) =>
+          candidate.workspaceId === 'ws_token' && candidate.userId === 'usr_token'
+            ? { ...candidate, role: 'member' }
+            : null,
       });
 
-      // Valid signed token
       const signedTok = await createSignedToken(
         { workspaceId: 'ws_token', userId: 'usr_token', role: 'member' },
         TEST_SECRET,
@@ -589,11 +643,8 @@ describe('@debo/auth engine', () => {
       const res1 = await mcpResolver(`Bearer ${signedTok}`);
       expect(res1?.workspaceId).toBe('ws_token');
 
-      // Forgeable string MUST BE REJECTED
       const resForge = await mcpResolver('Bearer key_ws100_usr200');
       expect(resForge).toBeNull();
-
-      // Empty or missing header MUST BE REJECTED
       expect(await mcpResolver(null)).toBeNull();
     });
   });

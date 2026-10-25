@@ -1,3 +1,16 @@
+## Current audit override — MCP canonical identity revalidation (2026-10-25)
+
+- Rechecked live `main` at `755f81a7010a5da74e3dbef8af5c229198d6ae16` before editing; this is the exact reviewed base and parent for the implementation commit.
+- Found that `apps/mcp/src/index.ts` configured `createMcpAuthResolver({ secret })` only. The resolver accepted HMAC-signed `workspaceId`, `userId`, and `role` claims without a canonical membership lookup; a still-valid token could outlive membership revocation or role changes. Static API-key, hash-lookup and custom resolver adapters could also return a context without a required canonical re-check.
+- Updated the resolver to require current canonical membership for signed tokens and non-database adapters, derive the effective role from the membership row, and fail closed when the lookup is missing or fails. The production MCP entrypoint now requires `DATABASE_URL` and passes the canonical Drizzle database into the resolver; `apps/mcp` declares the direct `@debo/db` dependency.
+- Tightened HMAC token issuance/verification: minimum 32 UTF-8-byte secret, exact claim keys, bounded non-empty IDs, valid roles, valid timestamps, strict signature/encoding shape, token-size ceiling, and a 15-minute maximum lifetime. Added regression tests for missing/revoked membership, role spoofing, absent lookup, malformed/expired/future/overlong claims and weak secrets.
+- Updated the normative security spec, threat model and production checklist. No signed-token claim is treated as a substitute for current canonical membership; API-key service verification remains database-backed.
+- Environment recheck: Node `v22.16.0`, Python `3.13.5`; Bun is absent. Local `git ls-remote` still fails because GitHub DNS cannot resolve. The reviewed base had zero GitHub Actions runs and zero combined status checks. Tests, typecheck, lint, build, Python tests, browser smoke tests and deployment checks were not executed.
+- The implementation and this status entry are included together in the resulting main commit; its exact SHA is available from live GitHub commit metadata. Reviewed base/parent: `755f81a7010a5da74e3dbef8af5c229198d6ae16`.
+- **Current readiness: NOT VERIFIED.** This closes the signed-claim-to-membership gap in source, but does not prove production auth end-to-end or resolve the remaining approval, durable checkpoint, model reasoning and privacy lifecycle blockers.
+
+---
+
 ## Current audit override — approval-token envelope hardening (2026-10-25)
 
 - Rechecked live `main` at `b149db9c440cad9b833ea8d6687a2a456ff423b4` before editing; seven commits had landed since the earlier `99893672bbe469e6c8489127203955c68653e242` baseline.
