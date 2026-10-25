@@ -7,7 +7,7 @@ Current refs were rechecked on 2026-10-25:
 - Approval hardening candidate: `25dd31bc143aab83bcf606c5c6346c57637e7f9f`.
 - Privacy fail-closed candidate: `dd349ec754bd87bb9056fc052281226b4677b9ac`.
 - Memory-provider candidate: `160278e8110ff3e14c4ed241654b2f327baae6ef`.
-- Action-executor candidate: `b9113d28abf56a00df5cbad4ac52356896698641`, 25 commits ahead and 2 behind `main`.
+- Action-executor source-code head at the earlier inspection: `b9113d28abf56a00df5cbad4ac52356896698641`. At final verification before this documentation refresh, branch HEAD was `bce2c262e4215120b9b0dd20c06a2f58bd172a13` and GitHub compare reported 31 commits ahead / 2 behind `main`. This is a dated snapshot; this report/status refresh adds documentation commits.
 
 The action-executor source audit found that an unregistered tool could return a fabricated `SUCCESS` object, request-controlled `riskTier` could lower the approval requirement, and supervisor synthesis could claim success without checking the executor result. This contradicts the non-LLM authority rule in `AGENTS.md` and the security specification.
 
