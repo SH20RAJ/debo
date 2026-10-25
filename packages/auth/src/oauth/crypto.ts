@@ -162,7 +162,7 @@ export interface OAuthPublicSigningJwk {
 
 function pemToPkcs8Bytes(pem: string): Uint8Array {
   const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
-  if (!match) throw new Error('OAuth signing key must be a PKCS#8 PRIVATE KEY PEM');
+  if (!match || !match[1]) throw new Error('OAuth signing key must be a PKCS#8 PRIVATE KEY PEM');
   const encoded = match[1].replace(/\s+/g, '');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('OAuth signing key PEM contains invalid base64');
   const binary = atob(encoded);
@@ -199,9 +199,11 @@ export async function verifyRs256Jwt<T extends Record<string, unknown>>(
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
-    const header = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0]))) as Record<string, unknown>;
+    const [part0, part1, part2] = parts;
+    if (!part0 || !part1 || !part2) return null;
+    const header = JSON.parse(new TextDecoder().decode(base64UrlDecode(part0))) as Record<string, unknown>;
     if (header.alg !== 'RS256' || header.kid !== publicJwk.kid || header.typ !== 'JWT') return null;
-    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[1]))) as Record<string, unknown>;
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(part1))) as Record<string, unknown>;
     if (!payload || Array.isArray(payload)) return null;
     const nowSeconds = Math.floor(Date.now() / 1000);
     if (typeof payload.exp !== 'number' || payload.exp <= nowSeconds) return null;
@@ -217,8 +219,8 @@ export async function verifyRs256Jwt<T extends Record<string, unknown>>(
     const valid = await crypto.subtle.verify(
       'RSASSA-PKCS1-v1_5',
       key,
-      base64UrlDecode(parts[2]) as unknown as BufferSource,
-      new TextEncoder().encode(parts[0] + '.' + parts[1]),
+      base64UrlDecode(part2) as unknown as BufferSource,
+      new TextEncoder().encode(part0 + '.' + part1),
     );
     return valid ? payload as T : null;
   } catch {
