@@ -121,3 +121,34 @@ Static source assertions confirm the fabricated `verified`/perfect-confidence va
 Finding: `signApprovalToken()` enforces a 16-character minimum secret, while the verifier previously accepted any string as its HMAC key. If a verifier was configured with an empty or short known secret, an attacker could construct a matching HMAC and produce a token that passed signature verification. The verifier now rejects missing/short secrets before token parsing or HMAC computation.
 
 Regression coverage creates a valid token payload and signs it with empty and short keys, asserting both are rejected. The test is written but not executed. Bun is absent, GitHub DNS/clone access is unavailable, and no current-head Actions run or status check exists. The branch remains unmerged and NOT VERIFIED.
+
+## Follow-up source audit — approval replay and idempotency (2026-10-25)
+
+### Current ref/CI snapshot
+- `main`: `dc60edaa8e2648b90171146ea0fcdbad2dc14ea8`.
+- Candidate source change: `5f54bc0dbc12bbcbc118b31497a0ac5ade536fde`; regression-test change: `0bf6c6b5d11d079a550f4a4c96bd10b617f31cc8`; status update: `e6c2e71354d9514b21c2bee88a710383e3f1844d`.
+- The live compare after those commits reported 25 commits ahead and 5 behind `main`. Older notes saying 2 behind refer to an earlier snapshot. The candidate is still unmerged.
+- GitHub check-runs for the source/test head returned `total_count: 0`. No current-head CI result is available; the branch has no required checks.
+
+### Replay finding and bounded mitigation
+Token signature/claim validation is not one-time consumption. Before this pass, `resumeWithApproval()` could verify a token and invoke the executor without atomically claiming a canonical approval record. A concurrent retry could therefore pass the same checks. An approval ID passed to an executor is not itself idempotency enforcement.
+
+The graph now requires an injected `consumeApproval` callback and fails closed if none is configured. It calls the callback only after cryptographic verification and executor-presence checks, and refuses dispatch when the callback reports the approval is no longer available. The callback contract explicitly requires a durable atomic claim; the executor still must deduplicate by approval ID across crash/retry windows. Regression tests were added for missing-consumer failure and concurrent requests racing against a compare-and-set test double.
+
+### Architecture constraints and unresolved implementation
+- `AGENTS.md`, accepted ADR-0014, `docs/specs/security-spec.md`, and `docs/specs/agent-spec.md` require deterministic non-LLM authorization and a signed, server-owned human approval record before side effects. `docs/contracts/agent-state.md` and the agent-harness architecture describe tenant-bound state and interrupt/resume behavior.
+- `packages/db/src/schema/audit.ts` defines `tool_approvals`, but no production writer or server-owned issuance/resolution route exists in the candidate source. The graph currently creates pending approval state heuristically in `reasonNode`, not from a canonical database record.
+- The schema currently has only `pending`, `approved`, and `rejected` statuses and no distinct consumed/claimed lifecycle. No Neon consumer adapter is wired to the graph. Consequently, the new callback is a guard/contract only; it does **not** establish durable one-time consumption in production.
+- The UI route remains fail-closed for sensitive actions and returns HTTP 501 when no server-side executor is registered. Do not enable it by treating a client-supplied token or action ID as a pending record.
+
+### Next required work
+1. Reconcile the approval lifecycle in the contract/schema, including a durable atomic one-time claim and a migration; do not overload `approved` semantics without an explicit state transition.
+2. Implement server-owned pending approval creation and an authenticated human-confirmation/issuance route that binds workspace, user, tool, risk tier, canonical arguments, expiry, and approval ID. Never expose the signing secret.
+3. Wire a Neon-backed atomic consumer and a real authorized executor with durable idempotency. Define how failures after a side effect are retried without duplicating it.
+4. Add DB-backed integration tests for concurrent claim, duplicate replay, cross-user/tenant replay, expiry, and crash-after-side-effect retry.
+5. Run `bun install --frozen-lockfile`, `bun run test`, `bun run test:python`, `bun run typecheck`, `bun run lint`, `bun run build`, plus security and deployment smoke tests.
+
+**Verification:** source changes and tests were reviewed through the live GitHub files API, but the new tests have not executed. Bun is unavailable in the reported environment and local clone/network access has failed; no Actions run exists for the candidate. Static review is not a substitute for executable verification.
+
+**Readiness remains NOT VERIFIED. Do not merge this branch.**
+
