@@ -208,11 +208,11 @@ describe('@debo/agent Multi-Step Planner', () => {
 
     expect(finalState.isHalted).toBe(true);
 
-    const history = await checkpointer.getHistory('ws_chk_test', finalState.threadId);
+    const history = await checkpointer.getHistory('ws_chk_test', finalState.userId, finalState.threadId);
     expect(history.length).toBeGreaterThanOrEqual(2);
 
     // Verify latest checkpoint state matches
-    const latest = await checkpointer.getLatest('ws_chk_test', finalState.threadId);
+    const latest = await checkpointer.getLatest('ws_chk_test', finalState.userId, finalState.threadId);
     expect(latest).toBeDefined();
     expect(latest?.threadId).toBe(finalState.threadId);
     expect(latest?.workspaceId).toBe('ws_chk_test');

@@ -102,7 +102,7 @@ describe('@debo/agent StateGraph runtime', () => {
       expect(state.finalResponse).toContain('No action was executed.');
       expect(state.messages[state.messages.length - 1]?.content).toContain('No action was executed.');
 
-      const saved = await graph.getCheckpointer().getLatest(state.workspaceId, state.threadId);
+      const saved = await graph.getCheckpointer().getLatest(state.workspaceId, state.userId, state.threadId);
       expect(saved?.isInterrupted).toBe(false);
       expect(saved?.pendingApproval).toBeNull();
       await expect(
