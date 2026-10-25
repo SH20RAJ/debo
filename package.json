@@ -16,7 +16,9 @@
     "lint": "bun node_modules/prettier/bin/prettier.cjs --check \"{packages,apps}/**/*.{ts,tsx,js,json}\"",
     "format": "bun node_modules/prettier/bin/prettier.cjs --write \"{packages,apps}/**/*.{ts,tsx,js,json}\"",
     "build:gateway": "tsc --noEmit -p apps/gateway/tsconfig.json",
-    "typecheck:gateway": "tsc --noEmit -p apps/gateway/tsconfig.json"
+    "typecheck:gateway": "tsc --noEmit -p apps/gateway/tsconfig.json",
+    "deploy:gateway": "wrangler deploy --config apps/gateway/wrangler.jsonc",
+    "deploy": "bun run build && bun run deploy:gateway"
   },
   "devDependencies": {
     "@better-auth/cli": "^1.4.21",
