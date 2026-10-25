@@ -4,6 +4,15 @@
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.
 
+## Follow-up privacy lifecycle audit — 2026-10-25
+
+- Rechecked `main` at `dc60edaa8e2648b90171146ea0fcdbad2dc14ea8` before changing the privacy lifecycle. Implementation commit: [`b1934f830fb96e8968ff4c2147c69e0541a42be4`](https://github.com/SH20RAJ/debo/commit/b1934f830fb96e8968ff4c2147c69e0541a42be4).
+- **Export truncation:** `JournalRepository.listEntries()` defaults to 50 rows. The export route previously called it once without options, silently omitting later journal entries. It now paginates through the repository and the in-memory development repository honors the same limit/offset contract. Duplicate IDs across pages fail the export rather than silently returning duplicate records.
+- **Incomplete export scope:** the endpoint currently exports journal entries only. The payload now states `exportScope.completeness: "partial"` and enumerates excluded R2 source files, non-journal PostgreSQL/audit/workflow data, Supermemory index records, and connected-provider data. Responses use `Cache-Control: no-store`. This is not the full portability capability required by `docs/specs/privacy-spec.md`.
+- **Partial purge hazard:** the old endpoint deleted journal rows one by one and then returned success, without purging copies from R2, Supermemory, other PostgreSQL tables, or connected providers. It now authenticates the workspace owner and returns HTTP 501 with `PRIVACY_PURGE_UNAVAILABLE` and no deletion side effects. The UI disables the control and describes the blocker.
+- Added regression coverage for 237 entries over multiple pages, explicit partial export metadata, a non-success purge response, endpoint wiring, and in-memory pagination. Seven patch-level source assertions passed. The Bun suite, typecheck, lint, build, and deployment smoke tests were not run. At inspection, the new code commit had zero GitHub status checks and zero check runs.
+- **Readiness remains NOT VERIFIED.** A complete export and transactional multi-store purge are still release blockers.
+
 ## Latest main update — approval, UI action, and checkpoint hardening
 
 - Audited the live `main` ref at `73d73da1af6806355cde03df8814f1e4e71689a7`.

@@ -20,3 +20,7 @@ In accordance with our core engineering rules, Debo **never documents unsupporte
 | **Right to Be Forgotten (GDPR Art. 17)** | Permanent multi-system purge upon account closure. | Phase 14 | `planned` | Audit script confirms 0 residual records across DB, R2, vectors. |
 | **Encrypted Token Isolation** | Envelope encryption for third-party connector tokens. | Phase 7 | `planned` | DB snapshot inspection verifies 0 plaintext tokens. |
 | **Anonymized IP Logging** | Truncating IP addresses before writing to `AuditLog`. | Phase 2 | `planned` | Unit test validates last octet / subnet masking. |
+
+## Current implementation caveat — 2026-10-25
+
+The web export endpoint currently provides a **journal-only partial export**, with omitted stores explicitly listed in the response. It does not yet satisfy the full archive requirement for original R2 files, canonical non-journal records, memory graphs/indexes, and connected-provider data. The purge endpoint is deliberately fail-closed (HTTP 501, no deletions) until a complete cross-store erasure workflow can be executed safely. Both **Full Data Export** and **Right to Be Forgotten** therefore remain `planned`; neither is verified or complete.

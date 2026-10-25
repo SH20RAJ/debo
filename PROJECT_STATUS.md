@@ -18,6 +18,13 @@ The phase ledger, feature inventory, and earlier verification counts below are h
 - Local `git ls-remote` still fails because the environment cannot resolve `github.com`. Changes were committed through the connected GitHub API and the `main` ref was confirmed to advance to the code commit above.
 - GitHub Actions returned no workflow runs for the base or code commit; the combined status endpoint reported zero status checks. No current-head CI evidence exists.
 
+### Latest privacy lifecycle change — 2026-10-25
+- Implementation commit: `b1934f830fb96e8968ff4c2147c69e0541a42be4` — [fail closed on incomplete workspace purge](https://github.com/SH20RAJ/debo/commit/b1934f830fb96e8968ff4c2147c69e0541a42be4).
+- Found that the journal export called `listEntries()` without pagination options even though the database repository defaults to 50 rows. The export now pages through journal entries and labels its payload `exportScope.completeness: "partial"`, explicitly listing stores it does not include.
+- Found that the purge endpoint deleted journal rows only, then reported success while raw R2 objects, non-journal PostgreSQL data, Supermemory records, and connected-provider data could remain. The owner-only endpoint now returns HTTP 501 with `PRIVACY_PURGE_UNAVAILABLE` and performs no deletion until a complete cross-store workflow exists. The settings UI reflects both limitations.
+- Added `apps/web/tests/privacy-capabilities.test.ts` for pagination, partial-scope metadata, purge refusal, route wiring, and in-memory pagination. Seven patch-level source assertions passed. Bun tests, typecheck, lint, build, and smoke tests were not run; no runtime test pass is claimed.
+- At inspection, this commit had zero GitHub status checks and zero check runs.
+
 **Current readiness: NOT VERIFIED.** Approval issuance, atomic one-time approval consumption, real action execution, durable tenant-bound Neon checkpointing, model-backed reasoning, complete multi-store privacy export/purge, full build/test gates, and deployment smoke tests remain release blockers.
 
 ## Current Phase
