@@ -1,3 +1,15 @@
+## Current audit override — bounded generative UI action request parsing (2026-10-25)
+
+- **Reviewed live `main` / exact base:** `72ff2fed5088525be9faecebc76b86b9bdc65807`. The main ref and latest document-worker diff were rechecked before auditing this separate UI-action boundary.
+- **Finding:** `POST /api/agent/ui-actions` called `request.json()` before enforcing any body-size limit. Schema validation therefore happened only after the full request had been buffered and parsed. Memory-search queries also had no explicit length cap, and responses containing private memory results did not explicitly set no-store/nosniff headers.
+- **Correction:** stream-read the body with a hard 64 KiB byte cap; use `Content-Length` only for early rejection and retain the streaming cap when the header is absent or inaccurate; reject invalid UTF-8/JSON; cap search queries at 2,048 characters; and set `Cache-Control: no-store` plus `X-Content-Type-Options: nosniff` on success and error responses. Sensitive/unimplemented actions remain unavailable and memory-provider failures remain HTTP 503.
+- **Regression coverage authored:** oversized declared body, oversized streamed body without a declared length, overlong query, and no-store/nosniff response headers.
+- **Implementation commit:** [`09ab7329ebad50460ef68f4ec87f542d81d152a2`](https://github.com/SH20RAJ/debo/commit/09ab7329ebad50460ef68f4ec87f542d81d152a2) — direct-to-main code/spec/contract change (4 files).
+- **Verification:** environment rechecked: Node `v22.16.0`, Python `3.13.5`; Bun is unavailable and local `git ls-remote` cannot resolve `github.com`. GitHub Actions returned no workflow run for the implementation SHA and the combined status endpoint returned no checks. The new tests, typecheck, lint, build, and browser smoke tests were not executed. Source diff review is not runtime verification.
+- **Readiness: NOT VERIFIED.** This bounds one private UI-action route; it does not complete durable approvals, atomic one-time approval consumption, idempotent action execution, Neon-backed checkpointing, model/citation evaluation, or complete multi-store privacy export/purge.
+
+---
+
 ## Current audit override — document-worker auth and false-success hardening (2026-10-25)
 
 - Reviewed live main / exact base: 1591c8e9b2877305314b1db6c07788b894b57687. Re-read AGENTS.md, architecture documents, ADR-0001 through ADR-0019, normative specs/contracts, roadmap, PROJECT_STATUS.md, and the current production audit before changing this subsystem.
