@@ -30,10 +30,18 @@ export class MemoryCheckpointer implements AgentCheckpointer {
     };
 
     const history = this.checkpoints.get(state.threadId) ?? [];
+    const existing = history[0];
+    if (existing && existing.workspaceId !== state.workspaceId) {
+      // A thread ID is not an authorization boundary. Never let another workspace
+      // append state to an existing thread, even if the caller knows its ID.
+      throw new TenantMismatchError(existing.workspaceId, state.workspaceId);
+    }
+
     history.push(record);
     this.checkpoints.set(state.threadId, history);
 
-    return record;
+    // Return a defensive copy so callers cannot mutate stored checkpoint state.
+    return { ...record, state: JSON.parse(JSON.stringify(record.state)) as AgentState };
   }
 
   async getLatest(workspaceId: string, threadId: string): Promise<AgentState | undefined> {
@@ -47,7 +55,7 @@ export class MemoryCheckpointer implements AgentCheckpointer {
       throw new TenantMismatchError(latest.workspaceId, workspaceId);
     }
 
-    return latest.state;
+    return JSON.parse(JSON.stringify(latest.state)) as AgentState;
   }
 
   async getHistory(workspaceId: string, threadId: string): Promise<CheckpointRecord[]> {
@@ -56,10 +64,16 @@ export class MemoryCheckpointer implements AgentCheckpointer {
       return [];
     }
 
-    if (history[0]!.workspaceId !== workspaceId) {
-      throw new TenantMismatchError(history[0]!.workspaceId, workspaceId);
+    // Check every record, not just the first one: legacy/corrupt mixed histories
+    // must fail closed rather than leaking another workspace's state.
+    const mismatched = history.find(record => record.workspaceId !== workspaceId);
+    if (mismatched) {
+      throw new TenantMismatchError(mismatched.workspaceId, workspaceId);
     }
 
-    return history;
+    return history.map(record => ({
+      ...record,
+      state: JSON.parse(JSON.stringify(record.state)) as AgentState,
+    }));
   }
 }
