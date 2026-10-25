@@ -112,6 +112,10 @@ export function verifyApprovalToken(
   secretKey: string,
   expected: VerifyApprovalOptions,
 ): ApprovalVerificationResult {
+  if (typeof secretKey !== 'string' || secretKey.length < 16) {
+    return { valid: false, reason: 'Approval signing secret is not configured securely' };
+  }
+
   if (!token || typeof token !== 'string') {
     return { valid: false, reason: 'Missing or invalid token string' };
   }
