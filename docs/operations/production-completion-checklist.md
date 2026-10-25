@@ -111,6 +111,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Verify raw-source retention/cleanup when ingestion or account deletion fails.
 
 ## P1 — Workflows, events and connectors
+- [ ] Wire a durable Trigger.dev adapter into the TypeScript worker event path and resolve canonical tenant identity/membership before processing; keep production readiness fail-closed until verified.
 - [x] Bind in-memory TaskExecutor idempotency keys to workspace/user/task/canonical input; reject mismatched reuse and terminal failed-key replay (regression tests authored, not executed).
 - [ ] Replace/verify the Trigger.dev wrapper's process-local `runStep` cache with durable step-level idempotency; prove restart/retry behavior before enabling side-effecting workflows.
 - [ ] Verify deployed Trigger.dev 4.x use and remove stale v3 references from active code/specs.
@@ -189,3 +190,11 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - Tests, typecheck, lint and build are delegated to GitHub Actions on push; results for the resulting commit must be checked before verification.
 - Local runtime gates: NOT RUN (Bun unavailable; local GitHub DNS resolution failed). CI status at commit creation: not yet available. Branch protection: disabled on main at reviewed baseline.
 - Checklist items remain unchecked until exact-SHA evidence is available. Readiness: NOT VERIFIED.
+
+### Run log — 2026-10-26 (TypeScript worker ingress hardening)
+- Reviewed base `daa3995c10f346df8dcf927fae93be81ab15c7f9`; implementation commit: `daa3995c10f346df8dcf927fae93be81ab15c7f9`.
+- Closed unauthenticated `/events` and `/runs/{idempotencyKey}` access, bounded streamed event bodies to 64 KiB, added runtime-secret validation and constant-time bearer comparison, and added no-store/nosniff responses.
+- Limited the process-local executor to explicit development/test environments. Production/staging/unset environments remain unready and reject processing with HTTP 503 until durable Trigger.dev wiring and canonical tenant binding are implemented.
+- Four additional regression tests authored; total worker tests now 9. Runtime execution: NOT RUN.
+- GitHub Actions dispatch was attempted and rejected with HTTP 422 because Actions is disabled for this user. Exact SHA `daa3995c10f346df8dcf927fae93be81ab15c7f9`: 0 workflow runs, 0 statuses, 0 check runs. Bun unavailable; local GitHub DNS resolution fails. Branch protection disabled. No deployment.
+- Checklist verification count unchanged: 12/112 implemented-unverified, 0/112 verified, 100/112 open/not verified. Readiness: NOT VERIFIED.

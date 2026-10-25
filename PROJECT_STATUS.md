@@ -1,3 +1,14 @@
+## Worker ingress hardening — 2026-10-26
+
+- **Reviewed base:** `daa3995c10f346df8dcf927fae93be81ab15c7f9` is the implementation commit now on `main`; its parent was `8121bd52d17c0cd7a690d363287a7a6071f91c45`. Re-read `AGENTS.md`, architecture documents, ADRs 0001–0019, normative specs/contracts, roadmap, production schedule/checklist, current status, and the live worker source/tests before editing.
+- **Finding:** `apps/worker` accepted unauthenticated `POST /events` and `GET /runs/{idempotencyKey}` requests, buffered event JSON without a body ceiling, and could select the process-local executor when `NODE_ENV` was unset. The in-memory executor is not a durable production workflow runtime; event identity fields are not proof of caller identity.
+- **Correction:** require a runtime-only `DEBO_INTERNAL_AUTH_SECRET` (minimum 32 bytes, no fallback), timing-safe bearer comparison, authentication before parsing/lookup, a 64 KiB streamed JSON limit, typed errors without raw exception details, and `no-store`/`nosniff` responses. Added separate liveness/readiness semantics; the process-local executor is now limited to explicit development/test environments, while production/staging/unset environments remain unready and return HTTP 503 until durable Trigger.dev execution and canonical tenant binding are wired.
+- **Regression tests authored:** internal auth and run-record access, streamed payload ceiling, missing-secret fail-closed behavior, and production readiness fail-closed behavior. Existing worker event tests now send test credentials. Tests are authored, not executed.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun is unavailable. Local `git ls-remote` fails because DNS cannot resolve `github.com`. A manual dispatch of `.github/workflows/build-test.yml` on `main` was rejected by GitHub with HTTP 422: “Actions has been disabled for this user.” Exact implementation SHA `daa3995c10f346df8dcf927fae93be81ab15c7f9` has 0 workflow runs, 0 combined status entries and 0 check runs. Main branch protection remains disabled.
+- **Readiness: NOT VERIFIED.** No tests/typecheck/lint/build/browser checks or deployment were executed. The worker is intentionally not production-ready until a durable executor and canonical tenant resolution are implemented and verified.
+
+---
+
 ## CI reproducibility implementation — 2026-10-26
 
 - Reviewed base `8b45c2a492f89a46e9647e3409c7737da09775d1`; expanded the existing GitHub Actions workflow to run all root security/skills suites and added a fail-closed aggregate result gate for TypeScript + Python jobs.
