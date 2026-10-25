@@ -1,3 +1,15 @@
+## Approval parameter serialization bounds — 2026-10-26
+
+- **Reviewed live base:** `516aeb580a3274a6fdcf06fc5af532a4ab482384`. The supplied prior ref `99893672bbe469e6c8489127203955c68653e242` is an ancestor; live `main` is 36 commits ahead. Rechecked the current head and recent diffs before editing, plus AGENTS.md, architecture, ADRs 0001–0019, normative specs/contracts, roadmap, completion schedule/checklist, and current status.
+- **Finding:** the standalone approval-token helper recursively canonicalized parameters but had no aggregate byte, node-count, or nesting-depth budget. Direct callers could force excessive serialization work or stack depth before a token was even verified. This helper is not the durable approval ledger and is not wired as sufficient authorization for actions.
+- **Correction:** canonical parameter serialization now rejects inputs above 256 KiB of aggregate UTF-8 JSON, 20,000 nodes, or depth 32; it charges serialized fragments incrementally before assembling the final representation. Signing secrets must contain at least 32 UTF-8 bytes and no whitespace.
+- **Regression coverage authored:** oversized ASCII and multibyte strings, excessive nesting, excessive array nodes, and whitespace-only signing secrets. These tests are authored but have not been executed.
+- **Scope limit:** durable server-owned approval issuance, canonical approval-row verification, atomic one-time consumption, immutable audit transaction, and idempotent real action execution remain unimplemented. Write-capable actions remain disabled.
+- **Verification:** Node `v22.16.0` and Python `3.13.5` available; Bun absent. Local `git ls-remote` still fails because DNS cannot resolve GitHub. No tests, typecheck, lint, build, Python, browser, or deployment checks were run. GitHub Actions remains disabled for this account; current head has no workflow runs/status evidence.
+- **Readiness: NOT VERIFIED.** No checklist requirement is promoted to verified by this source-only change.
+
+---
+
 ## Worker ingress hardening — 2026-10-26
 
 - **Reviewed base:** `daa3995c10f346df8dcf927fae93be81ab15c7f9` is the implementation commit now on `main`; its parent was `8121bd52d17c0cd7a690d363287a7a6071f91c45`. Re-read `AGENTS.md`, architecture documents, ADRs 0001–0019, normative specs/contracts, roadmap, production schedule/checklist, current status, and the live worker source/tests before editing.

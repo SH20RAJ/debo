@@ -59,6 +59,20 @@ describe('approval token envelope hardening', () => {
     expect(() => hashParameters(accessor)).toThrow(/safe, acyclic JSON object/);
   });
 
+  it('bounds approval parameter hashing by UTF-8 bytes, depth, and node count', () => {
+    expect(() => hashParameters({ body: 'x'.repeat(256 * 1024) })).toThrow(/safe, acyclic JSON object/);
+    expect(() => hashParameters({ body: '💥'.repeat(70_000) })).toThrow(/safe, acyclic JSON object/);
+
+    let deeplyNested: unknown = 'value';
+    for (let depth = 0; depth < 34; depth += 1) {
+      deeplyNested = { nested: deeplyNested };
+    }
+    expect(() => hashParameters({ payload: deeplyNested })).toThrow(/safe, acyclic JSON object/);
+    expect(() => hashParameters({ items: Array.from({ length: 20_001 }, () => 1) })).toThrow(
+      /safe, acyclic JSON object/,
+    );
+  });
+
   it('requires an explicit canonical-record ID and caps lifetime at 15 minutes', () => {
     expect(() => createApprovalPayload({ ...input, approvalId: '' })).toThrow(/server-owned approval ID/);
     expect(() => createApprovalPayload({ ...input, riskTier: 'read' })).toThrow(/Read-only actions/);
@@ -113,6 +127,7 @@ describe('approval token envelope hardening', () => {
   it('rejects short secrets and invalid signatures', () => {
     const payload = createApprovalPayload(input);
     expect(() => signApprovalToken(payload, 'too-short')).toThrow(/32 UTF-8 bytes/);
+    expect(() => signApprovalToken(payload, ' '.repeat(32))).toThrow(/contain no whitespace/);
     expect(verifyApprovalToken('appr_v1.eyJ4IjoxfQ.invalid', SECRET, expectedFor(payload)).valid).toBe(false);
     expect(verifyApprovalToken(signApprovalToken(payload, SECRET), 'too-short', expectedFor(payload)).valid).toBe(false);
   });

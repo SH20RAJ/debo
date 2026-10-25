@@ -6,6 +6,9 @@ export type RiskTier = 'read' | 'low' | 'high' | 'destructive';
 const MAX_APPROVAL_TTL_MS = 15 * 60 * 1000;
 const MAX_TOKEN_LENGTH = 16_384;
 const MAX_PAYLOAD_LENGTH = 8_192;
+const MAX_APPROVAL_PARAMETERS_BYTES = 256 * 1024;
+const MAX_APPROVAL_PARAMETER_NODES = 20_000;
+const MAX_APPROVAL_PARAMETER_DEPTH = 32;
 const FUTURE_CLOCK_SKEW_MS = 60_000;
 const PAYLOAD_KEYS = [
   'approvalId',
@@ -60,20 +63,70 @@ function isApprovalRiskTier(value: unknown): value is Exclude<RiskTier, 'read'> 
 }
 
 function assertSigningSecret(secretKey: string): void {
-  if (typeof secretKey !== 'string' || Buffer.byteLength(secretKey, 'utf8') < 32) {
-    throw new Error('Approval signing secret must contain at least 32 UTF-8 bytes');
+  if (
+    typeof secretKey !== 'string' ||
+    Buffer.byteLength(secretKey, 'utf8') < 32 ||
+    /\s/.test(secretKey)
+  ) {
+    throw new Error('Approval signing secret must contain at least 32 UTF-8 bytes and contain no whitespace');
   }
 }
 
-function canonicalizeJson(value: unknown, ancestors: Set<object> = new Set()): string {
-  if (value === null) return 'null';
-  if (typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value) as string;
+interface CanonicalizationBudget {
+  bytes: number;
+  nodes: number;
+}
+
+function chargeCanonicalFragment(fragment: string, budget: CanonicalizationBudget): string {
+  const fragmentBytes = Buffer.byteLength(fragment, 'utf8');
+  if (budget.bytes + fragmentBytes > MAX_APPROVAL_PARAMETERS_BYTES) {
+    throw new Error('Approval parameters exceed the canonical JSON byte budget');
+  }
+  budget.bytes += fragmentBytes;
+  return fragment;
+}
+
+function canonicalizeJson(
+  value: unknown,
+  ancestors: Set<object> = new Set(),
+  budget: CanonicalizationBudget = { bytes: 0, nodes: 0 },
+  depth = 0,
+): string {
+  if (depth > MAX_APPROVAL_PARAMETER_DEPTH) {
+    throw new Error('Approval parameters exceed the maximum nesting depth');
+  }
+
+  budget.nodes += 1;
+  if (budget.nodes > MAX_APPROVAL_PARAMETER_NODES) {
+    throw new Error('Approval parameters exceed the maximum node count');
+  }
+
+  if (value === null) return chargeCanonicalFragment('null', budget);
+
+  if (typeof value === 'string') {
+    // Reject before JSON.stringify so an unbounded scalar cannot create a second,
+    // escaped copy larger than the permitted aggregate representation.
+    if (value.length > MAX_APPROVAL_PARAMETERS_BYTES) {
+      throw new Error('Approval string exceeds the canonical JSON byte budget');
+    }
+    return chargeCanonicalFragment(JSON.stringify(value) as string, budget);
+  }
+
+  if (typeof value === 'boolean') {
+    return chargeCanonicalFragment(value ? 'true' : 'false', budget);
+  }
+
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new Error('Non-finite numbers are not valid approval parameters');
-    return JSON.stringify(value) as string;
+    if (!Number.isFinite(value)) {
+      throw new Error('Non-finite numbers are not valid approval parameters');
+    }
+    return chargeCanonicalFragment(JSON.stringify(value) as string, budget);
   }
 
   if (Array.isArray(value)) {
+    if (value.length > MAX_APPROVAL_PARAMETER_NODES) {
+      throw new Error('Approval array exceeds the maximum node count');
+    }
     if (ancestors.has(value)) throw new Error('Cyclic approval parameters are not supported');
     if (
       Object.keys(value).length !== value.length ||
@@ -82,14 +135,18 @@ function canonicalizeJson(value: unknown, ancestors: Set<object> = new Set()): s
     ) {
       throw new Error('Sparse arrays and custom array properties are not valid approval parameters');
     }
+
     ancestors.add(value);
+    chargeCanonicalFragment('[', budget);
     const items: string[] = [];
     for (let index = 0; index < value.length; index += 1) {
       if (!Object.prototype.hasOwnProperty.call(value, index)) {
         throw new Error('Sparse arrays are not valid approval parameters');
       }
-      items.push(canonicalizeJson(value[index], ancestors));
+      if (index > 0) chargeCanonicalFragment(',', budget);
+      items.push(canonicalizeJson(value[index], ancestors, budget, depth + 1));
     }
+    chargeCanonicalFragment(']', budget);
     ancestors.delete(value);
     return '[' + items.join(',') + ']';
   }
@@ -99,7 +156,11 @@ function canonicalizeJson(value: unknown, ancestors: Set<object> = new Set()): s
   }
   if (ancestors.has(value)) throw new Error('Cyclic approval parameters are not supported');
 
-  const keys = Object.keys(value).sort();
+  const unsortedKeys = Object.keys(value);
+  if (unsortedKeys.length > MAX_APPROVAL_PARAMETER_NODES - budget.nodes) {
+    throw new Error('Approval object exceeds the maximum node count');
+  }
+  const keys = unsortedKeys.sort();
   if (
     Object.getOwnPropertyNames(value).length !== keys.length ||
     Object.getOwnPropertySymbols(value).length > 0
@@ -108,17 +169,28 @@ function canonicalizeJson(value: unknown, ancestors: Set<object> = new Set()): s
   }
 
   ancestors.add(value);
+  chargeCanonicalFragment('{', budget);
   const entries: string[] = [];
-  for (const key of keys) {
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index]!;
     if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
       throw new Error('Unsafe object keys are not valid approval parameters');
+    }
+    if (key.length > MAX_APPROVAL_PARAMETERS_BYTES) {
+      throw new Error('Approval object key exceeds the canonical JSON byte budget');
     }
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
       throw new Error('Accessor properties are not valid approval parameters');
     }
-    entries.push(JSON.stringify(key) + ':' + canonicalizeJson(descriptor.value, ancestors));
+
+    if (index > 0) chargeCanonicalFragment(',', budget);
+    const serializedKey = chargeCanonicalFragment(JSON.stringify(key), budget);
+    chargeCanonicalFragment(':', budget);
+    const serializedValue = canonicalizeJson(descriptor.value, ancestors, budget, depth + 1);
+    entries.push(serializedKey + ':' + serializedValue);
   }
+  chargeCanonicalFragment('}', budget);
   ancestors.delete(value);
   return '{' + entries.join(',') + '}';
 }

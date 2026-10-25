@@ -198,3 +198,10 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - Four additional regression tests authored; total worker tests now 9. Runtime execution: NOT RUN.
 - GitHub Actions dispatch was attempted and rejected with HTTP 422 because Actions is disabled for this user. Exact SHA `daa3995c10f346df8dcf927fae93be81ab15c7f9`: 0 workflow runs, 0 statuses, 0 check runs. Bun unavailable; local GitHub DNS resolution fails. Branch protection disabled. No deployment.
 - Checklist verification count unchanged: 12/112 implemented-unverified, 0/112 verified, 100/112 open/not verified. Readiness: NOT VERIFIED.
+
+
+### Run log — 2026-10-26 (approval parameter serialization bounds)
+- Reviewed live base `516aeb580a3274a6fdcf06fc5af532a4ab482384`; supplied baseline `99893672bbe469e6c8489127203955c68653e242` is an ancestor, with 36 newer commits on live main.
+- Added bounded approval parameter canonicalization (256 KiB UTF-8 aggregate, 20,000 nodes, depth 32) and whitespace-free strong signing-secret validation. Added adversarial regression tests and updated the normative security spec.
+- This hardens only the token-envelope utility. It does not provide a durable approval ledger, endpoint issuance, atomic consumption, idempotent executor or immutable audit transaction. Write-capable actions remain disabled.
+- Tests/typecheck/lint/build/Python/browser/deployment gates: NOT RUN (Bun unavailable; GitHub DNS resolution fails; Actions is disabled). No checklist items newly verified. Readiness: NOT VERIFIED.
