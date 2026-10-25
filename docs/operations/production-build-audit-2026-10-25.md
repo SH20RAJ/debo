@@ -1,3 +1,9 @@
+## Completion schedule update — 2026-10-26
+
+- Added [the 10–12 week, exit-gated production completion schedule](production-completion-schedule-2026-10-26.md) on `main` at commit `3ab0da01a4e0bd64edd278b53f15dfab016d6d29`.
+- This planning/documentation commit does **not** count as product completion progress. No requirements were ticked as newly verified. Progress is counted only when implementation and its tests/evidence satisfy the checklist.
+- Commit target: 1–2 percentage points of verified checklist progress where evidence supports it; this is a target, not a quota. One requirement is about 0.89 percentage points of the 112-item baseline.
+- Current state remains 12/112 implemented-unverified, 0/112 verified, 100/112 open/not verified. Bun/tests/build/browser checks are not yet run. Readiness remains NOT VERIFIED.
 ## Current audit override — workflow idempotency context binding (2026-10-26)
 
 - **Reviewed live `main` / exact base:** `e2b3a5263c6438eaef0b0fa6b8e02e3cd6644fc4` (`docs(audit): record bounded memory provider transport`). The live ref and the three-commit diff since the prior audit checkpoint were inspected before this separate workflow boundary.

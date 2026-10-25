@@ -1,5 +1,7 @@
 # Debo Production Completion Checklist
 
+> Schedule: [Production completion schedule (2026-10-26)](production-completion-schedule-2026-10-26.md). Every implementation commit must update this checklist and the status/audit records. Tick only when evidence exists; documentation-only commits do not increase the verified completion score.
+
 This is the persistent gap ledger to revisit on every production-audit run. It does not claim the repository is complete. Source presence, tests authored, tests executed, CI results, deployment health, and production evidence are different levels of proof.
 
 ## Status vocabulary
