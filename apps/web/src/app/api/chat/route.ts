@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getMemoryService } from '@/lib/memory';
 import { resolveTenantContext } from '@/lib/auth';
 import { apiErrorResponse } from '@/lib/api-error';
+import { normalizeAssistantPreferences } from '@debo/types';
 
 const MAX_MESSAGES = 50;
 const MAX_QUERY_LENGTH = 8_000;
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   try {
     // Identity and workspace scope always come from the verified session/API key.
     const tenantCtx = await resolveTenantContext(request);
-    const body = await request.json() as { messages?: unknown };
+    const body = await request.json() as { messages?: unknown; assistantPreferences?: unknown };
 
     if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
       return NextResponse.json(
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
       workspaceId: tenantCtx.workspaceId,
       userId: tenantCtx.userId,
       query: userQuery,
+      assistantPreferences: normalizeAssistantPreferences(body.assistantPreferences),
     });
     const result = await graph.invoke(initialState);
 

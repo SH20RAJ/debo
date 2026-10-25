@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Lock, Shield, User } from 'lucide-react';
+import { Lock, Shield, User, Sparkles } from 'lucide-react';
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -12,6 +12,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     { name: 'Profile', href: '/app/settings/profile', icon: User },
     { name: 'Security & Auth', href: '/app/settings/security', icon: Lock },
     { name: 'Privacy & Retention', href: '/app/settings/privacy', icon: Shield },
+    { name: 'Assistant Style', href: '/app/settings/assistant', icon: Sparkles },
   ];
 
   return (
@@ -19,15 +20,15 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
       <div className="mb-6">
         <h1 className="font-serif text-3xl font-bold tracking-tight text-[#181816]">Settings</h1>
         <p className="text-sm text-[#5c5c57] mt-1">
-          Manage identity, cryptographic security, and privacy export controls.
+          Manage your account, security, privacy, and how Debo responds to you.
         </p>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-[#e5e5e0] mb-8 gap-6">
+      <div className="mb-8 flex gap-5 overflow-x-auto border-b border-[#e5e5e0] sm:gap-6">
         {tabs.map(tab => {
           const Icon = tab.icon;
-          const isActive = pathname === tab.href;
+          const isActive = pathname === tab.href || pathname.startsWith(tab.href + '/');
           return (
             <Link
               key={tab.name}

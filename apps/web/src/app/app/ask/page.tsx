@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowUp, Bot, Brain, CheckCircle, FileText, Loader2, User } from 'lucide-react';
 import { OpenUiRenderer, UIActionEvent } from '@debo/ui';
+import Link from 'next/link';
+import { DEFAULT_ASSISTANT_PREFERENCES, type AssistantPreferences } from '@debo/types';
+import { readAssistantPreferences } from '@/lib/assistant-preferences';
 
 interface Message {
   id: string;
@@ -21,6 +24,7 @@ export default function AskPage() {
     },
   ]);
   const [input, setInput] = useState('');
+  const [assistantPreferences, setAssistantPreferences] = useState<AssistantPreferences>(DEFAULT_ASSISTANT_PREFERENCES);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedCitation, setSelectedCitation] = useState<{
     index: number;
@@ -28,7 +32,15 @@ export default function AskPage() {
     sourceTitle?: string;
   } | null>(null);
 
-  const isOpenUiEnabled = process.env.NEXT_PUBLIC_ENABLE_OPENUI !== 'false';
+  useEffect(() => {
+    setAssistantPreferences(readAssistantPreferences());
+    const prompt = new URLSearchParams(window.location.search).get('prompt');
+    if (prompt) setInput(prompt.slice(0, 8_000));
+  }, []);
+
+  // The current renderer is Debo-owned, not the official @openuidev runtime.
+  // Keep this prototype disabled unless explicitly enabled.
+  const isOpenUiEnabled = process.env.NEXT_PUBLIC_ENABLE_OPENUI_GENERATIVE_UI === 'true';
 
   const handleUiAction = async (action: UIActionEvent) => {
     try {
@@ -79,6 +91,7 @@ export default function AskPage() {
             role: m.role,
             content: m.content,
           })),
+          assistantPreferences,
         }),
       });
 
@@ -169,11 +182,22 @@ export default function AskPage() {
               <p className="text-[11px] text-[#5c5c57] font-mono">
                 Source-grounded memory retrieval
               </p>
+              <p className="mt-1 text-[10px] text-[#7b746b]">
+                {assistantPreferences.tone} · {assistantPreferences.responseLength} · {assistantPreferences.format}
+              </p>
             </div>
           </div>
+          <div className="flex items-center gap-3">
+          <Link
+            href="/app/settings/assistant"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#2b5c56] hover:text-[#173e38] transition"
+          >
+            Personalize
+          </Link>
           <div className="flex items-center gap-1 text-[11px] font-mono text-[#2b5c56] bg-[#2b5c56]/10 px-2.5 py-1 rounded-full">
             <CheckCircle className="w-3 h-3" />
-            <span>Verifiable Citations</span>
+            <span>Source citations</span>
+          </div>
           </div>
         </div>
 

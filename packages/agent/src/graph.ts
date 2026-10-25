@@ -1,5 +1,6 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import type { MemoryService } from '@debo/memory';
+import { DEFAULT_ASSISTANT_PREFERENCES, type AssistantPreferences } from '@debo/types';
 import { AgentCheckpointer, MemoryCheckpointer } from './checkpointer';
 import { planNode } from './nodes/plan';
 import { reasonNode } from './nodes/reason';
@@ -63,6 +64,10 @@ export const AgentStateAnnotation = Annotation.Root({
   disclaimerAppended: Annotation<boolean>({
     reducer: (x, y) => (typeof y === 'boolean' ? y : x),
     default: () => false,
+  }),
+  assistantPreferences: Annotation<AssistantPreferences>({
+    reducer: (_current, next) => next ?? DEFAULT_ASSISTANT_PREFERENCES,
+    default: () => DEFAULT_ASSISTANT_PREFERENCES,
   }),
 });
 

@@ -1,3 +1,5 @@
+import { normalizeAssistantPreferences, type AssistantPreferences } from '@debo/types';
+
 export interface AgentMessage {
   role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
@@ -46,6 +48,8 @@ export interface AgentState {
   stepCount: number;
   isInterrupted: boolean;
   disclaimerAppended: boolean;
+  /** User-controlled response presentation; never used for authorization. */
+  assistantPreferences?: AssistantPreferences;
 }
 
 export function createInitialAgentState(params: {
@@ -54,6 +58,7 @@ export function createInitialAgentState(params: {
   userId: string;
   query: string;
   messages?: AgentMessage[];
+  assistantPreferences?: unknown;
 }): AgentState {
   return {
     threadId: params.threadId ?? `th_${crypto.randomUUID().replace(/-/g, '')}`,
@@ -69,5 +74,6 @@ export function createInitialAgentState(params: {
     stepCount: 0,
     isInterrupted: false,
     disclaimerAppended: false,
+    assistantPreferences: normalizeAssistantPreferences(params.assistantPreferences),
   };
 }

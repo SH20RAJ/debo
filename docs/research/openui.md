@@ -39,7 +39,7 @@ A critical architectural distinction must be made between two distinct projects 
 | **License Model** | Permissive (Verified per published npm package: MIT / Apache 2.0) | Apache 2.0 (`github.com/wandb/openui`) |
 | **Debo Recommendation** | **Adopt OpenUI Lang DSL & React Renderer pattern** | **Reject for in-app agent UI rendering** |
 
-Debo strictly integrates the modern **OpenUI Lang** architecture (`@openuidev/*`), completely avoiding raw HTML or arbitrary JSX emission.
+At the inspected `main` revision, Debo does **not** depend on the official `@openuidev/*` packages. It contains a Debo-owned parser/renderer in `packages/ui/src/generative/` that is inspired by allowlisted generative-UI patterns; this is not the official OpenUI Lang runtime. CopilotKit's Open Intelligent UI is also not installed or imported.
 
 ---
 
@@ -154,7 +154,7 @@ Generative UI must be resilient against network interruptions, LLM token truncat
 
 ## 7. Integration Status & Feature Flag Guide
 
-OpenUI Lang integration is currently in the **Evaluation & Specification** stage. No external `@openuidev/*` packages have been installed into `package.json` to preserve monorepo stability until the proof-of-concept gates are met.
+OpenUI Lang integration is currently in the **Evaluation & Specification** stage. The repository uses a custom Debo-owned parser/renderer and has no `@openuidev/*` or CopilotKit Open Intelligent UI dependency. The custom renderer is disabled by default and must not be described as the official OpenUI runtime. No external package will be added until the proof-of-concept, compatibility, license, security and build gates are met.
 
 ### 7.1 Feature Flag Configuration
 When enabled during prototyping, the generative UI renderer will be controlled via environment variables:
