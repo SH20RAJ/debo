@@ -19,6 +19,7 @@ The phase ledger, feature inventory, and earlier verification counts below are h
 - GitHub Actions returned no workflow runs for the base or code commit; the combined status endpoint reported zero status checks. No current-head CI evidence exists.
 
 **Current readiness: NOT VERIFIED.** Approval issuance, atomic one-time approval consumption, real action execution, durable tenant-bound Neon checkpointing, model-backed reasoning, complete multi-store privacy export/purge, full build/test gates, and deployment smoke tests remain release blockers.
+
 ## Current Phase
 **Production Build / Post-Phase-16 Hardening — OpenUI Generative UI & CowAgent Harness Integration Completed**
 
@@ -26,12 +27,7 @@ The phase ledger, feature inventory, and earlier verification counts below are h
 - **Architecture & Specifications**: The documentation inventory includes 18 ADRs, normative specs, contracts, and an OSS integration scorecard. The inventory is not evidence that implementation or production behavior is verified.
 - **Implementation inventory**: Core platform packages and applications are present in source. Presence of integrations does not prove that their real provider operations, failure paths, authorization boundaries, or deployment behavior work end to end.
 - **Historical verification evidence**: Previous status records claim 198 TypeScript tests, 7 Python tests, and 16 package typechecks. These results have not been reproduced against current `main` and are not current verification evidence.
-- **Security Hardening**:
-  - Eliminates all forgeable `key_<workspace>_<user>` strings from MCP gateway and web routes.
-  - Implements cryptographically unforgeable API keys (`debo_live_...`) with SHA-256 hashing, rate limiting, and timing-safe comparison.
-  - Fail-closed deterministic `DeboAuthMiddleware` and `createMcpAuthResolver`.
-  - Non-LLM authority: destructive operations require cryptographically signed human approval interrupts.
-  - Generative UI sanitization: strict Zod schemas, depth limits, and anti-XSS token stripping.
+- **Historical security-hardening inventory (not reverified on current HEAD)**: Earlier records describe hashed API keys, fail-closed auth middleware, non-LLM authority, and generative UI sanitization. The current main change intentionally disables approval resumption and unsupported UI actions until server-owned approval issuance, cryptographic verification, and real executor integration exist. These controls require fresh tests and runtime evidence; this inventory is not proof of production behavior.
 
 ## Phase Ledger & Milestones
 
