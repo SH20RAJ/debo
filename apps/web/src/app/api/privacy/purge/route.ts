@@ -1,26 +1,12 @@
 import { resolveTenantContext } from '@/lib/auth';
-import { getJournalRepository } from '@/lib/db';
 import { apiErrorResponse } from '@/lib/api-error';
-import { NextResponse } from 'next/server';
+import { createPrivacyPurgeUnavailableResponse } from '@/lib/privacy-capabilities';
 
 export async function POST(request: Request) {
   try {
-    const tenantCtx = await resolveTenantContext(request, { requiredRole: 'owner' });
-    const repo = getJournalRepository();
-    const entries = await repo.listEntries(tenantCtx);
-
-    let deletedCount = 0;
-    for (const entry of entries) {
-      const deleted = await repo.deleteEntry(tenantCtx, entry.id);
-      if (deleted) deletedCount++;
-    }
-
-    return NextResponse.json({
-      success: true,
-      workspaceId: tenantCtx.workspaceId,
-      deletedEntries: deletedCount,
-      purgedAt: new Date().toISOString(),
-    });
+    // Keep the endpoint owner-only even while the complete operation is unavailable.
+    await resolveTenantContext(request, { requiredRole: 'owner' });
+    return createPrivacyPurgeUnavailableResponse();
   } catch (error) {
     return apiErrorResponse(error, 'Privacy purge failed');
   }

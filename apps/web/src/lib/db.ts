@@ -42,8 +42,14 @@ class InMemoryJournalStore {
     return this.entries.find(e => e.id === id && e.workspaceId === ctx.workspaceId) || null;
   }
 
-  async listEntries(ctx: { workspaceId: string }, _options?: any) {
-    return this.entries.filter(e => e.workspaceId === ctx.workspaceId);
+  async listEntries(
+    ctx: { workspaceId: string },
+    options: { limit?: number; offset?: number } = {},
+  ) {
+    const entries = this.entries.filter(e => e.workspaceId === ctx.workspaceId);
+    const limit = options.limit ?? 50;
+    const offset = options.offset ?? 0;
+    return entries.slice(offset, offset + limit);
   }
 
   async updateEntry(ctx: { workspaceId: string }, id: string, input: any) {
