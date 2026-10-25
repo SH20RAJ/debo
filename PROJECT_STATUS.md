@@ -112,3 +112,10 @@ The Cloudflare Worker is an edge router, not the app or workflow runtime. Public
 - This candidate branch also contains approval-token hardening and the parameter-hash canonicalization fix. It is still 2 commits behind `main` and must be synchronized after executable verification is available.
 
 **Readiness remains NOT VERIFIED. Keep the branch unmerged.**
+
+
+## Follow-up security audit — approval verifier secret strength (2026-10-25)
+
+Source review found that `signApprovalToken()` rejects secrets shorter than 16 characters, but `verifyApprovalToken()` did not enforce the same minimum. A token signed with an empty or short, attacker-known HMAC key could therefore verify if a caller supplied that weak key. Verification now fails closed before parsing or computing HMAC when the secret is absent or shorter than 16 characters. A regression test constructs correctly signed tokens with empty and short keys to cover the case.
+
+Candidate branch: `audit/approval-gate-hardening-2026-10-25`. The source and test changes are committed, but Bun is unavailable in this environment; the regression test, typecheck, lint, and build have not been executed. GitHub Actions reports no workflow run/status for the current candidate head. This remains unverified and must not be merged until executable checks pass.
