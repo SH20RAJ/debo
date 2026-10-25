@@ -4,6 +4,17 @@
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.
 
+## OpenUI, assistant personalization and dashboard UX — 2026-10-25
+
+- Audited `main` at `c4759e76036982a19e74780f77d59c1261c86714` and committed the cohesive implementation as [`f116ed5409ec32e90acc934e5a7d4ffb2e9a88de`](https://github.com/SH20RAJ/debo/commit/f116ed5409ec32e90acc934e5a7d4ffb2e9a88de).
+- Confirmed `apps/web/package.json`, `packages/ui/package.json`, and `bun.lock` contain no official `@openuidev/*` dependency and no CopilotKit dependency. Ask Debo uses `OpenUiRenderer` from `@debo/ui`, backed by Debo-owned parser code. It is not safe or accurate to describe that code as the official OpenUI Lang runtime or CopilotKit Open Intelligent UI.
+- Corrected `docs/research/openui.md` to record the actual repository state and changed the custom renderer to be disabled by default; it only enables when `NEXT_PUBLIC_ENABLE_OPENUI_GENERATIVE_UI=true`. ADR-0018 remains proposed, with dependency/Poc acceptance gates unresolved.
+- Added typed assistant preferences for warm/direct/professional/casual/reflective tones, concise/balanced/detailed source excerpt counts, and paragraph/bullet formatting. Settings are browser-local today. The preferences reach the current LangGraph route and change deterministic source-excerpt framing/formatting only; they do not change risk classification, authorization, or citation verification.
+- Redesigned the workspace overview with an evidence-first hero, editable suggested prompts, clear journal/library/timeline actions, and personalization entry points. Removed fabricated recent activity and hardcoded operational-health claims.
+- Added preference and agent behavior regression tests. 13 source assertions passed; Bun tests, typecheck, lint, build, Python tests, and smoke tests were not run. Environment: Node v22.16.0, Python 3.13.5, TypeScript 5.8.3 globally available; Bun absent and GitHub DNS resolution failed.
+- Limitation: these settings are not account-synced and the current agent is not model-backed. Preferences control framing and the number/format of exact retrieved excerpts, not fully adaptive prose generation. Official OpenUI/CopilotKit use requires a validated feature-flagged POC before dependency adoption.
+
+
 ## Follow-up privacy lifecycle audit — 2026-10-25
 
 - Rechecked `main` at `dc60edaa8e2648b90171146ea0fcdbad2dc14ea8` before changing the privacy lifecycle. Implementation commit: [`b1934f830fb96e8968ff4c2147c69e0541a42be4`](https://github.com/SH20RAJ/debo/commit/b1934f830fb96e8968ff4c2147c69e0541a42be4).

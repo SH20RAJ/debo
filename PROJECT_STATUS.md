@@ -1,34 +1,29 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25 (agent execution hardening)
+## Current audit override — 2026-10-25 (OpenUI, assistant personalization, dashboard UX)
 
-The phase ledger, feature inventory, and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
+Earlier phase ledgers and test-count claims are historical records, not evidence that current `main` is production-ready.
 
-### Latest main change
-- Audited base `main` at `73d73da1af6806355cde03df8814f1e4e71689a7`.
-- Security implementation commit: `b1e69366c85c0bcda95b3998227f07da7b517ce1` — [fail closed agent approvals and isolate checkpoint state](https://github.com/SH20RAJ/debo/commit/b1e69366c85c0bcda95b3998227f07da7b517ce1).
-- `packages/agent/src/graph.ts`: approval resumption now fails closed and cannot synthesize successful execution until a server-owned pending approval record is cryptographically verified and a registered executor is available.
-- `apps/web/src/app/api/agent/ui-actions/route.ts`: only registered memory-search actions are enabled. Caller-supplied approval token shapes no longer authorize sensitive actions; unsupported actions and citation-inspection claims return HTTP 501 without claiming completion. Memory provider failures return HTTP 503 instead of an empty-success response.
-- `packages/agent/src/checkpointer.ts`: the in-memory adapter rejects cross-workspace thread reuse, validates all history records, and returns defensive copies. This does **not** implement the required durable Neon PostgreSQL checkpointer or user-level access binding.
-- Regression coverage was updated in `packages/agent/tests/agent.test.ts` and added in `apps/web/tests/ui-action-policy.test.ts`. The normative security rules were updated in `docs/specs/security-spec.md`.
+### Latest main implementation
+- Audited the live base ref at `c4759e76036982a19e74780f77d59c1261c86714` before making changes.
+- Implementation commit: `f116ed5409ec32e90acc934e5a7d4ffb2e9a88de` — [personalize grounded answers and refresh workspace dashboard](https://github.com/SH20RAJ/debo/commit/f116ed5409ec32e90acc934e5a7d4ffb2e9a88de).
+- **OpenUI/CopilotKit status:** `apps/web` and `packages/ui` manifests and `bun.lock` contain neither official `@openuidev/*` packages nor CopilotKit packages. `apps/web/src/app/app/ask/page.tsx` imports `OpenUiRenderer` from `@debo/ui`; its parser is Debo-owned code under `packages/ui/src/generative/`. This is a custom renderer inspired by generative-UI patterns, not the official OpenUI Lang runtime or CopilotKit Open Intelligent UI. ADR-0018 remains proposed; external dependencies have not been added.
+- The custom renderer is now opt-in via `NEXT_PUBLIC_ENABLE_OPENUI_GENERATIVE_UI=true`; without that explicit flag, Ask Debo uses the safe text fallback. No arbitrary HTML/runtime was added.
+- Added a normalized, closed-enumeration assistant preference contract for five tones, three response depths, and paragraph/bullet formats. Preferences flow from Ask Debo to the graph and change the deterministic retrieval response's framing and bounded count/format of exact memory excerpts. Citation values remain unverified until the existing validator runs; tone settings never alter authorization or action-risk decisions.
+- Added `/app/settings/assistant` with accessible tone/depth/format controls, preview, reset, and automatic browser-local saving. The dashboard now offers clear Journal/Library/Timeline destinations, editable suggested prompts, personalization entry points, and a warm-paper/forest layout. It no longer presents fabricated recent activity or hardcoded 'All Services Operational' health.
+- Preferences are stored in this browser only, not persisted to the user's account or synchronized between devices. The current agent still uses deterministic retrieval/excerpt framing, not a model-backed reasoning node; deep stylistic adaptation is not yet implemented.
+- Added regression tests: `packages/agent/tests/assistant-personalization.test.ts` and `apps/web/tests/assistant-preferences.test.ts`.
 
-### Verification evidence for this update
-- Source-level assertions on the generated patch passed: 9 checks covering policy dispatch, removal of prefix/length approval validation, removal of generic fake-success responses, provider outage handling, fail-closed approval resumption, defensive checkpoint copies, tenant-boundary regression coverage, and security-spec alignment.
-- Tests, typechecking, lint, build, Python tests, and deployment smoke tests were **not run**. Node.js `v22.16.0` and Python `3.13.5` are available; Bun is absent.
-- Local `git ls-remote` still fails because the environment cannot resolve `github.com`. Changes were committed through the connected GitHub API and the `main` ref was confirmed to advance to the code commit above.
-- GitHub Actions returned no workflow runs for the base or code commit; the combined status endpoint reported zero status checks. No current-head CI evidence exists.
+### Verification status
+- 13 patch-level source assertions passed before commit, covering bounded preference parsing, graph/state wiring, tone/depth/format behavior, action-risk independence, local storage, chat route propagation, disabled-by-default custom renderer, non-fabricated dashboard status, and OpenUI documentation truthfulness.
+- Environment recheck: Node.js `v22.16.0`, Python `3.13.5`, and global TypeScript `5.8.3` are available; Bun is absent. `git ls-remote https://github.com/SH20RAJ/debo.git HEAD` failed because DNS could not resolve `github.com`.
+- The new regression tests, typecheck, lint, build, Python tests, and browser/smoke tests have **not** been executed. Do not treat source assertions as test/build passes.
+- Official OpenUI packages and CopilotKit are intentionally not installed: ADR-0018 requires a bounded POC, license/security/compatibility review, adversarial tests, and reproducible build gates before accepting the dependency.
 
-### Latest privacy lifecycle change — 2026-10-25
-- Implementation commit: `b1934f830fb96e8968ff4c2147c69e0541a42be4` — [fail closed on incomplete workspace purge](https://github.com/SH20RAJ/debo/commit/b1934f830fb96e8968ff4c2147c69e0541a42be4).
-- Found that the journal export called `listEntries()` without pagination options even though the database repository defaults to 50 rows. The export now pages through journal entries and labels its payload `exportScope.completeness: "partial"`, explicitly listing stores it does not include.
-- Found that the purge endpoint deleted journal rows only, then reported success while raw R2 objects, non-journal PostgreSQL data, Supermemory records, and connected-provider data could remain. The owner-only endpoint now returns HTTP 501 with `PRIVACY_PURGE_UNAVAILABLE` and performs no deletion until a complete cross-store workflow exists. The settings UI reflects both limitations.
-- Added `apps/web/tests/privacy-capabilities.test.ts` for pagination, partial-scope metadata, purge refusal, route wiring, and in-memory pagination. Seven patch-level source assertions passed. Bun tests, typecheck, lint, build, and smoke tests were not run; no runtime test pass is claimed.
-- At inspection, this commit had zero GitHub status checks and zero check runs.
-
-**Current readiness: NOT VERIFIED.** Approval issuance, atomic one-time approval consumption, real action execution, durable tenant-bound Neon checkpointing, model-backed reasoning, complete multi-store privacy export/purge, full build/test gates, and deployment smoke tests remain release blockers.
+**Current readiness: NOT VERIFIED.** Full test/build/CI verification, model-backed reasoning, account-synced preferences, official OpenUI POC acceptance, durable tenant-bound Neon checkpointing, canonical approval issuance/execution, and complete multi-store privacy export/purge remain release blockers.
 
 ## Current Phase
-**Production Build / Post-Phase-16 Hardening — OpenUI Generative UI & CowAgent Harness Integration Completed**
+**Production Build / Post-Phase-16 Hardening — OpenUI Lang evaluation and dashboard/personalization iteration (official OpenUI POC not accepted)**
 
 ## Overall Progress
 - **Architecture & Specifications**: The documentation inventory includes 18 ADRs, normative specs, contracts, and an OSS integration scorecard. The inventory is not evidence that implementation or production behavior is verified.
@@ -85,6 +80,6 @@ Current critical gaps that remain after the latest main commit:
 ## Last Updated
 - **Date**: 2026-10-25
 - **Branch**: `main`
-- **Recorded baseline verification command**: `bun test && bun run test:python && bun run typecheck`
+- **Historical baseline verification command**: `bun test && bun run test:python && bun run typecheck` (not re-run against current `main`)
 - **Historical baseline result**: Prior records claim 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 package typechecks, and a Next.js build across 22 routes; none of these results was reproduced against the current head during this audit.
-- **Current readiness**: **NOT VERIFIED — the latest main commit disables unimplemented approval/UI actions and hardens in-memory checkpoint isolation, but full tests/build gates and deployment smoke tests have not run. Durable approval issuance/execution and Neon checkpoint persistence remain incomplete. See the current audit override above.**
+- **Current readiness**: **NOT VERIFIED — the latest main commits include guarded UI action execution, in-memory checkpoint isolation, custom renderer opt-in, assistant preference controls, and a dashboard redesign. No current build/test gates or deployment smoke tests have passed in this audit. Model-backed reasoning, official OpenUI POC acceptance, account-synced preferences, durable approval/checkpoint workflows, and full privacy export/purge remain incomplete. See the current audit override above.**
