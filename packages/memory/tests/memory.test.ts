@@ -295,4 +295,74 @@ describe('@debo/memory subsystem', () => {
       }
     }
   });
+  it('bounds Supermemory response bodies by actual bytes even when Content-Length is absent or inaccurate', async () => {
+    const maxBytes = 2 * 1024 * 1024;
+    const declaredOversize = new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      fetchFn: async () => new Response('{}', {
+        status: 200,
+        headers: { 'content-length': String(maxBytes + 1) },
+      }),
+    });
+    await expect(declaredOversize.search(contextA, { query: 'memory' }))
+      .rejects.toThrow(/response exceeded the 2097152-byte limit/);
+
+    const oversizedChunk = new TextEncoder().encode('x'.repeat(maxBytes + 1));
+    const streamedBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(oversizedChunk);
+        controller.close();
+      },
+    });
+    const streamedOversize = new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      fetchFn: async () => new Response(streamedBody, { status: 200 }),
+    });
+    await expect(streamedOversize.search(contextA, { query: 'memory' }))
+      .rejects.toThrow(/response exceeded the 2097152-byte limit/);
+  });
+
+  it('rejects overlong Supermemory queries before making a provider request', async () => {
+    let calls = 0;
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      fetchFn: async () => {
+        calls += 1;
+        return new Response(JSON.stringify({ results: [] }), { status: 200 });
+      },
+    });
+    await expect(adapter.search(contextA, { query: 'q'.repeat(2049) }))
+      .rejects.toThrow(/at most 2048 characters/);
+    expect(calls).toBe(0);
+  });
+
+  it('rejects provider result collections that exceed the requested search limit', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      fetchFn: async () => new Response(JSON.stringify({
+        results: [
+          { id: 'doc_1', memory: 'first result' },
+          { id: 'doc_2', memory: 'second result' },
+        ],
+      }), { status: 200 }),
+    });
+    await expect(adapter.search(contextA, { query: 'memory', limit: 1 }))
+      .rejects.toThrow(/more results than requested/);
+  });
+
+  it('attaches a finite timeout signal to provider requests', async () => {
+    let signal: AbortSignal | undefined;
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      fetchFn: async (_url, init) => {
+        signal = init?.signal as AbortSignal | undefined;
+        return new Response(JSON.stringify({ results: [] }), { status: 200 });
+      },
+    });
+    await adapter.search(contextA, { query: 'memory' });
+    expect(signal).toBeDefined();
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal?.aborted).toBe(false);
+  });
+
 });

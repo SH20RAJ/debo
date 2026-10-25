@@ -25,9 +25,57 @@ function requireRecord(value: unknown, label: string): JsonRecord {
   if (!isRecord(value)) throw new Error('Supermemory returned an invalid ' + label + ' response shape.');
   return value;
 }
+const MAX_PROVIDER_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_SEARCH_QUERY_LENGTH = 2048;
+const PROVIDER_REQUEST_TIMEOUT_MS = 15_000;
+
 async function parseJsonBody(response: Response, operation: string): Promise<unknown> {
-  try { return await response.json(); }
-  catch { throw new Error('Supermemory ' + operation + ' returned invalid JSON.'); }
+  const declaredLengthHeader = response.headers.get('content-length');
+  if (declaredLengthHeader !== null) {
+    const declaredLength = Number(declaredLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_PROVIDER_RESPONSE_BYTES) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error('Supermemory ' + operation + ' response exceeded the ' + MAX_PROVIDER_RESPONSE_BYTES + '-byte limit.');
+    }
+  }
+
+  if (!response.body) throw new Error('Supermemory ' + operation + ' returned invalid JSON.');
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_PROVIDER_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error('Supermemory ' + operation + ' response exceeded the ' + MAX_PROVIDER_RESPONSE_BYTES + '-byte limit.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error('Supermemory ' + operation + ' returned invalid UTF-8.');
+  }
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error('Supermemory ' + operation + ' returned invalid JSON.');
+  }
 }
 function requireNonEmptyString(value: unknown, label: string): string {
   if (typeof value !== 'string' || !value.trim()) throw new Error('Supermemory response is missing a valid ' + label + '.');
@@ -106,6 +154,7 @@ export class SupermemoryAdapter implements MemoryProvider {
       {
         method: 'POST',
         headers: this.getHeaders(),
+        signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
         body: JSON.stringify({
           content: params.content,
           id: requestedId,
@@ -158,12 +207,16 @@ export class SupermemoryAdapter implements MemoryProvider {
     if (typeof params.query !== 'string' || !params.query.trim()) {
       throw new Error('Supermemory search requires a non-empty query.');
     }
+    if (params.query.length > MAX_SEARCH_QUERY_LENGTH) {
+      throw new Error('Supermemory search query must be at most ' + MAX_SEARCH_QUERY_LENGTH + ' characters.');
+    }
     const response = await this.fetch(
       this.baseUrl + '/ns/' + encodeURIComponent(namespace) +
         '/search?searchMode=hybrid&limit=' + encodeURIComponent(limit),
       {
         method: 'POST',
         headers: this.getHeaders(),
+        signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
         body: JSON.stringify({ query: params.query }),
       },
     );
@@ -174,6 +227,9 @@ export class SupermemoryAdapter implements MemoryProvider {
     if (Array.isArray(body)) items = body;
     else if (isRecord(body) && Array.isArray(body.results)) items = body.results;
     else throw new Error('Supermemory search returned an invalid results collection.');
+    if (items.length > limit) {
+      throw new Error('Supermemory search returned more results than requested.');
+    }
 
     const observedAt = new Date().toISOString();
     return items.map((value, index) => {
@@ -226,6 +282,7 @@ export class SupermemoryAdapter implements MemoryProvider {
       {
         method: 'POST',
         headers: this.getHeaders(),
+        signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
         body: JSON.stringify({}),
       },
     );
@@ -267,6 +324,7 @@ export class SupermemoryAdapter implements MemoryProvider {
       {
         method: 'DELETE',
         headers: this.getHeaders(),
+        signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
         body: JSON.stringify({ ids: [safeId] }),
       },
     );
@@ -294,6 +352,7 @@ export class SupermemoryAdapter implements MemoryProvider {
       {
         method: 'PATCH',
         headers: this.getHeaders(),
+        signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
         body: JSON.stringify({ content: updates.content, metadata: updates.metadata }),
       },
     );
