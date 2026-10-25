@@ -21,7 +21,7 @@ describe('DeboWorker service', () => {
 
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.status).toBe('healthy');
+    expect(body.status).toBe('alive');
     expect(body.service).toBe('debo-worker');
   });
 
