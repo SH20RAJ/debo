@@ -1,3 +1,15 @@
+## Comprehensive production gap inventory and safe boundary hardening — 2026-10-25
+
+- Reviewed live main at [071d81550ef1afed8619e957611fc7dcec8aa185](https://github.com/SH20RAJ/debo/commit/071d81550ef1afed8619e957611fc7dcec8aa185). The [production completion checklist](./production-completion-checklist.md) is the durable cross-run gap ledger.
+- Supermemory previously accepted malformed JSON as empty objects/lists, generated successful-looking IDs for missing provider IDs, invented high default confidence/scores, trusted loose metadata/timestamps, returned a fabricated profile on outage, exposed provider error bodies, and accepted arbitrary URLs as bearer-token destinations.
+- The adapter now validates request bounds, URL origin, response shape, canonical IDs/content, memory types, score/confidence ranges, timestamps and profile entries. Invalid payloads fail closed, provider body text is not echoed and unknown confidence/score is conservatively represented.
+- scripts/pull-verify-deploy.sh now refuses non-main and dirty checkouts, refuses divergent/local-only histories, synchronizes only fast-forward, runs broad quality gates and skips deployment unless DEBO_DEPLOY_GATEWAY=1 is explicitly set.
+- Public static gateway docs no longer claim live health, zero hallucinations or exact-zero tenant leakage under fuzzing. Regression tests were added for provider errors and unsupported public claims.
+- Environment: Node v22.16.0, Python 3.13.5; Bun unavailable; local GitHub DNS resolution fails. The reviewed base had no reported combined status checks. No tests/typecheck/lint/build/Python/browser/deployment smoke tests were executed locally. Added tests are authored but unexecuted.
+- **Readiness remains NOT VERIFIED.** Durable approvals/actions, transactional Neon checkpointing, model-backed reasoning/citation evals, full multi-store privacy lifecycle, end-to-end auth/tenant tests, CI and actual deployment evidence remain open.
+
+---
+
 # Production Build & Security Audit — 2026-10-25
 
 ## Current audit override — synthetic approval and fake executor regression

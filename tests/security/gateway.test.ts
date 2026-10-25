@@ -93,6 +93,26 @@ describe("gateway upstream routing", () => {
     expect(html).not.toContain("Building Debo: Private Memory OS Architecture");
   });
 
+  it("does not present static documentation as live health or readiness evidence", async () => {
+    const response = await gateway.fetch(new Request("https://docs.debo.life/"), {});
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain("Deployment verification");
+    expect(html).toContain("does not verify CI status");
+    expect(html).not.toContain("200 OK (Workflow Engine)");
+    expect(html).not.toContain("Live Service Mesh & Health Status");
+  });
+
+  it("does not claim zero hallucinations or unmeasured cross-tenant fuzzing results", async () => {
+    const response = await gateway.fetch(new Request("https://debo.life/"), {});
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain("not a zero-hallucination guarantee");
+    expect(html).toContain("remains a release gate");
+    expect(html).not.toContain("Zero Hallucinations Guarantee");
+    expect(html).not.toContain("0.00% under fuzzing");
+  });
+
   it("returns 404 for an unknown host", async () => {
     const response = await gateway.fetch(
       new Request("https://unrecognized.example.com/"),

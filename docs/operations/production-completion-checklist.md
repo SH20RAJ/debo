@@ -1,0 +1,161 @@
+# Debo Production Completion Checklist
+
+This is the persistent gap ledger to revisit on every production-audit run. It does not claim the repository is complete. Source presence, tests authored, tests executed, CI results, deployment health, and production evidence are different levels of proof.
+
+## Status vocabulary
+- [ ] Not implemented or not verified.
+- [x] Source/documentation change implemented, but the relevant gates have not necessarily passed.
+- [v] Verified with recorded commands/results and exact commit/CI evidence.
+- [!] Blocked by external configuration, provider access, permissions, unavailable runtime or unresolved design.
+- [~] Superseded; link the replacement.
+Never promote an item to [v] because a commit exists, tests were authored, or a service returned HTTP 200.
+
+## Mandatory per-run audit protocol
+- [ ] Fetch the live main ref and recent commit history before editing.
+- [ ] Compare current main diffs/tree with the prior audit; do not repeat completed work without new evidence.
+- [ ] Read AGENTS.md, architecture, relevant ADRs, specs/contracts, research, roadmap/backlog/Definition of Done, PROJECT_STATUS.md and latest audit report.
+- [ ] Recheck Node/Bun/Python versions, lockfile/package manager, GitHub connectivity, Actions runs and commit status checks.
+- [ ] Map each requirement to code, tests, CI and deployed evidence; distinguish partial, implemented-unverified, blocked and verified.
+- [ ] Select a bounded high-risk slice; retain auth/tenant protections; add adversarial regression tests; run all available gates.
+- [ ] Update this checklist, PROJECT_STATUS.md and the audit report with exact reviewed base and factual verification results.
+- [ ] Make one cohesive commit directly on main when ready; never force-push, commit secrets, contact anyone or imply deployment without evidence.
+- [ ] Re-read main and commit metadata after writes; recheck resulting workflow/check state.
+
+## P0 — Build, test and release reproducibility
+- [ ] Install dependencies with pinned Bun using the frozen lockfile.
+- [ ] Run root-level security tests and workspace tests; prove root test directories are included in CI/Turbo.
+- [ ] Run document-worker Python tests using the pinned interpreter/dependencies.
+- [ ] Pass gateway and all-workspace TypeScript typechecks.
+- [ ] Pass formatting/lint on all relevant source and configuration files.
+- [ ] Build all workspaces/apps from a clean checkout with validated environment fixtures.
+- [ ] Obtain completed CI for the exact release SHA; expose failed, cancelled and skipped jobs clearly.
+- [ ] Require branch protection/status checks where permissions allow; document permission blockers.
+- [ ] Add dependency vulnerability, license-policy, secret-scanning, lockfile-reproducibility, SBOM and provenance gates.
+- [ ] Execute authenticated browser smoke tests for auth, onboarding, workspace switching, journal, upload/process, Ask Debo, citations, settings, privacy controls and errors.
+- [ ] Associate actual runtime health with exact deployed SHA; gateway health alone does not prove product readiness.
+- [ ] Document/test rollback and roll-forward; failed gates must stop deployment and prevent success banners.
+
+## P0 — Authentication, authorization and tenant isolation
+- [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.
+- [ ] Prove caller-controlled body/query/header workspace/user IDs cannot override verified session/API-key identity or canonical membership.
+- [ ] Verify Better Auth session expiration/rotation/revocation, cookie attributes, CSRF for mutations, origin checks, logout and API-key hashing/rotation.
+- [ ] Prove every workspace SQL query, vector lookup, storage key, cache, checkpoint, connector and workflow is tenant-bound before access.
+- [ ] Test owner/admin/member/guest/viewer capabilities for every protected read and mutation.
+- [ ] Add IDOR, guessed-ID, forged-tenant, stale-membership, thread collision, provider metadata mismatch and concurrent workspace-switch tests.
+- [ ] Enforce server-side rate limits, payload/page ceilings, budgets and plan quotas.
+- [ ] Review upstream allowlists, SSRF/DNS rebinding, proxy headers, redirects, CORS and cross-origin credential leakage.
+- [ ] Prevent private source text, secrets and third-party tokens from leaking into logs, errors, traces, source maps or client bundles.
+
+## P0 — Approval lifecycle and real action execution
+- [ ] Add canonical Neon approval records with server-generated IDs, user/workspace/action/risk binding, canonical parameter hash, expiry, state and audit metadata.
+- [ ] Issue approval IDs only after deterministic authorization and durable persistence.
+- [ ] Cryptographically bind approval to user, workspace, registered action, risk tier, exact parameters, record ID and expiry.
+- [ ] Atomically consume approval exactly once before side effects; reject replay, expiry, altered parameters and concurrent double consumption.
+- [ ] Implement registered server-side executors with strict runtime schemas, server-owned risk classification and connection/role checks.
+- [ ] Add idempotency/reconciliation for retries and upstream timeout/unknown-result cases to prevent duplicate external effects.
+- [ ] Audit issue, approve/reject/expire, execution start/result, retry, compensation and terminal failure as immutable records.
+- [ ] Test forged IDs/tokens, risk downgrade, role mismatch, replay, expiry, concurrency and partial provider failure.
+- [x] Keep unimplemented sensitive actions fail-closed; never synthesize approvals, fake handlers or false success.
+- [ ] Keep external/destructive writes disabled until the approval, executor, audit, idempotency and adversarial gates pass.
+
+## P0 — Agent reasoning, durable checkpoints and citations
+- [ ] Replace the default in-memory LangGraph checkpointer with transactional Neon checkpointing bound to canonical user/workspace/thread identity.
+- [ ] Define checkpoint schema, concurrency, retention, recovery and authorization; test restart, interruption, collisions and cross-tenant reuse.
+- [ ] Implement a real model-backed reasoning node with approved provider config, schema validation, bounded retries/timeouts and token/cost budgets.
+- [ ] Keep permissions outside model authority; treat user, document, connector and retrieved-memory text as untrusted prompt-injection-capable input.
+- [ ] Verify factual claims against canonical source/chunk IDs and exact provenance, not merely ID existence or similarity scores.
+- [ ] Create versioned citation evals for missing/wrong sources, quote mismatch, temporal/conflicting facts, retrieval misses and prompt injection.
+- [ ] Measure citation precision/recall, unsupported-claim rate, retrieval quality, latency and cost; never promise zero hallucinations.
+- [ ] Enforce graph step limits, cancellation and budgets; redact sensitive content from telemetry.
+- [ ] Keep assistant settings labeled browser-local/framing-only until model reasoning and canonical account-synced persistence exist.
+
+## P0 — Memory provider and canonical data
+- [x] Reject malformed Supermemory responses, missing IDs/content, invalid types/scores/timestamps and malformed profile structures.
+- [x] Do not invent successful provider IDs or high confidence/score; unknown values are treated conservatively.
+- [x] Surface provider/JSON/schema errors instead of false empty results or fabricated profiles; do not echo response bodies.
+- [x] Require a credential-free HTTPS origin and bounded search limits before sending bearer credentials.
+- [ ] Execute memory adapter tests for valid, malformed, partial, timeout, 4xx/5xx, invalid metadata/scores/timestamps and tenant edge cases.
+- [ ] Verify current Supermemory API/auth/payload against primary docs and a controlled non-production tenant.
+- [ ] Keep Neon authoritative for business/provenance data; provider indexes must be reproducible derived state.
+- [ ] Make remember/update/forget idempotent and reconcile partial provider failure without duplicate/stale records.
+- [ ] Prove every provider call remains workspace-scoped and reject inconsistent provider tenant/source metadata.
+- [ ] Propagate source deletion across Neon/R2/provider indexes and verify documented purge timing.
+- [ ] Ensure process-local degraded memory is never treated as durable production storage.
+
+## P0 — Privacy, export and erasure
+- [ ] Replace partial journal-only export with versioned/resumable export of required PostgreSQL records, provenance, original R2 objects and memory relations.
+- [ ] Explicitly disclose provider/third-party exclusions; never call a partial export complete.
+- [ ] Include schema version, stable IDs, pagination cursor, checksums/integrity manifest, error report and resume support.
+- [ ] Implement durable deletion jobs with idempotency, retries, compensation, audit and terminal failure visibility.
+- [ ] Purge Neon, R2, Supermemory, checkpoints, workflow state, caches and supported connected-provider records.
+- [ ] Recheck owner permission/confirmation and tenant-bound keys for destructive privacy operations.
+- [ ] Never return purge success after partial failures; provide retryable partial-failure status.
+- [ ] Test provider outage, pagination truncation, duplicate events, partial object deletion, concurrent writes and restart/retry.
+- [ ] Implement/test Private Mode so conversation content never enters long-term memory or persistent tables.
+- [ ] Document retention/deletion limits for logs, traces, backups and provider caches.
+
+## P1 — Ingestion, storage and document worker
+- [ ] Enforce server-side size/type/content-signature policy and defend against oversized/archive-bomb input.
+- [ ] Verify server-derived tenant-bound R2 keys, private bucket access and signed URL lifetime no longer than 15 minutes.
+- [ ] Confirm uploaded object presence, expected size/checksum and canonical source record before success.
+- [ ] Complete processing dispatch, typed failures, retry, idempotency, cancellation, user-visible retry and orphan cleanup.
+- [ ] Validate TS/Python worker contracts at runtime and authenticate internal worker calls.
+- [ ] Defend against private/link-local/loopback IPv4/IPv6, unsafe schemes, DNS rebinding and redirect-based SSRF.
+- [ ] Preserve PDF page/bounding-box, audio timecode, text offsets, email/message IDs and canonical web URL/segment provenance.
+- [ ] Test malformed/large documents, OCR errors, timeouts, worker crashes, missing objects and partial processing.
+- [ ] Verify raw-source retention/cleanup when ingestion or account deletion fails.
+
+## P1 — Workflows, events and connectors
+- [ ] Verify deployed Trigger.dev 4.x use and remove stale v3 references from active code/specs.
+- [ ] Require versioned runtime-validated event envelopes, tenant IDs, correlation IDs and bounded payloads.
+- [ ] Enforce idempotency keys and causal ordering; test replay/duplicate delivery.
+- [ ] Add bounded retry/backoff, dead-letter visibility, cancellation, compensation, operator repair and alerting.
+- [ ] Keep third-party OAuth tokens in approved vaults/encrypted storage, never plaintext product tables.
+- [ ] Verify connector ownership/status and workspace/user identity on each external call.
+- [ ] Keep external writes blocked until approval/audit gates exist.
+- [ ] Handle upstream 401/403 with connection state update and safe re-authentication.
+- [ ] Test stale cursors, duplicate/partial batches, outages, revoked credentials and timeout recovery.
+
+## P1 — MCP, gateway and deploy safety
+- [ ] Verify official pinned MCP SDK/protocol, Streamable HTTP and stdio implementations.
+- [ ] Test real auth/tenant/capability/rate/output limits and audit for every MCP tool/resource.
+- [ ] Validate MCP response contracts and ensure provider errors never masquerade as successful empties.
+- [x] Replace static gateway 200 OK health claims with a non-monitor notice.
+- [x] Remove unmeasured zero-hallucination and exact-zero tenant-fuzzing claims.
+- [x] Require main/clean/fast-forward sync, broad gates and explicit deployment opt-in in deploy wrapper.
+- [ ] Add shell integration tests for wrong branch, dirty tree, divergent history, failed gates and proof deployment is skipped.
+- [ ] Verify real origins, TLS, redirects/cache policy, proxy loops and service health after authorized deployment.
+- [ ] Match every live health/deployment report to the exact deployed source SHA.
+
+## P1 — UI, generative UI and product claims
+- [ ] Audit responsive layout and WCAG 2.1 AA keyboard/contrast/screen-reader/reduced-motion behavior from mobile to ultrawide.
+- [ ] Verify citations open authentic sources and highlight exact quotes/pages/timecodes; remove mock previews.
+- [ ] Keep the custom generative renderer disabled by default until allowlist/Zod, malformed stream, XSS, truncation and accessibility tests pass.
+- [ ] Complete bounded OpenUI Lang + AG-UI + Debo-design-system POC with license/compatibility/security review before ADR-0018 acceptance.
+- [ ] Do not add OpenUI/CopilotKit packages without accepted ADR and reproducible proof-of-concept gates.
+- [ ] Add account-synced preferences only after canonical schema/migration/API authorization exists.
+- [ ] Verify loading, empty, offline and error paths; blocked actions never appear successful.
+- [ ] Remove hardcoded activity, benchmark, health and readiness statements lacking evidence.
+
+## P1 — Plans, quotas and schema
+- [ ] Enforce plan quotas in authenticated APIs/transactions, not only in UI.
+- [ ] Test workspace/member/API-key limits, per-plan connector gates, rate limits and concurrent quota races.
+- [ ] Audit workspace tables for tenant foreign keys, indexes, timestamps, uniqueness and cascade behavior.
+- [ ] Reconcile ID prefix/schema conventions with data spec or document accepted exceptions.
+- [ ] Verify repeatable migrations against clean PostgreSQL and a safe upgrade/rollback strategy.
+
+## P2 — Observability, recovery and assurance
+- [ ] Propagate request/trace/workspace/agent/tool/workflow IDs across web, graph, workers, MCP and providers.
+- [ ] Verify OTel/LangSmith/Sentry without leaking secrets or private source/prompt content.
+- [ ] Define SLOs/alerts for request errors, provider outages, queue backlogs, privacy jobs and failed actions.
+- [ ] Test PostgreSQL backup restoration, R2 retention/versioning, key rotation and RPO/RTO.
+- [ ] Run disaster-recovery and provider-outage drills; document operator repair/reconciliation.
+- [ ] Complete dependency/license/secret scans, threat review and privacy retention review before production claims.
+
+## Run log — 2026-10-25
+- Reviewed base main: 071d81550ef1afed8619e957611fc7dcec8aa185.
+- Read governing instructions, architecture, ADR-0001–ADR-0018, applicable specs/contracts, roadmap/backlog/DoD, project status and audit report.
+- Environment: Node v22.16.0 and Python 3.13.5 available; Bun absent; local GitHub DNS resolution fails.
+- Base combined status query returned no reported checks. Workflow-run count for the base has not yet been established.
+- Source and regression test changes in this round are authored but not runtime-tested; test/typecheck/lint/build/Python/browser/deploy gates have not run locally.
+- Production readiness remains NOT VERIFIED.

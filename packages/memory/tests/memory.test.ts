@@ -173,6 +173,57 @@ describe('@debo/memory subsystem', () => {
     expect(requests.some(r => r.url.includes('/memories') && r.method === 'DELETE')).toBe(true);
   });
 
+  it('rejects malformed successful Supermemory search responses instead of returning false empty results', async () => {
+    const invalidBodies = [
+      'not-json',
+      JSON.stringify({ unexpected: [] }),
+      JSON.stringify({ results: [{ id: 'doc_missing_content' }] }),
+      JSON.stringify({ results: [{ id: 'doc_bad_score', content: 'A valid memory', similarity: 1.5 }] }),
+    ];
+    for (const body of invalidBodies) {
+      const adapter = new SupermemoryAdapter({
+        apiKey: 'sm_test_key',
+        fetchFn: async () => new Response(body, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      });
+      await expect(adapter.search(contextA, { query: 'memory' })).rejects.toThrow();
+    }
+  });
+
+  it('does not fabricate a persisted memory ID when a successful provider write omits it', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      fetchFn: async () => new Response(JSON.stringify({ status: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    });
+    await expect(adapter.remember(contextA, { content: 'A write with no canonical ID' }))
+      .rejects.toThrow(/remember.id/);
+  });
+
+  it('surfaces profile provider failures without leaking response bodies', async () => {
+    const adapter = new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      fetchFn: async () => new Response('sensitive provider detail', { status: 503 }),
+    });
+    let message = '';
+    try { await adapter.profile(contextA); }
+    catch (error) { message = error instanceof Error ? error.message : String(error); }
+    expect(message).toBe('Supermemory profile failed (503).');
+    expect(message).not.toContain('sensitive provider detail');
+  });
+
+  it('rejects non-HTTPS Supermemory origins before sending authorization credentials', () => {
+    expect(() => new SupermemoryAdapter({
+      apiKey: 'sm_test_key',
+      baseUrl: 'http://attacker.example',
+      fetchFn: async () => new Response(''),
+    })).toThrow(/HTTPS origin/);
+  });
+
   it('surfaces provider failures instead of claiming volatile fallback writes were saved', async () => {
     const failingProvider = {
       name: 'failing_primary',

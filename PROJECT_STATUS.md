@@ -1,3 +1,16 @@
+## Current audit override — persistent production checklist and trust-boundary hardening (2026-10-25)
+
+- Rechecked live main before editing at [071d81550ef1afed8619e957611fc7dcec8aa185](https://github.com/SH20RAJ/debo/commit/071d81550ef1afed8619e957611fc7dcec8aa185).
+- Added [the production completion checklist](docs/operations/production-completion-checklist.md) to track recurring per-run audit steps and open P0/P1/P2 gaps. It separates implementation from verification.
+- Hardened the Supermemory adapter: malformed success payloads, missing provider IDs/content, invalid enums/scores/timestamps/profile shapes and invalid limits fail closed. Provider response bodies are not echoed, missing score/confidence is conservative, profile failures no longer fabricate a successful fallback profile, and the base URL must be a credential-free HTTPS origin.
+- Hardened scripts/pull-verify-deploy.sh with main-only and clean-worktree guards, fast-forward-only synchronization, frozen-lockfile installation, broad quality gates and explicit gateway deployment opt-in.
+- Removed unsupported static gateway health, zero-hallucination and unmeasured tenant-fuzzing claims; added regression tests for public wording and memory provider error handling.
+- Environment: Node v22.16.0 and Python 3.13.5 are available; Bun is absent. Local git ls-remote fails because GitHub DNS cannot resolve. The reviewed base had no reported combined status checks. No test/typecheck/lint/build/Python/browser/deployment gate has been executed in this environment.
+- Implementation and tests are authored, not runtime verified. **Current readiness: NOT VERIFIED.**
+- Remaining release blockers include durable approval issuance and atomic consumption, idempotent real action executors and audit, tenant-bound Neon checkpointing, model-backed reasoning/citation evals, full multi-store privacy export/purge, and end-to-end auth/tenant evidence.
+
+---
+
 # Debo Project Status Dashboard
 
 ## Current audit override — 2026-10-25 (remove synthetic approval issuance)

@@ -15,11 +15,51 @@ export interface SupermemoryConfig {
   fetchFn?: FetchFunction;
 }
 
-/**
- * SupermemoryAdapter
- * Production implementation of MemoryProvider for Supermemory.
- * Performs real provider HTTP API operations with workspace-scoped containerTags.
- */
+type JsonRecord = Record<string, unknown>;
+const MEMORY_TYPES = new Set<Memory['type']>(['semantic', 'episodic', 'declarative', 'procedural']);
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function requireRecord(value: unknown, label: string): JsonRecord {
+  if (!isRecord(value)) throw new Error('Supermemory returned an invalid ' + label + ' response shape.');
+  return value;
+}
+async function parseJsonBody(response: Response, operation: string): Promise<unknown> {
+  try { return await response.json(); }
+  catch { throw new Error('Supermemory ' + operation + ' returned invalid JSON.'); }
+}
+function requireNonEmptyString(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !value.trim()) throw new Error('Supermemory response is missing a valid ' + label + '.');
+  return value.trim();
+}
+function optionalProbability(value: unknown, label: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error('Supermemory response contains an invalid ' + label + '.');
+  }
+  return value;
+}
+function memoryType(value: unknown, label: string): Memory['type'] {
+  if (value === undefined) return 'semantic';
+  if (typeof value !== 'string' || !MEMORY_TYPES.has(value as Memory['type'])) {
+    throw new Error('Supermemory response contains an invalid ' + label + '.');
+  }
+  return value as Memory['type'];
+}
+function providerMetadata(value: unknown, label: string): JsonRecord {
+  if (value === undefined) return {};
+  if (!isRecord(value)) throw new Error('Supermemory returned invalid metadata for ' + label + '.');
+  return value;
+}
+function providerTimestamp(value: unknown, label: string, observedAt: string): string {
+  if (value === undefined) return observedAt;
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) {
+    throw new Error('Supermemory response contains an invalid ' + label + '.');
+  }
+  return new Date(value).toISOString();
+}
+
 export class SupermemoryAdapter implements MemoryProvider {
   public readonly name = 'supermemory';
   public readonly apiKey: string;
@@ -27,215 +67,262 @@ export class SupermemoryAdapter implements MemoryProvider {
   private readonly fetch: FetchFunction;
 
   constructor(config: SupermemoryConfig) {
-    if (!config.apiKey) {
+    if (typeof config.apiKey !== 'string' || !config.apiKey.trim()) {
       throw new Error('SupermemoryAdapter requires a valid apiKey.');
     }
-    this.apiKey = config.apiKey;
-    this.baseUrl = (config.baseUrl || 'https://api.supermemory.ai').replace(/\/+$/, '');
+    this.apiKey = config.apiKey.trim();
+    let parsedBaseUrl: URL;
+    try { parsedBaseUrl = new URL(config.baseUrl || 'https://api.supermemory.ai'); }
+    catch { throw new Error('Supermemory baseUrl must be a valid HTTPS origin.'); }
+    if (
+      parsedBaseUrl.protocol !== 'https:' || parsedBaseUrl.username || parsedBaseUrl.password ||
+      parsedBaseUrl.pathname !== '/' || parsedBaseUrl.search || parsedBaseUrl.hash
+    ) {
+      throw new Error('Supermemory baseUrl must be an HTTPS origin without credentials, path, query, or fragment.');
+    }
+    this.baseUrl = parsedBaseUrl.origin;
     this.fetch = config.fetchFn || globalThis.fetch;
   }
 
-  public getContainerId(workspaceId: string): string {
-    return `debo_${workspaceId}`;
-  }
+  public getContainerId(workspaceId: string): string { return 'debo_' + workspaceId; }
 
   private getHeaders(): HeadersInit {
     return {
-      'Authorization': `Bearer ${this.apiKey}`,
+      Authorization: 'Bearer ' + this.apiKey,
       'Content-Type': 'application/json',
       'User-Agent': 'Debo-Memory-OS/1.0',
     };
   }
 
   async remember(context: TenantContext, params: RememberParams): Promise<Memory> {
+    if (typeof params.content !== 'string' || !params.content.trim()) {
+      throw new Error('Supermemory remember requires non-empty content.');
+    }
     const namespace = this.getContainerId(context.workspaceId);
-    const memoryId = `mem_sm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const payload = {
-      content: params.content,
+    const requestedId = 'mem_sm_' + globalThis.crypto.randomUUID().replace(/-/g, '');
+    const requestedType = params.type || 'semantic';
+    const response = await this.fetch(
+      this.baseUrl + '/ns/' + encodeURIComponent(namespace) + '/document?dreaming=instant',
+      {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({
+          content: params.content,
+          id: requestedId,
+          metadata: {
+            ...params.metadata,
+            workspaceId: context.workspaceId,
+            userId: context.userId,
+            sourceId: params.sourceId,
+            type: requestedType,
+          },
+        }),
+      },
+    );
+    if (!response.ok) throw new Error('Supermemory remember failed (' + response.status + ').');
+
+    const data = requireRecord(await parseJsonBody(response, 'remember'), 'remember');
+    const memoryId = requireNonEmptyString(data.id, 'remember.id');
+    const observedAt = new Date().toISOString();
+    const confidence = optionalProbability(data.confidence, 'remember.confidence') ?? 0;
+    return {
       id: memoryId,
+      workspaceId: context.workspaceId,
+      sourceId: params.sourceId,
+      type: requestedType,
+      content: params.content,
+      confidence,
       metadata: {
         ...params.metadata,
         workspaceId: context.workspaceId,
         userId: context.userId,
         sourceId: params.sourceId,
-        type: params.type || 'semantic',
-      },
-    };
-
-    const res = await this.fetch(`${this.baseUrl}/ns/${encodeURIComponent(namespace)}/document?dreaming=instant`, {
-      method: 'POST',
-      headers: this.getHeaders(),
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => 'Unknown network error');
-      throw new Error(`Supermemory remember failed (${res.status}): ${errText}`);
-    }
-
-    const data = (await res.json().catch(() => ({}))) as any;
-    const finalId = data.id || memoryId;
-
-    return {
-      id: finalId,
-      workspaceId: context.workspaceId,
-      sourceId: params.sourceId,
-      type: params.type || 'semantic',
-      content: params.content,
-      confidence: typeof data.confidence === 'number' ? data.confidence : 0.98,
-      metadata: {
-        ...params.metadata,
+        type: requestedType,
         containerId: namespace,
         provider: 'supermemory',
-        externalId: data.id,
-        endpoint: this.baseUrl,
+        externalId: memoryId,
+        confidenceUnavailable: data.confidence === undefined,
+        providerTimestampFallback: data.createdAt === undefined || data.updatedAt === undefined,
       },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: providerTimestamp(data.createdAt, 'remember.createdAt', observedAt),
+      updatedAt: providerTimestamp(data.updatedAt, 'remember.updatedAt', observedAt),
     };
   }
 
-  async search(
-    context: TenantContext,
-    params: MemorySearchParams,
-  ): Promise<MemorySearchResult[]> {
+  async search(context: TenantContext, params: MemorySearchParams): Promise<MemorySearchResult[]> {
     const namespace = this.getContainerId(context.workspaceId);
-    const limit = params.limit || 10;
-    const payload = {
-      query: params.query,
-    };
-
-    const res = await this.fetch(
-      `${this.baseUrl}/ns/${encodeURIComponent(namespace)}/search?searchMode=hybrid&limit=${encodeURIComponent(limit)}`,
+    const limit = params.limit === undefined ? 10 : params.limit;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 25) {
+      throw new Error('Supermemory search limit must be an integer from 1 to 25.');
+    }
+    if (typeof params.query !== 'string' || !params.query.trim()) {
+      throw new Error('Supermemory search requires a non-empty query.');
+    }
+    const response = await this.fetch(
+      this.baseUrl + '/ns/' + encodeURIComponent(namespace) +
+        '/search?searchMode=hybrid&limit=' + encodeURIComponent(limit),
       {
         method: 'POST',
         headers: this.getHeaders(),
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ query: params.query }),
       },
     );
+    if (!response.ok) throw new Error('Supermemory search failed (' + response.status + ').');
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => 'Unknown network error');
-      throw new Error(`Supermemory search failed (${res.status}): ${errText}`);
-    }
+    const body = await parseJsonBody(response, 'search');
+    let items: unknown[];
+    if (Array.isArray(body)) items = body;
+    else if (isRecord(body) && Array.isArray(body.results)) items = body.results;
+    else throw new Error('Supermemory search returned an invalid results collection.');
 
-    const data = (await res.json().catch(() => ({}))) as any;
-    const items = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
-
-    return items.map((item: any) => ({
-      memory: {
-        id: item.id || `mem_${Date.now()}`,
-        workspaceId: context.workspaceId,
-        sourceId: item.metadata?.sourceId,
-        type: item.metadata?.type || 'semantic',
-        content: item.memory || item.content || item.text || '',
-        confidence: typeof item.similarity === 'number' ? item.similarity : 0.95,
-        metadata: {
-          ...item.metadata,
-          containerId: namespace,
-          provider: 'supermemory',
-          endpoint: this.baseUrl,
+    const observedAt = new Date().toISOString();
+    return items.map((value, index) => {
+      const item = requireRecord(value, 'search result ' + index);
+      const memoryId = requireNonEmptyString(item.id, 'search result id');
+      const content = requireNonEmptyString(item.memory ?? item.content ?? item.text, 'search result content');
+      const metadata = providerMetadata(item.metadata, 'search result ' + index);
+      const rawSourceId = metadata.sourceId ?? item.sourceId;
+      if (rawSourceId !== undefined && (typeof rawSourceId !== 'string' || !rawSourceId.trim())) {
+        throw new Error('Supermemory search result contains an invalid sourceId.');
+      }
+      const type = memoryType(metadata.type, 'search result type');
+      const similarity = optionalProbability(item.similarity, 'search result similarity');
+      const rawScore = optionalProbability(item.score, 'search result score');
+      const rawConfidence = optionalProbability(item.confidence, 'search result confidence');
+      return {
+        memory: {
+          id: memoryId,
+          workspaceId: context.workspaceId,
+          sourceId: typeof rawSourceId === 'string' ? rawSourceId : undefined,
+          type,
+          content,
+          confidence: rawConfidence ?? similarity ?? 0,
+          metadata: {
+            ...metadata,
+            workspaceId: context.workspaceId,
+            userId: context.userId,
+            containerId: namespace,
+            provider: 'supermemory',
+            providerTimestampFallback: item.createdAt === undefined || item.updatedAt === undefined,
+            confidenceUnavailable: rawConfidence === undefined && similarity === undefined,
+          },
+          createdAt: providerTimestamp(item.createdAt, 'search result createdAt', observedAt),
+          updatedAt: providerTimestamp(item.updatedAt, 'search result updatedAt', observedAt),
         },
-        createdAt: item.createdAt || new Date().toISOString(),
-        updatedAt: item.updatedAt || new Date().toISOString(),
-      },
-      score: typeof item.similarity === 'number' ? item.similarity : item.score ?? 0.9,
-    }));
+        score: similarity ?? rawScore ?? 0,
+      };
+    });
   }
 
   async recall(context: TenantContext, query: string, limit = 5): Promise<Memory[]> {
     const results = await this.search(context, { query, limit });
-    return results.map(r => r.memory);
+    return results.map((result) => result.memory);
   }
 
   async profile(context: TenantContext): Promise<UserProfileContext> {
     const namespace = this.getContainerId(context.workspaceId);
-    try {
-      const res = await this.fetch(`${this.baseUrl}/ns/${encodeURIComponent(namespace)}/profile`, {
+    const response = await this.fetch(
+      this.baseUrl + '/ns/' + encodeURIComponent(namespace) + '/profile',
+      {
         method: 'POST',
         headers: this.getHeaders(),
         body: JSON.stringify({}),
+      },
+    );
+    if (!response.ok) throw new Error('Supermemory profile failed (' + response.status + ').');
+
+    const data = requireRecord(await parseJsonBody(response, 'profile'), 'profile');
+    const profile = requireRecord(data.profile, 'profile.profile');
+    const readItems = (value: unknown, label: string): string[] => {
+      if (value === undefined) return [];
+      if (!Array.isArray(value)) throw new Error('Supermemory profile contains an invalid ' + label + ' list.');
+      return value.map((entry, index) => {
+        const record = requireRecord(entry, label + ' entry ' + index);
+        return requireNonEmptyString(record.memory, label + ' memory');
       });
-      if (res.ok) {
-        const data = (await res.json()) as any;
-        const profileObj = data.profile || {};
-        const staticList = Array.isArray(profileObj.static) ? profileObj.static.map((s: any) => s.memory || s.id) : [];
-        const dynamicList = Array.isArray(profileObj.dynamic) ? profileObj.dynamic.map((d: any) => d.memory || d.id) : [];
-
-        return {
-          summary: dynamicList.join(' ') || staticList.join(' ') || `Supermemory profile for workspace ${context.workspaceId}`,
-          preferences: staticList.reduce((acc: Record<string, string>, item: string, idx: number) => {
-            acc[`item_${idx}`] = item;
-            return acc;
-          }, {}),
-          activeProjects: dynamicList,
-          keyPeople: profileObj.buckets?.people || [],
-        };
-      }
-    } catch {
-      // Degrade to fallback profile on network failure
+    };
+    const staticItems = readItems(profile.static, 'static');
+    const dynamicItems = readItems(profile.dynamic, 'dynamic');
+    const buckets = profile.buckets === undefined ? {} : requireRecord(profile.buckets, 'profile.buckets');
+    const people = buckets.people === undefined ? [] : buckets.people;
+    if (!Array.isArray(people) || people.some((person) => typeof person !== 'string' || !person.trim())) {
+      throw new Error('Supermemory profile contains an invalid people list.');
     }
-
     return {
-      summary: `Supermemory profile for workspace ${context.workspaceId}`,
-      preferences: {},
-      activeProjects: [],
-      keyPeople: [],
+      summary: dynamicItems.join(' ') || staticItems.join(' '),
+      preferences: staticItems.reduce((acc: Record<string, string>, item, index) => {
+        acc['item_' + index] = item;
+        return acc;
+      }, {}),
+      activeProjects: dynamicItems,
+      keyPeople: people as string[],
     };
   }
 
   async forget(context: TenantContext, memoryId: string): Promise<boolean> {
     const namespace = this.getContainerId(context.workspaceId);
-    const res = await this.fetch(
-      `${this.baseUrl}/ns/${encodeURIComponent(namespace)}/memories`,
+    const safeId = requireNonEmptyString(memoryId, 'memoryId');
+    const response = await this.fetch(
+      this.baseUrl + '/ns/' + encodeURIComponent(namespace) + '/memories',
       {
         method: 'DELETE',
         headers: this.getHeaders(),
-        body: JSON.stringify({ ids: [memoryId] }),
+        body: JSON.stringify({ ids: [safeId] }),
       },
     );
-
-    if (!res.ok && res.status !== 404) {
-      const errText = await res.text().catch(() => 'Unknown network error');
-      throw new Error(`Supermemory forget failed (${res.status}): ${errText}`);
+    if (response.status === 404) return true;
+    if (!response.ok) throw new Error('Supermemory forget failed (' + response.status + ').');
+    if (response.status === 204) return true;
+    const data = requireRecord(await parseJsonBody(response, 'forget'), 'forget');
+    if (data.errors !== undefined && !Array.isArray(data.errors)) {
+      throw new Error('Supermemory forget returned an invalid errors collection.');
     }
-
+    if (Array.isArray(data.errors) && data.errors.length > 0) {
+      throw new Error('Supermemory forget reported one or more provider-side errors.');
+    }
     return true;
   }
 
-  async update(
-    context: TenantContext,
-    memoryId: string,
-    updates: Partial<RememberParams>,
-  ): Promise<Memory> {
+  async update(context: TenantContext, memoryId: string, updates: Partial<RememberParams>): Promise<Memory> {
     const namespace = this.getContainerId(context.workspaceId);
-    const payload = {
-      content: updates.content,
-      metadata: updates.metadata,
-    };
-
-    const res = await this.fetch(`${this.baseUrl}/ns/${encodeURIComponent(namespace)}/document/${encodeURIComponent(memoryId)}`, {
-      method: 'PATCH',
-      headers: this.getHeaders(),
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => 'Unknown network error');
-      throw new Error(`Supermemory update failed (${res.status}): ${errText}`);
+    const safeId = requireNonEmptyString(memoryId, 'memoryId');
+    if (updates.content !== undefined && (typeof updates.content !== 'string' || !updates.content.trim())) {
+      throw new Error('Supermemory update content must be a non-empty string.');
     }
+    const response = await this.fetch(
+      this.baseUrl + '/ns/' + encodeURIComponent(namespace) + '/document/' + encodeURIComponent(safeId),
+      {
+        method: 'PATCH',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ content: updates.content, metadata: updates.metadata }),
+      },
+    );
+    if (!response.ok) throw new Error('Supermemory update failed (' + response.status + ').');
 
-    const data = (await res.json().catch(() => ({}))) as any;
+    const data = requireRecord(await parseJsonBody(response, 'update'), 'update');
+    if (data.id !== undefined && data.id !== safeId) {
+      throw new Error('Supermemory update returned a mismatched memory ID.');
+    }
+    const observedAt = new Date().toISOString();
+    const confidence = optionalProbability(data.confidence, 'update.confidence') ?? 0;
     return {
-      id: memoryId,
+      id: safeId,
       workspaceId: context.workspaceId,
       sourceId: updates.sourceId,
       type: updates.type || 'semantic',
-      content: updates.content || '',
-      confidence: typeof data.confidence === 'number' ? data.confidence : 0.98,
-      metadata: { ...updates.metadata, provider: 'supermemory', containerId: namespace },
-      createdAt: data.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      content: updates.content ?? '',
+      confidence,
+      metadata: {
+        ...updates.metadata,
+        workspaceId: context.workspaceId,
+        userId: context.userId,
+        provider: 'supermemory',
+        containerId: namespace,
+        confidenceUnavailable: data.confidence === undefined,
+        providerTimestampFallback: data.createdAt === undefined || data.updatedAt === undefined,
+      },
+      createdAt: providerTimestamp(data.createdAt, 'update.createdAt', observedAt),
+      updatedAt: providerTimestamp(data.updatedAt, 'update.updatedAt', observedAt),
     };
   }
 }
