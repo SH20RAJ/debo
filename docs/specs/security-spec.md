@@ -81,3 +81,12 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Document-processing endpoints MUST reject absent content and malformed base64 rather than substitute sample documents.
 - Multipart uploads MUST be bounded before the full body is copied into application memory. Oversized files MUST return HTTP 413.
 - /jobs/parse MUST NOT report COMPLETED or return artifact URLs unless the requested source was fetched using SSRF-resistant URL validation and the output artifacts were successfully persisted. Until that path is implemented, the endpoint MUST return a typed HTTP 503 without side effects.
+
+
+## 10. TypeScript worker HTTP boundary
+
+- The `apps/worker` `POST /events` and `GET /runs/{idempotencyKey}` routes MUST require a runtime-configured `DEBO_INTERNAL_AUTH_SECRET` of at least 32 UTF-8 bytes, with no fallback. Bearer credentials MUST be compared in constant time. Missing/weak configuration MUST return HTTP 503; missing or invalid credentials MUST return HTTP 401.
+- Internal authentication MUST precede event-body parsing and run-record lookup. Private network/tunnel isolation is defense in depth only.
+- Event requests MUST be JSON and MUST be limited to 64 KiB while streaming, regardless of `Content-Length`. Invalid UTF-8/JSON and unsupported event types MUST fail with typed errors; response bodies MUST NOT echo raw payloads or internal exceptions.
+- Responses containing workflow output or run metadata MUST set `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- The process-local `TaskExecutor` MUST be selectable only under explicit `NODE_ENV=development` or `NODE_ENV=test`. Production/staging/unset environments MUST NOT claim readiness or process events until a real durable Trigger.dev adapter and canonical tenant binding are wired. Liveness MAY remain healthy while readiness returns HTTP 503.

@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'bun:test';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
 import { createDeboEvent } from '@debo/workflows';
-import { DeboWorker } from '../src/worker';
+import { DeboWorker, MAX_WORKER_EVENT_BODY_BYTES } from '../src/worker';
+
+const TEST_SECRET = 'worker-test-secret-0123456789abcdef';
+
+function createWorker(memoryService?: MemoryService, internalAuthSecret: string | null = TEST_SECRET) {
+  return new DeboWorker(memoryService, { runtimeEnvironment: 'test', internalAuthSecret });
+}
+
+function authHeaders() {
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${TEST_SECRET}` };
+}
 
 describe('DeboWorker service', () => {
   it('responds to /health endpoint with healthy status', async () => {
-    const worker = new DeboWorker();
+    const worker = createWorker();
     const req = new Request('http://localhost:8787/health');
     const res = await worker.fetchHandler(req);
 
@@ -17,7 +27,7 @@ describe('DeboWorker service', () => {
 
   it('handles source.created event and indexes direct content into memory', async () => {
     const memoryService = new MemoryService(new DegradedMemoryProvider());
-    const worker = new DeboWorker(memoryService);
+    const worker = createWorker(memoryService);
 
     const event = createDeboEvent({
       name: 'source.created',
@@ -34,7 +44,7 @@ describe('DeboWorker service', () => {
 
     const req = new Request('http://localhost:8787/events', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(event),
     });
 
@@ -63,7 +73,7 @@ describe('DeboWorker service', () => {
 
   it('handles document.processed event and splits chunks', async () => {
     const memoryService = new MemoryService(new DegradedMemoryProvider());
-    const worker = new DeboWorker(memoryService);
+    const worker = createWorker(memoryService);
 
     const event = createDeboEvent({
       name: 'document.processed',
@@ -80,7 +90,7 @@ describe('DeboWorker service', () => {
 
     const req = new Request('http://localhost:8787/events', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(event),
     });
 
@@ -92,7 +102,7 @@ describe('DeboWorker service', () => {
   });
 
   it('handles idempotent re-dispatch gracefully without duplicating work', async () => {
-    const worker = new DeboWorker();
+    const worker = createWorker();
 
     const event = createDeboEvent({
       name: 'connector.sync.requested',
@@ -106,7 +116,7 @@ describe('DeboWorker service', () => {
 
     const req1 = new Request('http://localhost:8787/events', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(event),
     });
     const res1 = await worker.fetchHandler(req1);
@@ -115,7 +125,7 @@ describe('DeboWorker service', () => {
 
     const req2 = new Request('http://localhost:8787/events', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(event),
     });
     const res2 = await worker.fetchHandler(req2);
@@ -125,8 +135,90 @@ describe('DeboWorker service', () => {
     expect(body1.result).toEqual(body2.result);
   });
 
+  it('requires internal bearer authentication before processing events and run records', async () => {
+    const worker = createWorker();
+    const event = createDeboEvent({
+      name: 'connector.sync.requested',
+      workspaceId: 'ws_auth',
+      payload: { connectionId: 'conn_1', provider: 'github' },
+    });
+
+    const unauthenticated = await worker.fetchHandler(new Request('http://localhost:8787/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(event),
+    }));
+    expect(unauthenticated.status).toBe(401);
+    expect((await unauthenticated.json()).error).toBe('UNAUTHORIZED');
+
+    const invalidToken = await worker.fetchHandler(new Request('http://localhost:8787/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer wrong-token' },
+      body: JSON.stringify(event),
+    }));
+    expect(invalidToken.status).toBe(401);
+  });
+
+  it('bounds the actual streamed event body even when Content-Length is absent', async () => {
+    const worker = createWorker();
+    const body = new Uint8Array(MAX_WORKER_EVENT_BODY_BYTES + 1);
+    const response = await worker.fetchHandler(new Request('http://localhost:8787/events', {
+      method: 'POST',
+      headers: authHeaders(),
+      body,
+    }));
+    expect(response.status).toBe(413);
+    expect((await response.json()).error).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  it('fails readiness and event processing closed without configured internal authentication', async () => {
+    const worker = createWorker(undefined, null);
+    const ready = await worker.fetchHandler(new Request('http://localhost:8787/ready'));
+    expect(ready.status).toBe(503);
+    expect((await ready.json()).error).toBe('INTERNAL_AUTH_NOT_CONFIGURED');
+
+    const event = createDeboEvent({
+      name: 'connector.sync.requested',
+      workspaceId: 'ws_unconfigured',
+      payload: { connectionId: 'conn_1', provider: 'github' },
+    });
+    const response = await worker.fetchHandler(new Request('http://localhost:8787/events', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(event),
+    }));
+    expect(response.status).toBe(503);
+  });
+
+  it('keeps production unavailable until a durable executor is wired', async () => {
+    const worker = new DeboWorker(new MemoryService(new DegradedMemoryProvider()), {
+      runtimeEnvironment: 'production',
+      internalAuthSecret: TEST_SECRET,
+    });
+
+    expect(worker.executor).toBeNull();
+    const health = await worker.fetchHandler(new Request('http://localhost:8787/health'));
+    expect(health.status).toBe(200);
+
+    const ready = await worker.fetchHandler(new Request('http://localhost:8787/ready'));
+    expect(ready.status).toBe(503);
+    expect((await ready.json()).error).toBe('DURABLE_EXECUTOR_NOT_CONFIGURED');
+
+    const event = createDeboEvent({
+      name: 'connector.sync.requested',
+      workspaceId: 'ws_production',
+      payload: { connectionId: 'conn_1', provider: 'github' },
+    });
+    const response = await worker.fetchHandler(new Request('http://localhost:8787/events', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify(event),
+    }));
+    expect(response.status).toBe(503);
+  });
+
   it('returns 400 for unknown event names', async () => {
-    const worker = new DeboWorker();
+    const worker = createWorker();
 
     const event = createDeboEvent({
       name: 'unknown.bogus.event',
@@ -136,13 +228,13 @@ describe('DeboWorker service', () => {
 
     const req = new Request('http://localhost:8787/events', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders(),
       body: JSON.stringify(event),
     });
 
     const res = await worker.fetchHandler(req);
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.error).toContain('Unhandled event name');
+    expect(body.error).toBe('UNSUPPORTED_EVENT');
   });
 });

@@ -18,5 +18,6 @@ This directory contains versioned interface definitions, network schemas, and se
 - **[Model Context Protocol Contract](file:///home/kunalkashyap8024/sop/debo/docs/contracts/mcp.md)** — Official MCP tool and resource schemas.
 - **[Memory Provider Contract](file:///home/kunalkashyap8024/sop/debo/docs/contracts/memory-provider.md)** — Interface for Supermemory and alternative vector stores.
 - **[Connector Provider Contract](file:///home/kunalkashyap8024/sop/debo/docs/contracts/connector-provider.md)** — Interface for Composio and Nango action execution.
-- **[Document Worker Contract (TS ↔ Python)](file:///home/kunalkashyap8024/sop/debo/docs/contracts/document-worker.md)** — Serialization contract between TypeScript ingestion queues and the Python Docling worker.
+- **[Document Worker Contract (TS ↔ Python)](./document-worker.md)** — Serialization contract between TypeScript ingestion queues and the Python Docling worker.
+- **[Worker HTTP Boundary Contract](./worker-http.md)** — Internal authentication, bounded event ingestion, run-record access and production readiness.
 - **[Agent State Contract](file:///home/kunalkashyap8024/sop/debo/docs/contracts/agent-state.md)** — LangGraph state schemas and reducer signatures.
