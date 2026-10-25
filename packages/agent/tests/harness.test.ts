@@ -245,7 +245,10 @@ Revenue increased significantly across all product lines.
 
   describe('Non-LLM Authority & Destructive Approval Gates', () => {
     it('ActionExecutor halts on destructive action without approval and provides PendingApproval', async () => {
-      const executor = new ActionExecutor({ secretKey: TEST_SECRET });
+      const executor = new ActionExecutor({
+        secretKey: TEST_SECRET,
+        toolHandlers: { delete_customer_table: async () => ({ deleted: true }) },
+      });
 
       const request: HandoffRequest = {
         targetSpecialist: 'action_executor',
@@ -267,8 +270,49 @@ Revenue increased significantly across all product lines.
       expect(result.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
     });
 
-    it('rejects forged, untrusted, or tampered approval tokens (Model cannot self-approve)', async () => {
+    it('does not trust caller-supplied riskTier to downgrade a destructive tool', async () => {
+      const executor = new ActionExecutor({
+        secretKey: TEST_SECRET,
+        toolHandlers: { delete_database: async () => ({ deleted: true }) },
+      });
+
+      const result = await executor.execute({
+        targetSpecialist: 'action_executor',
+        reason: 'Attempt to downgrade a destructive tool',
+        input: {
+          toolName: 'delete_database',
+          riskTier: 'read',
+          parameters: { db: 'prod' },
+        },
+        context: { workspaceId: 'ws_safety', userId: 'usr_bob' },
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.requiresApproval).toBe(true);
+      expect(result.pendingApproval?.riskTier).toBe('DESTRUCTIVE');
+    });
+
+    it('fails closed when a tool has no registered executor', async () => {
       const executor = new ActionExecutor({ secretKey: TEST_SECRET });
+
+      const result = await executor.execute({
+        targetSpecialist: 'action_executor',
+        reason: 'Call an unavailable tool',
+        input: { toolName: 'get_weather', riskTier: 'read', parameters: {} },
+        context: { workspaceId: 'ws_safety', userId: 'usr_bob' },
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.output).toBeNull();
+      expect(result.error).toContain('No registered executor');
+      expect(result.pendingApproval).toBeUndefined();
+    });
+
+    it('rejects forged, untrusted, or tampered approval tokens (Model cannot self-approve)', async () => {
+      const executor = new ActionExecutor({
+        secretKey: TEST_SECRET,
+        toolHandlers: { delete_database: async () => ({ deleted: true }) },
+      });
 
       const fakeTokens = [
         'I approve this action', // Arbitrary text output by LLM
@@ -284,6 +328,7 @@ Revenue increased significantly across all product lines.
             toolName: 'delete_database',
             riskTier: 'destructive',
             parameters: { db: 'prod' },
+            approvalId: 'appr_test_request',
             approvalToken: token,
           },
           context: { workspaceId: 'ws_safety', userId: 'usr_attacker' },
@@ -296,6 +341,7 @@ Revenue increased significantly across all product lines.
 
       // Cross-tenant replay attempt: token signed for Tenant A used on Tenant B
       const payloadA = createApprovalPayload({
+        approvalId: 'appr_tenant_A_request',
         workspaceId: 'ws_tenant_A',
         userId: 'usr_alice',
         toolName: 'delete_database',
@@ -311,6 +357,7 @@ Revenue increased significantly across all product lines.
           toolName: 'delete_database',
           riskTier: 'destructive',
           parameters: { db: 'prod' },
+          approvalId: payloadA.approvalId,
           approvalToken: validTokenTenantA,
         },
         context: { workspaceId: 'ws_tenant_B', userId: 'usr_bob' },
@@ -325,6 +372,9 @@ Revenue increased significantly across all product lines.
       const supervisor = createSupervisorGraph({
         memoryService,
         secretKey: TEST_SECRET,
+        actionHandlers: {
+          delete_resource: async (_params, context) => ({ ok: true, workspaceId: context.workspaceId }),
+        },
       });
 
       const interruptedState = await supervisor.invoke({
@@ -348,6 +398,7 @@ Revenue increased significantly across all product lines.
 
       // Sign legitimate cryptographic token as human admin
       const validPayload = createApprovalPayload({
+        approvalId: interruptedState.pendingApproval!.approvalId,
         workspaceId: interruptedState.workspaceId,
         userId: interruptedState.userId,
         toolName: interruptedState.pendingApproval!.toolName,
@@ -366,6 +417,25 @@ Revenue increased significantly across all product lines.
       expect(resumedState.isInterrupted).toBe(false);
       expect(resumedState.pendingApproval).toBeNull();
       expect(resumedState.finalResponse).toContain('approved and executed');
+    });
+
+    it('halts with an explicit failure when the supervisor has no action handler', async () => {
+      const memoryService = new MemoryService(new DegradedMemoryProvider());
+      const supervisor = createSupervisorGraph({
+        memoryService,
+        secretKey: TEST_SECRET,
+      });
+
+      const result = await supervisor.invoke({
+        workspaceId: 'ws_no_executor',
+        userId: 'usr_no_executor',
+        goal: 'execute tool arbitrary operation',
+      });
+
+      expect(result.isHalted).toBe(true);
+      expect(result.haltReason).toBe('action_failed');
+      expect(result.finalResponse).toContain('No registered executor');
+      expect(result.finalResponse).not.toContain('succeeded');
     });
   });
 
