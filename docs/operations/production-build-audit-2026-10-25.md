@@ -1,3 +1,15 @@
+## Durable approval ledger schema foundation — 2026-10-26
+
+- **Reviewed base:** `60442e8aef3fa9b89c93cd4458921548d70b0c2b`.
+- **Implementation commit:** [`edff9b0875165d4a9e74c1ff3dda4dbedaa42a7b`](https://github.com/SH20RAJ/debo/commit/edff9b0875165d4a9e74c1ff3dda4dbedaa42a7b). Adds approval lifecycle fields and constraints to the Drizzle schema, a new migration and snapshot/journal entry, tenant-bound lifecycle event table, schema/migration tests, normative contract and corrected permission/data-model docs.
+- **Migration compatibility:** legacy pending/approved rows without canonical requester, risk, hash, expiry and idempotency bindings are moved to `expired` and receive a migration event. The schema restricts active statuses, SHA-256 hash shape, risk tier, idempotency-key length and expiry to 15 minutes. Consumed records must have a valid approval/consumption chronology.
+- **Follow-up correction:** corrected the Drizzle journal timestamp to the current run window and changed the schema test to assert journal fields individually (the prior exact-object assertion would have failed because the entry also contains `when`). The consumed-state check now rejects consumption timestamps earlier than approval.
+- **Implementation boundary:** this is schema/migration groundwork only. The migration has NOT been applied to Neon. No approval issuer, resolve endpoint, atomic consume-plus-audit service, registered executor, idempotency/reconciliation path or database-enforced audit immutability is wired. External/destructive writes remain disabled.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun absent; local GitHub DNS resolution fails. The implementation SHA had zero Actions runs and zero combined status entries when checked; Actions is disabled for this account and branch protection is disabled. Tests, typecheck, lint, build, migration, browser smoke tests and deployment were NOT run.
+- **Readiness: NOT VERIFIED.** No item is promoted to verified.
+
+---
+
 ## OAuth token endpoint request hardening — 2026-10-26
 
 - **Reviewed live main base:** `0302e22915bb455bdb2d0477a5420161356dabaf`; the user-supplied prior ref `99893672bbe469e6c8489127203955c68653e242` is 38 commits behind the reviewed head.

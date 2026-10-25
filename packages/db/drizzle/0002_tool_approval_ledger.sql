@@ -57,7 +57,7 @@ WITH invalidated AS (
          OR length(idempotency_key) NOT BETWEEN 16 AND 128
          OR (status IN ('approved', 'consumed') AND (approved_by IS NULL OR approved_at IS NULL OR approved_at >= expires_at))
          OR (status = 'approved' AND consumed_at IS NOT NULL)
-         OR (status = 'consumed' AND (consumed_at IS NULL OR consumed_at >= expires_at))
+         OR (status = 'consumed' AND (consumed_at IS NULL OR consumed_at < approved_at OR consumed_at >= expires_at))
          OR (status = 'pending' AND (approved_by IS NOT NULL OR approved_at IS NOT NULL OR consumed_at IS NOT NULL))
        )
      )
@@ -108,7 +108,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tool_approvals_consumed_state_check' AND conrelid = 'tool_approvals'::regclass) THEN
     ALTER TABLE tool_approvals ADD CONSTRAINT tool_approvals_consumed_state_check
-      CHECK (status <> 'consumed' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL AND consumed_at IS NOT NULL AND consumed_at < expires_at));
+      CHECK (status <> 'consumed' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL AND consumed_at IS NOT NULL AND consumed_at >= approved_at AND consumed_at < expires_at));
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tool_approvals_pending_state_check' AND conrelid = 'tool_approvals'::regclass) THEN
     ALTER TABLE tool_approvals ADD CONSTRAINT tool_approvals_pending_state_check

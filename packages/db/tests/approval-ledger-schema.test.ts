@@ -40,6 +40,7 @@ describe('@debo/db approval ledger schema', () => {
     expect(migration).toContain('ON CONFLICT (id) DO NOTHING');
     expect(migration).toContain('tool_approvals_idempotency_key_unique');
     expect(migration).toContain('tool_approval_events_approval_workspace_fk');
+    expect(migration).toContain('consumed_at >= approved_at');
   });
 
   it('keeps the migration journal and Drizzle snapshot chain aligned', async () => {
@@ -51,7 +52,11 @@ describe('@debo/db approval ledger schema', () => {
       tables: Record<string, { columns: Record<string, unknown> }>;
     };
     const previous = JSON.parse(await readFile(previousSnapshotUrl, 'utf8')) as { id: string };
-    expect(journal.entries.at(-1)).toEqual({ idx: 2, version: '7', tag: '0002_tool_approval_ledger', breakpoints: true });
+    const latest = journal.entries.at(-1);
+    expect(latest?.idx).toBe(2);
+    expect(latest?.version).toBe('7');
+    expect(latest?.tag).toBe('0002_tool_approval_ledger');
+    expect(latest?.breakpoints).toBe(true);
     expect(current.prevId).toBe(previous.id);
     expect(current.tables['public.tool_approvals']?.columns['requested_by']).toBeDefined();
     expect(current.tables['public.tool_approvals']?.columns['consumed_at']).toBeDefined();

@@ -1218,7 +1218,7 @@
         },
         "tool_approvals_consumed_state_check": {
           "name": "tool_approvals_consumed_state_check",
-          "value": "\"status\" <> 'consumed' or (\"approved_by\" is not null and \"approved_at\" is not null and \"consumed_at\" is not null and \"consumed_at\" < \"expires_at\")"
+          "value": "\"status\" <> 'consumed' or (\"approved_by\" is not null and \"approved_at\" is not null and \"consumed_at\" is not null and \"consumed_at\" >= \"approved_at\" and \"consumed_at\" < \"expires_at\")"
         },
         "tool_approvals_pending_state_check": {
           "name": "tool_approvals_pending_state_check",

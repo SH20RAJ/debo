@@ -82,7 +82,7 @@ export const toolApprovals = pgTable(
     ),
     check(
       'tool_approvals_consumed_state_check',
-      sql`${table.status} <> 'consumed' or (${table.approvedBy} is not null and ${table.approvedAt} is not null and ${table.consumedAt} is not null and ${table.consumedAt} < ${table.expiresAt})`,
+      sql`${table.status} <> 'consumed' or (${table.approvedBy} is not null and ${table.approvedAt} is not null and ${table.consumedAt} is not null and ${table.consumedAt} >= ${table.approvedAt} and ${table.consumedAt} < ${table.expiresAt})`,
     ),
     check(
       'tool_approvals_pending_state_check',
