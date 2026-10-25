@@ -328,6 +328,8 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(decoded?.aud).toBe('client_abc');
       expect(decoded?.nonce).toBe('nonce-123');
       expect(await validateRs256KeyPair(keys.privateKeyPem, keys.publicJwk)).toBe(true);
+      const mismatchedJwk = { ...keys.publicJwk, n: keys.publicJwk.n.slice(0, -1) + (keys.publicJwk.n.endsWith('A') ? 'B' : 'A') };
+      expect(await validateRs256KeyPair(keys.privateKeyPem, mismatchedJwk)).toBe(false);
       expect(getJwksMetadata(keys.publicJwk).keys[0]?.alg).toBe('RS256');
       expect(JSON.stringify(getJwksMetadata(keys.publicJwk))).not.toContain('"d"');
     });

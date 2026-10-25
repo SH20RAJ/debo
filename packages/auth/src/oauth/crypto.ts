@@ -226,19 +226,37 @@ export async function verifyRs256Jwt<T extends Record<string, unknown>>(
   }
 }
 
-export async function validateRs256KeyPair(
+let cachedRs256Validation: {
+  privateKeyPem: string;
+  publicJwkFingerprint: string;
+  result: Promise<boolean>;
+} | null = null;
+
+export function validateRs256KeyPair(
   privateKeyPem: string,
   publicJwk: OAuthPublicSigningJwk,
 ): Promise<boolean> {
-  try {
-    const now = Math.floor(Date.now() / 1000);
-    const probe = await signRs256Jwt(
-      { iss: 'debo-key-check', sub: 'debo-key-check', aud: 'debo-key-check', iat: now, exp: now + 60 },
-      privateKeyPem,
-      publicJwk.kid,
-    );
-    return (await verifyRs256Jwt(probe, publicJwk)) !== null;
-  } catch {
-    return false;
+  const publicJwkFingerprint = [publicJwk.kty, publicJwk.kid, publicJwk.n, publicJwk.e].join('|');
+  if (
+    cachedRs256Validation &&
+    cachedRs256Validation.privateKeyPem === privateKeyPem &&
+    cachedRs256Validation.publicJwkFingerprint === publicJwkFingerprint
+  ) {
+    return cachedRs256Validation.result;
   }
+  const result = (async () => {
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const probe = await signRs256Jwt(
+        { iss: 'debo-key-check', sub: 'debo-key-check', aud: 'debo-key-check', iat: now, exp: now + 60 },
+        privateKeyPem,
+        publicJwk.kid,
+      );
+      return (await verifyRs256Jwt(probe, publicJwk)) !== null;
+    } catch {
+      return false;
+    }
+  })();
+  cachedRs256Validation = { privateKeyPem, publicJwkFingerprint, result };
+  return result;
 }

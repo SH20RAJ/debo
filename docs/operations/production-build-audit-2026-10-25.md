@@ -3,6 +3,7 @@
 ## Reviewed base and findings
 
 - **Reviewed live `main` base:** `3c064e7da0b4208ee8522d7dd672c3449ba670ce`.
+- **OAuth implementation commit:** `077cdd31509b66e9c869467c7294e2273473632f`. This follow-up adds cached signing-key-pair validation to avoid repeated RSA work on every token request.
 - The OAuth schema existed in TypeScript but was absent from `packages/db/drizzle/meta/_journal.json` and the tracked SQL migration history, so a clean migration-only deployment would not create the OAuth tables.
 - Raw authorization codes, access tokens and refresh tokens were persisted beside their hashes, contrary to ADR-0019. Authorization-code consumption and refresh rotation were read-then-unconditional-update operations, allowing concurrent replay races. Refresh validation did not enforce a distinct refresh expiry. Authorization/consent routes did not verify requested scopes against the registered client's allowed-scope list. OAuth access-token verification could accept a missing workspace-membership row.
 - OIDC ID tokens were signed with a server HMAC secret while the JWKS endpoint described an unusable symmetric key without verification material. Issuer metadata was derived from forwarded host/protocol headers. These behaviors prevented safe, interoperable OIDC validation.
