@@ -55,7 +55,17 @@ All `/api/*` endpoints (except `/api/auth/*` and public health checks) require a
 - **Description**: Notifies Debo that the raw file has been uploaded to R2, initiating the Trigger.dev parsing pipeline.
 - **Response**: `202 Accepted` with `{ "jobId": "wfr_01J..." }`.
 
-## 3. OAuth bearer-token route scopes
+## 3. Generative UI actions
+
+### `POST /api/agent/ui-actions`
+
+- Requires canonical authenticated tenant context; caller-supplied workspace/user IDs and approval-token-shaped strings are not authorization.
+- The server MUST reject request bodies larger than 64 KiB while streaming, even when `Content-Length` is missing or inaccurate. Oversized bodies return HTTP 413 with `PAYLOAD_TOO_LARGE`.
+- Registered memory-search actions accept a non-empty query of at most 2,048 characters. The requested result limit is clamped to 1–20.
+- Only registered handlers may return `status: "completed"`. Unimplemented or sensitive actions remain unavailable until their server-owned approval and execution path is implemented.
+- All responses, including errors, use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+## 4. OAuth bearer-token route scopes
 
 | Route | Methods | Required scope | Notes |
 |---|---|---|---|
@@ -67,7 +77,7 @@ All `/api/*` endpoints (except `/api/auth/*` and public health checks) require a
 All other routes reject OAuth bearer tokens until an explicit resource-scope mapping is reviewed and tested. The route policy is additive to any route-level `requiredScope` and does not alter session-cookie or first-party API-key authorization.
 
 
-## 4. OAuth token revocation
+## 5. OAuth token revocation
 
 ### `POST /api/auth/oauth2/revoke`
 
@@ -78,7 +88,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Responses use `Cache-Control: no-store`; raw tokens are never echoed.
 
 
-## 5. Privacy export and purge
+## 6. Privacy export and purge
 
 ### `GET /api/privacy/export`
 - Requires an authenticated workspace owner.

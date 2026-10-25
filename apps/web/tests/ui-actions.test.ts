@@ -34,6 +34,62 @@ mock.module('@/lib/auth', () => ({
 const { POST } = await import('../src/app/api/agent/ui-actions/route');
 
 describe('POST /api/agent/ui-actions', () => {
+  it('rejects oversized bodies from the declared length before parsing', async () => {
+    const req = new Request('http://localhost:3000/api/agent/ui-actions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer test_key',
+        'Content-Length': String(64 * 1024 + 1),
+      },
+      body: '{}',
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect((await res.json()).code).toBe('PAYLOAD_TOO_LARGE');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('bounds streamed bodies even without a Content-Length header', async () => {
+    const oversizedBody = JSON.stringify({
+      actionId: 'act_filter',
+      name: 'filter_memories',
+      payload: { query: 'q'.repeat(64 * 1024) },
+    });
+    const req = new Request('http://localhost:3000/api/agent/ui-actions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer test_key',
+      },
+      body: oversizedBody,
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect((await res.json()).code).toBe('PAYLOAD_TOO_LARGE');
+  });
+
+  it('rejects excessive search query lengths', async () => {
+    const longQueryReq = new Request('http://localhost:3000/api/agent/ui-actions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer test_key',
+      },
+      body: JSON.stringify({
+        actionId: 'act_filter_long',
+        name: 'filter_memories',
+        payload: { query: 'q'.repeat(2049), limit: 5 },
+      }),
+    });
+    const longQueryRes = await POST(longQueryReq);
+    expect(longQueryRes.status).toBe(400);
+    expect((await longQueryRes.json()).code).toBe('QUERY_TOO_LONG');
+    expect(longQueryRes.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('returns 401 for unauthenticated requests with no session or API key', async () => {
     const req = new Request('http://localhost:3000/api/agent/ui-actions', {
       method: 'POST',
@@ -184,5 +240,7 @@ describe('POST /api/agent/ui-actions', () => {
     const filterData = await resFilter.json();
     expect(filterData.success).toBe(true);
     expect(filterData.status).toBe('completed');
+    expect(resFilter.headers.get('cache-control')).toBe('no-store');
+    expect(resFilter.headers.get('x-content-type-options')).toBe('nosniff');
   });
 });

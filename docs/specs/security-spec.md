@@ -19,6 +19,10 @@ This document is a normative specification using RFC 2119 language.
 - Outbound network requests from worker nodes MUST block private IP address ranges (RFC 1918) to prevent SSRF vulnerabilities.
 - Destructive operations (permanent file deletion, memory purging, workspace destruction) MUST require explicit user confirmation.
 
+- The `POST /api/agent/ui-actions` endpoint MUST enforce a 64 KiB request-body limit while streaming bytes; `Content-Length` is only an early-rejection hint and MUST NOT be trusted as the only size check.
+- Memory-search queries from UI actions MUST be limited to 2,048 characters before provider dispatch.
+- UI-action responses containing personal memory data, including error responses, MUST set `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
 ## 3. UI Action Execution and Human Approval
 
 - UI action payloads MUST be treated as untrusted proposals, not authority.
