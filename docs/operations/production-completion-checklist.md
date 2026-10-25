@@ -202,6 +202,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 
 ### Run log — 2026-10-26 (approval parameter serialization bounds)
 - Reviewed live base `516aeb580a3274a6fdcf06fc5af532a4ab482384`; supplied baseline `99893672bbe469e6c8489127203955c68653e242` is an ancestor, with 36 newer commits on live main.
+- Implementation commit: [`0666ede5bfa7314ea6c43f021f14439eabd0c399`](https://github.com/SH20RAJ/debo/commit/0666ede5bfa7314ea6c43f021f14439eabd0c399). Documentation pin added after confirming the exact live commit; no verification score changed.
 - Added bounded approval parameter canonicalization (256 KiB UTF-8 aggregate, 20,000 nodes, depth 32) and whitespace-free strong signing-secret validation. Added adversarial regression tests and updated the normative security spec.
 - This hardens only the token-envelope utility. It does not provide a durable approval ledger, endpoint issuance, atomic consumption, idempotent executor or immutable audit transaction. Write-capable actions remain disabled.
 - Tests/typecheck/lint/build/Python/browser/deployment gates: NOT RUN (Bun unavailable; GitHub DNS resolution fails; Actions is disabled). No checklist items newly verified. Readiness: NOT VERIFIED.
