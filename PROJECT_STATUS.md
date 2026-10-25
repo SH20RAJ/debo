@@ -1,3 +1,15 @@
+## Current audit override — OAuth bearer-token route-scope enforcement (2026-10-25)
+
+- **Reviewed live main/base:** `0949829d5e5dd3d81d58aee23774c1c49b5cedb8` (the prior head was a narrow RS256 JWT parsing guard).
+- **Finding:** `DeboAuthMiddleware` accepted OAuth access tokens on any route that called `resolveTenantContext()` without passing `requiredScope`. Most existing web routes did exactly that. A token granted only `memory:read` could therefore reach workspace administration/switching, OAuth client management, privacy export/purge, and agent UI-action routes, subject only to role checks. That violated ADR-0019's least-privilege resource-scope intent.
+- **Correction:** added a centralized, fail-closed method/path scope policy. Only `POST /api/chat` and `GET/HEAD /api/journal[/:id]` accept `memory:read`; journal creation/update/deletion requires `memory:write`. Unknown paths/methods reject OAuth tokens. Explicit route-level scope requirements are cumulative. Session and first-party API-key flows are unchanged.
+- **Regression coverage authored:** scope mapping, read/write separation, unknown-route denial, additive route scope requirements, and non-OAuth credential-path isolation.
+- **Verification:** source review and static consistency assertions only. Node `v22.16.0` and Python `3.13.5` are available; Bun is absent, local GitHub DNS resolution fails, and no repository checkout is available for a local build. Tests, typecheck, lint, build, migration checks, and browser smoke tests were not executed. Recheck CI on the resulting commit; absence of runs/checks is not a pass.
+- **Readiness: NOT VERIFIED.** This closes an OAuth scope-bypass path in source; it does not prove end-to-end OAuth authorization or resolve durable approval execution, tenant-bound checkpoints, model-backed reasoning/citation evaluation, or complete multi-store privacy export/purge.
+- **Implementation parent:** `0949829d5e5dd3d81d58aee23774c1c49b5cedb8`. The exact implementation commit is the commit containing this entry and is available from the live `main` ref/commit metadata.
+
+---
+
 ## Current audit override — OAuth/OIDC token lifecycle hardening (2026-10-25)
 
 - **Reviewed live main/base:** `3c064e7da0b4208ee8522d7dd672c3449ba670ce` (parent of the OAuth implementation commit).

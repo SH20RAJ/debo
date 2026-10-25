@@ -5,7 +5,7 @@ This document defines the primary REST and streaming route handlers implemented 
 ---
 
 ## 1. Authentication & Session Resolution
-All `/api/*` endpoints (except `/api/auth/*` and public health checks) require an active Better Auth session cookie or unforgeable API key (`debo_live_...` via `x-api-key` or `Authorization: Bearer`). Identity resolution is strictly deterministic via `DeboAuthMiddleware`:
+All `/api/*` endpoints (except `/api/auth/*` and public health checks) require an active Better Auth session cookie, unforgeable first-party API key (`debo_live_...`), or a scoped OAuth bearer token (`debo_oat_...`) on explicitly allowlisted routes. OAuth tokens are not session-equivalent: a path + HTTP method scope policy is mandatory, and unclassified routes deny OAuth tokens by default. Identity resolution is strictly deterministic via `DeboAuthMiddleware`:
 - `ctx.userId: string`
 - `ctx.workspaceId: string`
 - `ctx.role: 'owner' | 'admin' | 'member' | 'guest'`
@@ -54,3 +54,14 @@ All `/api/*` endpoints (except `/api/auth/*` and public health checks) require a
 ### `POST /api/sources/{sourceId}/process`
 - **Description**: Notifies Debo that the raw file has been uploaded to R2, initiating the Trigger.dev parsing pipeline.
 - **Response**: `202 Accepted` with `{ "jobId": "wfr_01J..." }`.
+
+## 3. OAuth bearer-token route scopes
+
+| Route | Methods | Required scope | Notes |
+|---|---|---|---|
+| `/api/chat` | `POST` | `memory:read` | Retrieval-only Ask Debo path; no action execution. |
+| `/api/journal` and `/api/journal/:id` | `GET`, `HEAD` | `memory:read` | Read existing journal records. |
+| `/api/journal` | `POST` | `memory:write` | Create a journal record. |
+| `/api/journal/:id` | `PUT`, `PATCH`, `DELETE` | `memory:write` | Update or delete a journal record. |
+
+All other routes reject OAuth bearer tokens until an explicit resource-scope mapping is reviewed and tested. The route policy is additive to any route-level `requiredScope` and does not alter session-cookie or first-party API-key authorization.

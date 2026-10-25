@@ -1,3 +1,27 @@
+# OAuth bearer-token route-scope audit — 2026-10-25
+
+## Reviewed base and finding
+
+- **Reviewed live `main` / implementation parent:** `0949829d5e5dd3d81d58aee23774c1c49b5cedb8`.
+- The shared web auth middleware verified OAuth token validity and optionally checked a scope only when a route explicitly supplied `requiredScope`. Existing routes commonly called `resolveTenantContext(request)` with no scope, which allowed a low-scope OAuth token to authenticate to unrelated APIs (workspace management, privacy endpoints, OAuth client management, and agent UI actions).
+- This was a scope/authorization boundary failure, not a cryptographic token-forgery issue.
+
+## Changes in this round
+
+- Added a centralized path + method allowlist for OAuth access tokens.
+- Retrieval-only Ask Debo and journal reads require `memory:read`; journal mutations require `memory:write`. Unknown routes/methods fail closed for OAuth tokens.
+- Any explicit route-level scope requirement is additive. The OAuth-specific policy does not change first-party API-key or session-cookie behavior.
+- Added regression tests for allowed route mappings, read/write separation, unknown-route denial, and additive scope checks.
+- Updated ADR-0019, the normative security spec, HTTP API contract, and project status.
+
+## Verification
+
+- Regression tests are authored but **not executed**: Bun is unavailable. Typecheck, lint, build, and browser smoke tests remain unexecuted.
+- GitHub Actions/status for the reviewed base: zero reported workflow runs / zero combined status checks. The resulting commit must be checked independently; zero checks is not a pass.
+- **Production readiness: NOT VERIFIED.** The wider authentication and tenant audit remains open, alongside durable approvals/action execution, durable tenant-bound checkpoints, model-backed reasoning/citation evaluations, and complete multi-store privacy export/purge.
+
+---
+
 # OAuth 2.0/OIDC token lifecycle audit — 2026-10-25
 
 ## Reviewed base and findings

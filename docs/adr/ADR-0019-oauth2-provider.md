@@ -57,3 +57,7 @@ To achieve this while upholding `AGENTS.md` principles:
   - OAuth engine unit tests: `packages/auth/tests/oauth-provider.test.ts`.
   - Web OAuth integration tests: `apps/web/tests/oauth2-provider.test.ts`.
   - Gateway routing tests: `apps/gateway/tests/routing.test.ts`.
+
+## Implementation addendum — least-privilege resource scopes (2026-10-25)
+
+OAuth access tokens are capabilities, not general-purpose sessions. The shared authentication middleware MUST apply an explicit normalized path + HTTP method policy before returning a tenant context for an OAuth bearer token. The current allowlist is limited to retrieval (`POST /api/chat`, `GET/HEAD /api/journal[/:id]`) with `memory:read`, and journal mutations (`POST /api/journal`, `PUT/PATCH/DELETE /api/journal/:id`) with `memory:write`. Unclassified routes fail closed. Route-level additional scope requirements are cumulative, never a bypass for the route policy.

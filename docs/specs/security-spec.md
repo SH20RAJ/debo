@@ -51,3 +51,12 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Refresh tokens MUST have an independent bounded expiry and MUST be rotated with a conditional atomic consume. Concurrent replay MUST NOT issue multiple token pairs. Access-token verification MUST fail closed if canonical workspace membership is absent or the role is invalid.
 - OIDC ID tokens MUST use an externally verifiable asymmetric signing algorithm. The issuer MUST be a configured canonical HTTPS origin and MUST NOT be derived from forwarded host/protocol headers. JWKS MUST publish public key material only. Token issuance MUST fail closed if the private key and published public JWK are missing or do not match.
 - Database migrations MUST create the OAuth tables and remove legacy plaintext code/token columns after hashing existing values. OAuth readiness remains NOT VERIFIED until the migration and adversarial tests run against the target database and build gates pass.
+
+## 7. OAuth access-token resource authorization
+
+- OAuth bearer tokens MUST NOT be treated as session-equivalent credentials.
+- Every endpoint that accepts an OAuth access token MUST have an explicit HTTP method + normalized path policy mapping it to one or more required resource scopes.
+- The current mapping is intentionally narrow: `POST /api/chat` and `GET/HEAD /api/journal[/:id]` require `memory:read`; `POST /api/journal` and `PUT/PATCH/DELETE /api/journal/:id` require `memory:write`.
+- `memory:write` MUST NOT imply `memory:read`. Route-required scopes and any explicitly requested additional scope MUST all be present.
+- Unclassified routes MUST reject OAuth access tokens by default, including workspace administration/switching, OAuth client management, privacy export/purge, agent UI actions, and future routes until a reviewed scope policy exists.
+- Session-cookie and first-party API-key behavior is unchanged by the OAuth-specific route policy.

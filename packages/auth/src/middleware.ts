@@ -5,6 +5,7 @@ import type { DeboDatabase } from '@debo/db';
 import { userSessions, workspaceMembers } from '@debo/db';
 import { DeboApiKeyService } from './api-keys';
 import { OAuthTokenService } from './oauth/token-service';
+import { getRequiredOAuthScopesForRequest } from './oauth/scope-policy';
 
 export interface ResolveAuthOptions {
   requiredScope?: string;
@@ -74,12 +75,23 @@ export class DeboAuthMiddleware {
         throw new UnauthorizedError('Invalid or expired OAuth access token');
       }
 
-      if (options.requiredScope) {
-        const grantedScopes = verified.scope.split(' ').filter(Boolean);
-        if (!grantedScopes.includes(options.requiredScope)) {
-          throw new ForbiddenError(
-            `Missing required scope: '${options.requiredScope}'`,
-          );
+      // OAuth bearer tokens are not general-purpose sessions. Every route must
+      // have an explicit path + method policy; unknown endpoints fail closed.
+      const routeScopes = getRequiredOAuthScopesForRequest(req);
+      if (!routeScopes) {
+        throw new ForbiddenError('OAuth access tokens are not permitted for this endpoint');
+      }
+
+      // Route-required scopes are mandatory. A route-level requiredScope can add
+      // a further capability, but can never replace or bypass the route policy.
+      const requiredScopes = new Set<string>([
+        ...routeScopes,
+        ...(options.requiredScope ? [options.requiredScope] : []),
+      ]);
+      const grantedScopes = new Set(verified.scope.split(/\s+/).filter(Boolean));
+      for (const requiredScope of requiredScopes) {
+        if (!grantedScopes.has(requiredScope)) {
+          throw new ForbiddenError(`Missing required scope: '${requiredScope}'`);
         }
       }
 
