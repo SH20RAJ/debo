@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { TenantMismatchError, UnauthorizedError } from '@debo/types';
+import { ConflictError, TenantMismatchError, UnauthorizedError, ValidationError } from '@debo/types';
 import { createDeboEvent, DeboEventSchema, SourceCreatedPayload } from '../src/events';
 import { TaskExecutor } from '../src/executor';
 import { TaskContext, WorkflowTask } from '../src/task';
@@ -244,4 +244,139 @@ describe('@debo/workflows engine', () => {
     expect(executed).toBe(true);
     expect(result.echo).toBe('Echo: hello (ws: ws_prod)');
   });
+
+  it('binds idempotency keys to workspace, user, task, and canonical input', async () => {
+    const executor = new TaskExecutor();
+    let primaryExecutions = 0;
+    let alternateExecutions = 0;
+
+    executor.registerTask({
+      id: 'binding.primary',
+      run: async (_ctx: TaskContext, input: { alpha: number; beta: number }) => {
+        primaryExecutions += 1;
+        return { total: input.alpha + input.beta };
+      },
+    });
+    executor.registerTask({
+      id: 'binding.alternate',
+      run: async () => {
+        alternateExecutions += 1;
+        return { total: -1 };
+      },
+    });
+
+    const first = await executor.execute({
+      taskId: 'binding.primary',
+      workspaceId: 'ws_123',
+      userId: 'usr_alice',
+      idempotencyKey: 'binding_key_1',
+      input: { alpha: 1, beta: 2 },
+    });
+    const reordered = await executor.execute({
+      taskId: 'binding.primary',
+      workspaceId: 'ws_123',
+      userId: 'usr_alice',
+      idempotencyKey: 'binding_key_1',
+      input: { beta: 2, alpha: 1 },
+    });
+    expect(reordered).toEqual(first);
+    expect(primaryExecutions).toBe(1);
+
+    await expect(executor.execute({
+      taskId: 'binding.primary',
+      workspaceId: 'ws_123',
+      userId: 'usr_alice',
+      idempotencyKey: 'binding_key_1',
+      input: { alpha: 90, beta: 2 },
+    })).rejects.toThrow(ConflictError);
+
+    await expect(executor.execute({
+      taskId: 'binding.primary',
+      workspaceId: 'ws_123',
+      userId: 'usr_bob',
+      idempotencyKey: 'binding_key_1',
+      input: { alpha: 1, beta: 2 },
+    })).rejects.toThrow(ConflictError);
+
+    await expect(executor.execute({
+      taskId: 'binding.alternate',
+      workspaceId: 'ws_123',
+      userId: 'usr_alice',
+      idempotencyKey: 'binding_key_1',
+      input: { alpha: 1, beta: 2 },
+    })).rejects.toThrow(ConflictError);
+
+    expect(primaryExecutions).toBe(1);
+    expect(alternateExecutions).toBe(0);
+  });
+
+  it('rejects invalid idempotency keys and non-JSON workflow input before execution', async () => {
+    const executor = new TaskExecutor();
+    let executions = 0;
+    executor.registerTask({
+      id: 'input.validation',
+      run: async () => {
+        executions += 1;
+        return 'must not run';
+      },
+    });
+
+    await expect(executor.execute({
+      taskId: 'input.validation',
+      workspaceId: 'ws_123',
+      idempotencyKey: '',
+      input: undefined,
+    })).rejects.toThrow(ValidationError);
+
+    const cyclic: Record<string, unknown> = {};
+    cyclic['self'] = cyclic;
+    await expect(executor.execute({
+      taskId: 'input.validation',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'input_validation_key',
+      input: cyclic,
+    })).rejects.toThrow(ValidationError);
+
+    expect(executions).toBe(0);
+  });
+
+  it('does not replay a terminal failed run with stale process-local step results', async () => {
+    const executor = new TaskExecutor();
+    let executions = 0;
+    let stepExecutions = 0;
+    executor.registerTask({
+      id: 'terminal.failure',
+      retryPolicy: {
+        maxAttempts: 1,
+        initialIntervalMs: 0,
+        backoffFactor: 1,
+        maxIntervalMs: 0,
+      },
+      run: async (ctx: TaskContext) => {
+        executions += 1;
+        await ctx.runStep('side_effect', async () => {
+          stepExecutions += 1;
+          return 'completed-once';
+        });
+        throw new Error('failure after step');
+      },
+    });
+
+    const params = {
+      taskId: 'terminal.failure',
+      workspaceId: 'ws_123',
+      userId: 'usr_alice',
+      idempotencyKey: 'terminal_failure_key',
+      input: undefined,
+    };
+    await expect(executor.execute(params)).rejects.toThrow('failed after 1 attempts');
+    await expect(executor.execute(params)).rejects.toThrow(ConflictError);
+    expect(executions).toBe(1);
+    expect(stepExecutions).toBe(1);
+  });
+
+  it('fails closed when the in-memory executor is selected for production', () => {
+    expect(() => new TaskExecutor('production')).toThrow(/not supported in production/);
+  });
+
 });

@@ -1,4 +1,5 @@
-import { TenantMismatchError, UnauthorizedError } from '@debo/types';
+import { ConflictError, DeboError, TenantMismatchError, UnauthorizedError, ValidationError } from '@debo/types';
+import { createHash } from 'node:crypto';
 import {
   CompensationFunction,
   DEFAULT_RETRY_POLICY,
@@ -8,12 +9,116 @@ import {
   WorkflowTask,
 } from './task';
 
+
+const MAX_IDEMPOTENCY_KEY_LENGTH = 256;
+const MAX_CANONICAL_INPUT_BYTES = 1024 * 1024;
+const MAX_INPUT_DEPTH = 64;
+const MAX_INPUT_NODES = 20_000;
+
+function isBoundedIdentity(value: unknown, maxLength = 256): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
+}
+
+function canonicalizeWorkflowInput(
+  value: unknown,
+  ancestors: Set<object>,
+  budget: { nodes: number },
+  depth = 0,
+): string {
+  budget.nodes += 1;
+  if (budget.nodes > MAX_INPUT_NODES || depth > MAX_INPUT_DEPTH) {
+    throw new ValidationError('Workflow input exceeds the canonicalization complexity limit.');
+  }
+
+  if (value === undefined) return 'undefined';
+  if (value === null) return 'null';
+  if (typeof value === 'string') {
+    if (Buffer.byteLength(value, 'utf8') > MAX_CANONICAL_INPUT_BYTES) {
+      throw new ValidationError('Workflow input exceeds the 1 MiB idempotency fingerprint limit.');
+    }
+    return JSON.stringify(value) as string;
+  }
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new ValidationError('Workflow input must contain finite JSON numbers.');
+    return JSON.stringify(value) as string;
+  }
+  if (typeof value !== 'object') {
+    throw new ValidationError('Workflow input must contain only bounded JSON-compatible values.');
+  }
+  if (ancestors.has(value)) throw new ValidationError('Cyclic workflow inputs are not supported.');
+
+  if (Array.isArray(value)) {
+    if (
+      Object.keys(value).length !== value.length ||
+      Object.getOwnPropertyNames(value).length !== value.length + 1 ||
+      Object.getOwnPropertySymbols(value).length > 0
+    ) {
+      throw new ValidationError('Workflow input arrays must be dense and contain no custom properties.');
+    }
+    ancestors.add(value);
+    const items: string[] = [];
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(value, index)) {
+        throw new ValidationError('Sparse workflow input arrays are not supported.');
+      }
+      items.push(canonicalizeWorkflowInput(value[index], ancestors, budget, depth + 1));
+    }
+    ancestors.delete(value);
+    return '[' + items.join(',') + ']';
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new ValidationError('Workflow input must contain only plain JSON objects.');
+  }
+  const keys = Object.keys(value).sort();
+  if (
+    Object.getOwnPropertyNames(value).length !== keys.length ||
+    Object.getOwnPropertySymbols(value).length > 0
+  ) {
+    throw new ValidationError('Workflow input objects must not contain hidden or symbol properties.');
+  }
+
+  ancestors.add(value);
+  const entries: string[] = [];
+  for (const key of keys) {
+    if (
+      Buffer.byteLength(key, 'utf8') > MAX_CANONICAL_INPUT_BYTES ||
+      key === '__proto__' ||
+      key === 'prototype' ||
+      key === 'constructor'
+    ) {
+      throw new ValidationError('Workflow input contains an unsafe or oversized object key.');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new ValidationError('Workflow input accessor properties are not supported.');
+    }
+    entries.push(
+      (JSON.stringify(key) as string) + ':' +
+      canonicalizeWorkflowInput(descriptor.value, ancestors, budget, depth + 1),
+    );
+  }
+  ancestors.delete(value);
+  return '{' + entries.join(',') + '}';
+}
+
+function hashWorkflowInput(input: unknown): string {
+  const canonical = canonicalizeWorkflowInput(input, new Set<object>(), { nodes: 0 });
+  if (Buffer.byteLength(canonical, 'utf8') > MAX_CANONICAL_INPUT_BYTES) {
+    throw new ValidationError('Workflow input exceeds the 1 MiB idempotency fingerprint limit.');
+  }
+  return createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
 export interface TaskRunRecord<TOutput = unknown> {
   runId: string;
   taskId: string;
   workspaceId: string;
   userId?: string;
   idempotencyKey: string;
+  inputHash: string;
   status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'COMPENSATED';
   output?: TOutput;
   error?: string;
@@ -23,8 +128,21 @@ export interface TaskRunRecord<TOutput = unknown> {
   updatedAt: string;
 }
 
+/** Process-local development/test executor; it is not a durable workflow ledger. */
 export class TaskExecutor {
+  readonly durability = 'ephemeral' as const;
   private runs = new Map<string, TaskRunRecord>(); // keyed by idempotencyKey
+
+  constructor(runtimeEnvironment = process.env.NODE_ENV) {
+    if (runtimeEnvironment === 'production') {
+      throw new DeboError({
+        code: 'DEGRADED_MODE',
+        message: 'The in-memory TaskExecutor is not supported in production; use durable Trigger.dev tasks.',
+        statusCode: 503,
+        meta: { capability: 'durable-workflows' },
+      });
+    }
+  }
   private tasks = new Map<string, WorkflowTask<unknown, unknown>>();
 
   registerTask<TInput, TOutput>(task: WorkflowTask<TInput, TOutput>): void {
@@ -42,8 +160,17 @@ export class TaskExecutor {
     idempotencyKey: string;
     input: TInput;
   }): Promise<TOutput> {
-    if (!params.workspaceId) {
+    if (!isBoundedIdentity(params.workspaceId)) {
       throw new UnauthorizedError('workspaceId is required for workflow execution');
+    }
+    if (!isBoundedIdentity(params.taskId)) {
+      throw new ValidationError('taskId must be a non-empty bounded string.');
+    }
+    if (!isBoundedIdentity(params.idempotencyKey, MAX_IDEMPOTENCY_KEY_LENGTH)) {
+      throw new ValidationError('idempotencyKey must be a non-empty string of at most 256 characters.');
+    }
+    if (params.userId !== undefined && !isBoundedIdentity(params.userId)) {
+      throw new UnauthorizedError('userId must be a non-empty bounded string when provided.');
     }
 
     const task = this.tasks.get(params.taskId);
@@ -56,47 +183,57 @@ export class TaskExecutor {
       );
     }
 
-    // Check idempotency cache
+    const inputHash = hashWorkflowInput(params.input);
     const existing = this.runs.get(params.idempotencyKey);
     if (existing) {
       if (existing.workspaceId !== params.workspaceId) {
         throw new TenantMismatchError(existing.workspaceId, params.workspaceId);
+      }
+      if (
+        existing.taskId !== params.taskId ||
+        existing.userId !== params.userId ||
+        existing.inputHash !== inputHash
+      ) {
+        throw new ConflictError(
+          'Idempotency key is already bound to a different workflow execution context or input.',
+        );
       }
       if (existing.status === 'COMPLETED') {
         return existing.output as TOutput;
       }
       if (existing.status === 'RUNNING') {
         throw new TaskExecutionError(
-          `Task '${params.taskId}' is currently executing for key '${params.idempotencyKey}'`,
+          `Task '${params.taskId}' is currently executing for this idempotency key`,
           params.taskId,
           existing.runId,
           existing.attempts,
         );
       }
+      throw new ConflictError(
+        'Idempotency key belongs to a terminal unsuccessful run; use a new key for a new execution.',
+      );
     }
 
-    const runId = existing ? existing.runId : `run_${crypto.randomUUID().replace(/-/g, '')}`;
+    const runId = `run_${crypto.randomUUID().replace(/-/g, '')}`;
     const policy: RetryPolicy = {
       ...DEFAULT_RETRY_POLICY,
       ...task.retryPolicy,
     };
 
-    const runRecord: TaskRunRecord<TOutput> = existing
-      ? (existing as TaskRunRecord<TOutput>)
-      : {
-          runId,
-          taskId: params.taskId,
-          workspaceId: params.workspaceId,
-          userId: params.userId,
-          idempotencyKey: params.idempotencyKey,
-          status: 'RUNNING',
-          attempts: 0,
-          stepResults: {},
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
+    const runRecord: TaskRunRecord<TOutput> = {
+      runId,
+      taskId: params.taskId,
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      idempotencyKey: params.idempotencyKey,
+      inputHash,
+      status: 'RUNNING',
+      attempts: 0,
+      stepResults: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
 
-    runRecord.status = 'RUNNING';
     this.runs.set(params.idempotencyKey, runRecord as TaskRunRecord<unknown>);
 
     const compensations: CompensationFunction[] = [];

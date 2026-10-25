@@ -109,6 +109,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Verify raw-source retention/cleanup when ingestion or account deletion fails.
 
 ## P1 — Workflows, events and connectors
+- [x] Bind in-memory TaskExecutor idempotency keys to workspace/user/task/canonical input; reject mismatched reuse and terminal failed-key replay (regression tests authored, not executed).
+- [ ] Replace/verify the Trigger.dev wrapper's process-local `runStep` cache with durable step-level idempotency; prove restart/retry behavior before enabling side-effecting workflows.
 - [ ] Verify deployed Trigger.dev 4.x use and remove stale v3 references from active code/specs.
 - [ ] Require versioned runtime-validated event envelopes, tenant IDs, correlation IDs and bounded payloads.
 - [ ] Enforce idempotency keys and causal ordering; test replay/duplicate delivery.
