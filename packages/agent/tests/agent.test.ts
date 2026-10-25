@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { createHmac } from 'node:crypto';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
 import { TenantMismatchError } from '@debo/types';
 import { createDeboAgentGraph, createInitialAgentState } from '../src/graph';
@@ -6,7 +7,36 @@ import { createApprovalPayload, hashParameters, signApprovalToken, verifyApprova
 import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
 
+
 const TEST_APPROVAL_SECRET = 'debo_test_approval_secret_with_more_than_32_chars';
+
+describe('approval verifier secret configuration', () => {
+  it('rejects correctly signed tokens when the signing secret is missing or too short', () => {
+    const payload = createApprovalPayload({
+      approvalId: 'appr_weak_secret_test',
+      workspaceId: 'ws_weak_secret_test',
+      userId: 'usr_weak_secret_test',
+      toolName: 'delete_resource',
+      riskTier: 'destructive',
+      parameters: { target: 'all' },
+    });
+    const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+
+    for (const secret of ['', 'short']) {
+      const signature = createHmac('sha256', secret).update(payloadB64).digest('base64url');
+      const token = `appr_v1.${payloadB64}.${signature}`;
+      expect(
+        verifyApprovalToken(token, secret, {
+          workspaceId: payload.workspaceId,
+          userId: payload.userId,
+          toolName: payload.toolName,
+          riskTier: payload.riskTier,
+          parameters: { target: 'all' },
+        }).valid,
+      ).toBe(false);
+    }
+  });
+});
 
 describe('approval parameter hashing', () => {
   it('canonicalizes nested key order and preserves __proto__ as a parameter key', () => {
