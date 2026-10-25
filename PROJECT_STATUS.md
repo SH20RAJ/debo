@@ -1,5 +1,17 @@
 # Debo Project Status Dashboard
 
+## Latest audit override — 2026-10-25 (checkpoint tenant isolation)
+
+- Candidate branch: `audit/checkpointer-tenant-isolation-2026-10-25`; `main` remains unchanged at `73d73da1af6806355cde03df8814f1e4e71689a7`.
+- Code fix: `1cd762d2ce51b5a0bea9ca5e0e472ac1a8cebbfb`. Regression test: `4570d806b7d0fcb935b25d314bf68ff8de65a3df`.
+- Finding: `MemoryCheckpointer` indexed records by `threadId` but allowed a second workspace to append to an existing thread. `getHistory()` checked only the first record's workspace and returned the underlying array, so a mixed history could expose another workspace's checkpoint. Returned save/latest/history objects could also mutate internal state.
+- Candidate fix: reject writes when an existing thread belongs to a different workspace; validate every history record's workspace; return defensive state/record copies. Added a regression test for cross-workspace thread reuse and returned-object mutation.
+- Environment recheck: Node.js `v22.16.0` and Git `2.47.3` are available; Bun is absent. `npm view bun` failed with DNS error `EAI_AGAIN` for `registry.npmjs.org`. GitHub API reads work through the connected integration, but no current-head workflow run/status is available.
+- Verification: regression test is committed but **not executed**. Frozen install, full tests, Python tests, typecheck, lint, build, and deployment smoke tests remain unverified.
+- Important remaining blocker: `MemoryCheckpointer` remains the default graph checkpointer and stores state only in process memory. `docs/specs/agent-spec.md` requires every node transition to persist to a transactional Neon PostgreSQL checkpointer. This candidate fixes workspace mixing in the in-memory implementation; it does **not** satisfy durability or user-level authorization requirements.
+
+**Readiness remains NOT VERIFIED. Keep this candidate branch unmerged until executable checks pass and durable tenant-bound checkpointing is implemented and verified.**
+
 ## Current audit override — 2026-10-25 (latest source re-audit)
 
 The phase ledger and earlier verification counts below are historical records, not proof that the current main branch is production-ready.
