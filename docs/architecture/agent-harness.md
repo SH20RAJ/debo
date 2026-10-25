@@ -142,7 +142,7 @@ Debo unifies short-term, episodic, and stable long-term memory under a single li
 1. **Context Working Memory**: Resides in LangGraph's active message list. Checkpointed to Neon PostgreSQL via `PostgresSaver` keyed by `(workspaceId, threadId)`.
 2. **Episodic Journal Memory**: Captured through the user's daily reflective writing in the BlockNote editor (`apps/web/src/components/journal`). Persisted to `journals` in Neon DB.
 3. **Core Stable Facts**: Asynchronous Trigger.dev workflows extract atomic facts from journals and uploaded documents. Facts are stored in Neon PostgreSQL (`memory_records`) and indexed into Supermemory container vectors with strict workspace isolation.
-4. **User Correction & Forget Rights**: Users retain the absolute right to inspect, edit, or purge any memory via `/api/privacy/purge` or the MCP `debo_forget_memory` tool. Purges are atomic and cascading across Neon, R2, and Supermemory.
+4. **User Correction & Forget Rights (target behavior)**: Users should be able to inspect, edit, and purge their data through authenticated privacy controls and MCP tools. **Current implementation caveat (2026-10-25):** the workspace purge endpoint returns HTTP 501 without deleting records because a complete cross-store workflow is not implemented. Do not claim atomic cascading erasure across Neon, R2, Supermemory, or connected providers until that workflow and its residual-data tests exist. Individual-memory forget behavior must be verified separately.
 
 ---
 

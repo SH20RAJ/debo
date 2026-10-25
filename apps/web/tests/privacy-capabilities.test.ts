@@ -4,7 +4,9 @@ import type { JournalEntry, TenantContext } from '@debo/types';
 import {
   buildJournalExportData,
   collectAllJournalEntries,
+  createPrivacyExportLimitResponse,
   createPrivacyPurgeUnavailableResponse,
+  PrivacyExportLimitError,
 } from '../src/lib/privacy-capabilities';
 
 const context: TenantContext = {
@@ -27,23 +29,140 @@ function makeEntry(index: number): JournalEntry {
   };
 }
 
-describe('privacy lifecycle safety', () => {
-  it('exports every journal page instead of silently stopping at the repository default limit', async () => {
-    const rows = Array.from({ length: 237 }, (_, index) => makeEntry(index));
-    const offsets: number[] = [];
-    const repository = {
-      async listEntries(_context: TenantContext, options: { limit?: number; offset?: number } = {}) {
-        const limit = options.limit ?? 50;
-        const offset = options.offset ?? 0;
-        offsets.push(offset);
-        return rows.slice(offset, offset + limit);
-      },
-    };
+function makeCursorRepository(
+  rows: JournalEntry[],
+  onList?: (options: {
+    limit?: number;
+    createdBefore?: string;
+    cursor?: { createdAt: string; id: string };
+  }) => void,
+) {
+  return {
+    async listEntries(
+      _context: TenantContext,
+      options: {
+        limit?: number;
+        offset?: number;
+        createdBefore?: string;
+        cursor?: { createdAt: string; id: string };
+      } = {},
+    ) {
+      onList?.(options);
+      const cutoff = Date.parse(options.createdBefore ?? '9999-12-31T23:59:59.999Z');
+      let page = rows.filter(entry => Date.parse(entry.createdAt) < cutoff);
+      page.sort(
+        (a, b) =>
+          Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id),
+      );
+      if (options.cursor) {
+        const cursorTime = Date.parse(options.cursor.createdAt);
+        page = page.filter(entry => {
+          const entryTime = Date.parse(entry.createdAt);
+          return (
+            entryTime < cursorTime ||
+            (entryTime === cursorTime && entry.id < options.cursor!.id)
+          );
+        });
+      } else if (options.offset) {
+        page = page.slice(options.offset);
+      }
+      return page.slice(0, options.limit ?? 50);
+    },
+  };
+}
 
-    const entries = await collectAllJournalEntries(repository, context, 100);
+describe('privacy lifecycle safety', () => {
+  it('exports every journal page with a stable tenant-scoped keyset cursor', async () => {
+    const rows = Array.from({ length: 237 }, (_, index) => makeEntry(index));
+    const cursorIds: Array<string | null> = [];
+    const repository = makeCursorRepository(rows, options => {
+      cursorIds.push(options.cursor?.id ?? null);
+    });
+
+    const entries = await collectAllJournalEntries(repository, context, 100, {
+      createdBefore: '2026-10-26T00:00:00.000Z',
+      maxEntries: 300,
+    });
 
     expect(entries).toHaveLength(237);
-    expect(offsets).toEqual([0, 100, 200]);
+    expect(cursorIds).toHaveLength(3);
+    expect(cursorIds[0]).toBeNull();
+    expect(cursorIds[1]).toBe(entries[99]?.id);
+    expect(cursorIds[2]).toBe(entries[199]?.id);
+  });
+
+  it('excludes entries inserted after the export cutoff without offset-shifting pages', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) => makeEntry(index));
+    let inserted = false;
+    const repository = makeCursorRepository(rows, options => {
+      if (options.cursor && !inserted) {
+        rows.push({
+          ...makeEntry(999),
+          createdAt: '2026-10-26T00:00:01.000Z',
+        });
+        inserted = true;
+      }
+    });
+
+    const entries = await collectAllJournalEntries(repository, context, 10, {
+      createdBefore: '2026-10-26T00:00:00.000Z',
+      maxEntries: 100,
+    });
+
+    expect(entries).toHaveLength(30);
+    expect(entries.some(entry => entry.id === 'jrn_999')).toBe(false);
+  });
+
+  it('excludes records at the exclusive export cutoff', async () => {
+    const row = {
+      ...makeEntry(1),
+      createdAt: '2026-10-26T00:00:00.000Z',
+    };
+    const repository = makeCursorRepository([row]);
+
+    const entries = await collectAllJournalEntries(repository, context, 25, {
+      createdBefore: '2026-10-26T00:00:00.000Z',
+    });
+
+    expect(entries).toHaveLength(0);
+  });
+
+  it('rejects a repository page that contains another workspace record', async () => {
+    const foreign = { ...makeEntry(1), workspaceId: 'wsp_other' };
+    const repository = makeCursorRepository([foreign]);
+
+    await expect(
+      collectAllJournalEntries(repository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow('outside the authorized workspace');
+  });
+
+  it('fails the whole export when the entry-count limit is exceeded', async () => {
+    const repository = makeCursorRepository(
+      Array.from({ length: 4 }, (_, index) => makeEntry(index)),
+    );
+
+    await expect(
+      collectAllJournalEntries(repository, context, 2, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+        maxEntries: 3,
+        maxSerializedBytes: 10_000,
+      }),
+    ).rejects.toBeInstanceOf(PrivacyExportLimitError);
+  });
+
+  it('fails the whole export when the serialized-byte limit is exceeded', async () => {
+    const largeEntry = { ...makeEntry(1), contentText: 'x'.repeat(5_000) };
+    const repository = makeCursorRepository([largeEntry]);
+
+    await expect(
+      collectAllJournalEntries(repository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+        maxEntries: 10,
+        maxSerializedBytes: 3_000,
+      }),
+    ).rejects.toBeInstanceOf(PrivacyExportLimitError);
   });
 
   it('labels the journal export as partial and lists excluded data stores', () => {
@@ -51,13 +170,30 @@ describe('privacy lifecycle safety', () => {
       context,
       [makeEntry(1)],
       new Date('2026-10-25T00:00:00.000Z'),
+      '2026-10-24T00:00:00.000Z',
     );
 
+    expect(payload.exportVersion).toBe('1.2');
+    expect(payload.exportStartedAt).toBe('2026-10-24T00:00:00.000Z');
+    expect(payload.exportScope.dataConsistency).toBe('best_effort_keyset');
     expect(payload.exportScope.completeness).toBe('partial');
     expect(payload.exportScope.includedData).toEqual(['journal_entries']);
     expect(payload.exportScope.excludedDataStores).toContain('Cloudflare R2 raw source files');
     expect(payload.exportScope.excludedDataStores).toContain('Supermemory vector/index records');
     expect(payload.entries[0]?.sourceId).toBeNull();
+  });
+
+  it('returns a non-cacheable 413 without a partial export when limits are exceeded', async () => {
+    const response = createPrivacyExportLimitResponse(new PrivacyExportLimitError(10, 3_000));
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(413);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(body.code).toBe('PRIVACY_EXPORT_LIMIT_EXCEEDED');
+    expect(body.complete).toBe(false);
+    expect(body.success).toBeUndefined();
+    expect(body.entries).toBeUndefined();
   });
 
   it('refuses partial purge without reporting success or deleted counts', async () => {
@@ -93,6 +229,10 @@ describe('privacy lifecycle safety', () => {
 
     expect(route).toContain('collectAllJournalEntries');
     expect(route).toContain('buildJournalExportData');
+    expect(route).toContain('PrivacyExportLimitError');
+    expect(route).toContain('createPrivacyExportLimitResponse');
+    expect(route).toContain("headers.set('Cache-Control', 'no-store')");
+    expect(route).toContain('EXPORT_PAGE_SIZE = 25');
     expect(route).toContain("'Cache-Control': 'no-store'");
   });
 

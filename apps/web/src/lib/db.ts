@@ -44,11 +44,55 @@ class InMemoryJournalStore {
 
   async listEntries(
     ctx: { workspaceId: string },
-    options: { limit?: number; offset?: number } = {},
+    options: {
+      limit?: number;
+      offset?: number;
+      createdBefore?: string;
+      cursor?: { createdAt: string; id: string };
+    } = {},
   ) {
-    const entries = this.entries.filter(e => e.workspaceId === ctx.workspaceId);
     const limit = options.limit ?? 50;
     const offset = options.offset ?? 0;
+    if (options.cursor && offset !== 0) {
+      throw new RangeError('cursor pagination cannot be combined with a non-zero offset');
+    }
+
+    const createdBeforeMs =
+      options.createdBefore === undefined ? undefined : Date.parse(options.createdBefore);
+    if (createdBeforeMs !== undefined && !Number.isFinite(createdBeforeMs)) {
+      throw new RangeError('createdBefore must be a valid timestamp');
+    }
+
+    const cursorMs = options.cursor ? Date.parse(options.cursor.createdAt) : undefined;
+    if (
+      options.cursor &&
+      (!options.cursor.id.trim() ||
+        options.cursor.id.length > 256 ||
+        cursorMs === undefined ||
+        !Number.isFinite(cursorMs))
+    ) {
+      throw new RangeError('cursor must contain a valid createdAt timestamp and id');
+    }
+
+    let entries = this.entries
+      .filter(entry => {
+        if (entry.workspaceId !== ctx.workspaceId) return false;
+        const createdAtMs = Date.parse(entry.createdAt);
+        if (createdBeforeMs !== undefined && createdAtMs >= createdBeforeMs) return false;
+        if (options.cursor && cursorMs !== undefined) {
+          return (
+            createdAtMs < cursorMs ||
+            (createdAtMs === cursorMs && entry.id < options.cursor.id)
+          );
+        }
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id),
+      );
+
+    if (options.cursor) return entries.slice(0, limit);
     return entries.slice(offset, offset + limit);
   }
 

@@ -35,6 +35,61 @@ describe('@debo/db JournalRepository', () => {
     ).rejects.toThrow('workspaceId is required');
   });
 
+  it('rejects malformed or mixed journal keyset cursors before querying the database', async () => {
+    const repo = new JournalRepository({} as any);
+
+    await expect(
+      repo.listEntries(ctx, {
+        cursor: { createdAt: 'not-a-timestamp', id: 'jrn_cursor' },
+      }),
+    ).rejects.toThrow('cursor must contain a valid createdAt timestamp and id');
+
+    await expect(
+      repo.listEntries(ctx, {
+        cursor: { createdAt: '2026-10-25T00:00:00.000Z', id: 'jrn_cursor' },
+        offset: 1,
+      }),
+    ).rejects.toThrow('cursor pagination cannot be combined with a non-zero offset');
+  });
+
+  it('builds tenant-scoped keyset queries with deterministic tie-breaking', async () => {
+    let capturedWhere: unknown;
+    let orderByArgs: unknown[] = [];
+    let capturedLimit: number | undefined;
+    let capturedOffset: number | undefined;
+    const mockDb: any = {
+      select: () => ({
+        from: () => ({
+          where: (condition: unknown) => ({
+            orderBy: (...args: unknown[]) => ({
+              limit: (limit: number) => ({
+                offset: async (offset: number) => {
+                  capturedWhere = condition;
+                  orderByArgs = args;
+                  capturedLimit = limit;
+                  capturedOffset = offset;
+                  return [];
+                },
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+    const repo = new JournalRepository(mockDb);
+
+    await repo.listEntries(ctx, {
+      limit: 25,
+      createdBefore: '2026-10-26T00:00:00.000Z',
+      cursor: { createdAt: '2026-10-25T00:00:00.000Z', id: 'jrn_cursor' },
+    });
+
+    expect(capturedWhere).toBeDefined();
+    expect(orderByArgs).toHaveLength(2);
+    expect(capturedLimit).toBe(25);
+    expect(capturedOffset).toBe(0);
+  });
+
   it('creates, retrieves, and maps journal entries correctly with mock db', async () => {
     const memoryStore: any[] = [];
 

@@ -1,3 +1,14 @@
+## Current audit override — bounded journal export hardening (2026-10-25)
+
+- **Reviewed live `main` / base:** `a1c29bbe7da4fabb821dda154f29597ba4bd3b0b`; the live `main` ref and the preceding OAuth revocation diff were inspected before this change.
+- **Finding:** the journal-only export accumulated an unbounded number/size of entries in memory and used offset pagination ordered only by `created_at`. Concurrent inserts could shift pages; the export checked duplicate IDs but did not independently reject a repository response containing another workspace's row.
+- **Correction:** journal reads now support a deterministic `(created_at DESC, id DESC)` order and keyset cursor, bounded by an export-start timestamp. The export validates every returned row's workspace, detects non-monotonic/repeated pages, limits synchronous output to 10,000 entries and 15 MiB of serialized entry data, and returns HTTP 413 without a partial file when a limit is exceeded. Export metadata reports the best-effort consistency model and its non-transactional limitations. The full cross-store purge remains fail-closed.
+- **Regression tests authored:** keyset paging, cutoff behavior under concurrent inserts, foreign-workspace row rejection, count/byte limits, malformed cursors, and truthful export metadata. Tests were not executed because Bun is unavailable.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun is absent and local `git ls-remote` still fails because DNS cannot resolve `github.com`. The reviewed base had zero combined status checks and zero workflow runs. Eight source-level consistency assertions passed against staged file contents; these are static assertions, not runtime tests. Typecheck, lint, build, Python tests, database integration tests, and browser/deployment smoke tests remain unexecuted.
+- **Readiness: NOT VERIFIED.** This bounds and tenant-checks the existing journal-only export; it does not implement complete export across R2, non-journal PostgreSQL data, Supermemory, or connected providers, and does not implement cross-store erasure.
+
+---
+
 ## Current audit override — OAuth token revocation client binding (2026-10-25)
 
 - **Reviewed live `main` / base:** `179f0ff54e1761605ce200a2f6a82bd4752883c1`, following the OAuth route-scope enforcement change. The live `main` ref was rechecked immediately before this commit.

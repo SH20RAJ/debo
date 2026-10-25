@@ -1,6 +1,6 @@
 import { TenantMismatchError, UnauthorizedError } from '@debo/types';
 import type { BlockNoteBlock, JournalEntry, TenantContext } from '@debo/types';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, lt, or } from 'drizzle-orm';
 import type { DeboDatabase } from './client';
 import { journalEntries } from './schema/journal';
 
@@ -102,7 +102,12 @@ export class JournalRepository {
 
   async listEntries(
     ctx: TenantContext,
-    options: { limit?: number; offset?: number } = {},
+    options: {
+      limit?: number;
+      offset?: number;
+      createdBefore?: string;
+      cursor?: { createdAt: string; id: string };
+    } = {},
   ): Promise<JournalEntry[]> {
     if (!ctx.workspaceId) {
       throw new UnauthorizedError('workspaceId is required');
@@ -110,14 +115,51 @@ export class JournalRepository {
 
     const limit = options.limit ?? 50;
     const offset = options.offset ?? 0;
+    if (options.cursor && offset !== 0) {
+      throw new RangeError('cursor pagination cannot be combined with a non-zero offset');
+    }
+
+    const createdBeforeDate =
+      options.createdBefore === undefined ? undefined : new Date(options.createdBefore);
+    if (
+      createdBeforeDate &&
+      !Number.isFinite(createdBeforeDate.getTime())
+    ) {
+      throw new RangeError('createdBefore must be a valid timestamp');
+    }
+
+    const cursorDate = options.cursor ? new Date(options.cursor.createdAt) : undefined;
+    if (
+      options.cursor &&
+      (!options.cursor.id.trim() ||
+        options.cursor.id.length > 256 ||
+        !cursorDate ||
+        !Number.isFinite(cursorDate.getTime()))
+    ) {
+      throw new RangeError('cursor must contain a valid createdAt timestamp and id');
+    }
 
     const rows = await this.db
       .select()
       .from(journalEntries)
-      .where(eq(journalEntries.workspaceId, ctx.workspaceId))
-      .orderBy(desc(journalEntries.createdAt))
+      .where(
+        and(
+          eq(journalEntries.workspaceId, ctx.workspaceId),
+          createdBeforeDate ? lt(journalEntries.createdAt, createdBeforeDate) : undefined,
+          cursorDate && options.cursor
+            ? or(
+                lt(journalEntries.createdAt, cursorDate),
+                and(
+                  eq(journalEntries.createdAt, cursorDate),
+                  lt(journalEntries.id, options.cursor.id),
+                ),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(desc(journalEntries.createdAt), desc(journalEntries.id))
       .limit(limit)
-      .offset(offset);
+      .offset(options.cursor ? 0 : offset);
 
     return rows.map(r => ({
       id: r.id,

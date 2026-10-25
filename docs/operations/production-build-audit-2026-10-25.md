@@ -1,3 +1,28 @@
+## Bounded journal export hardening — 2026-10-25
+
+### Reviewed base and finding
+
+- Reviewed live `main` at `a1c29bbe7da4fabb821dda154f29597ba4bd3b0b`, including the latest OAuth revocation commit diff, repository tree, and current CI/status endpoints.
+- The existing journal-only export collected an unbounded number and size of entries in memory and used offset pagination sorted only by `created_at`. Concurrent inserts could shift pages, while the export helper trusted the repository's workspace filter instead of independently validating every returned row.
+- The full workspace export and multi-store purge are still incomplete. This round deliberately does not relabel either as implemented or verified.
+
+### Changes in this round
+
+- Added deterministic `(created_at DESC, id DESC)` keyset pagination to the canonical journal repository and the in-memory development adapter.
+- Bound export traversal to the start timestamp, independently reject cross-workspace rows and non-monotonic/repeated pages, and cap synchronous output at 10,000 entries / 15 MiB of serialized entry data.
+- Return HTTP 413 with `complete: false` and no downloaded partial file when a limit is exceeded. Export metadata states the journal-only scope and best-effort consistency limitations.
+- Added regression cases for pagination, concurrent inserts after the cutoff, tenant mismatch, entry/byte caps, malformed cursors, and truthful metadata. Updated the privacy status matrix, HTTP contract, normative privacy-spec implementation note, and `PROJECT_STATUS.md`.
+
+### Verification and limits
+
+- Node `v22.16.0`, Python `3.13.5`; Bun is absent. Local GitHub DNS resolution still fails.
+- GitHub Actions and combined commit-status endpoints reported zero runs/checks for the reviewed base. Eight source-level consistency assertions passed against staged file contents; these are static assertions, not runtime tests. The new tests are authored but not executed; typecheck, lint, build, Python tests, database integration tests, and browser/deployment smoke tests remain unexecuted.
+- The status entry and implementation are part of the same commit; the exact implementation SHA is recorded by the resulting `main` ref and GitHub commit metadata after publication.
+
+**Production readiness: NOT VERIFIED.** Full archive export, transactional export snapshots, cross-store erasure, durable approval execution, tenant-bound persistent checkpointing, and model-backed reasoning/citation evaluation remain open.
+
+---
+
 ## OAuth token revocation client binding — 2026-10-25
 
 ### Reviewed base and finding
