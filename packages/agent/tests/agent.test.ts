@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
 import { TenantMismatchError } from '@debo/types';
+import { MemoryCheckpointer } from '../src/checkpointer';
 import { createDeboAgentGraph, createInitialAgentState } from '../src/graph';
 import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
@@ -125,4 +126,42 @@ describe('@debo/agent StateGraph runtime', () => {
       TenantMismatchError,
     );
   });
+
+  it('rejects cross-workspace writes to an existing thread and isolates checkpoint copies', async () => {
+    const checkpointer = new MemoryCheckpointer();
+    const threadId = 'th_shared_across_workspaces';
+    const stateA = createInitialAgentState({
+      threadId,
+      workspaceId: 'ws_company_a',
+      userId: 'usr_alice',
+      query: 'Confidential workspace A context',
+    });
+
+    const saved = await checkpointer.save(stateA);
+    saved.state.query = 'mutated returned checkpoint';
+
+    const stateB = createInitialAgentState({
+      threadId,
+      workspaceId: 'ws_company_b',
+      userId: 'usr_bob',
+      query: 'attacker-controlled workspace B context',
+    });
+
+    await expect(checkpointer.save(stateB)).rejects.toThrow(TenantMismatchError);
+
+    const history = await checkpointer.getHistory('ws_company_a', threadId);
+    expect(history).toHaveLength(1);
+    expect(history[0]?.workspaceId).toBe('ws_company_a');
+    expect(history[0]?.state.query).toBe('Confidential workspace A context');
+
+    // Returned history records are copies; mutating them cannot alter stored state.
+    history[0]!.state.query = 'mutated history result';
+    const latest = await checkpointer.getLatest('ws_company_a', threadId);
+    expect(latest?.query).toBe('Confidential workspace A context');
+
+    await expect(checkpointer.getHistory('ws_company_b', threadId)).rejects.toThrow(
+      TenantMismatchError,
+    );
+  });
+
 });
