@@ -373,7 +373,10 @@ Revenue increased significantly across all product lines.
         memoryService,
         secretKey: TEST_SECRET,
         actionHandlers: {
-          delete_resource: async (_params, context) => ({ ok: true, workspaceId: context.workspaceId }),
+          delete_resource: async (_params, context) => ({
+            ok: true,
+            workspaceId: context.workspaceId,
+          }),
         },
       });
 
