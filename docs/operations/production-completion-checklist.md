@@ -182,3 +182,10 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - Added regression coverage for absent membership lookup, revoked membership, role spoofing, malformed/expired/future/overlong claims and weak secrets.
 - Environment: Node `v22.16.0`, Python `3.13.5`; Bun absent; local GitHub DNS resolution still fails. The current main head reports zero Actions runs and zero combined status checks. Tests, typecheck, lint, build, Python suite and browser/deployment smoke tests were not executed.
 - Readiness remains **NOT VERIFIED**.
+
+
+### Run log — 2026-10-26 (CI baseline execution)
+- Reviewed base `8b45c2a492f89a46e9647e3409c7737da09775d1`; updated `.github/workflows/build-test.yml` to execute the complete root security and skills test directories, retain main run evidence, and enforce a fail-closed aggregate gate over TypeScript and Python jobs.
+- Tests, typecheck, lint and build are delegated to GitHub Actions on push; results for the resulting commit must be checked before verification.
+- Local runtime gates: NOT RUN (Bun unavailable; local GitHub DNS resolution failed). CI status at commit creation: not yet available. Branch protection: disabled on main at reviewed baseline.
+- Checklist items remain unchecked until exact-SHA evidence is available. Readiness: NOT VERIFIED.

@@ -1,3 +1,14 @@
+## CI reproducibility execution — 2026-10-26
+
+- **Reviewed base:** `8b45c2a492f89a46e9647e3409c7737da09775d1` (`docs(plan): add exit-gated production completion schedule`). Re-read AGENTS.md, architecture index, ADR-0001, package scripts, schedule, checklist, current workflow and status/audit notes.
+- **Finding:** CI only invoked the single root gateway security test file, not the remaining root security/skills test suites. Main-branch runs used `cancel-in-progress: true`, risking loss of run evidence during successive commits. There was no aggregate job that explicitly failed when either required suite was skipped or cancelled.
+- **Change prepared:** the workflow now runs `bun test tests/security` and `bun test tests/skills`, preserves main-branch runs while allowing PR supersession, and evaluates an aggregate gate with `if: always()` that requires both TypeScript and Python jobs to finish successfully.
+- **Verification limits:** local Bun is unavailable; local GitHub DNS resolution failed. No local tests, typecheck, lint, build, Python suite, browser tests, deployment or branch-protection changes were performed. GitHub Actions results must be fetched for the resulting SHA; workflow configuration alone is not a pass.
+- **Progress ledger:** no checklist requirements are newly verified. Current readiness remains NOT VERIFIED.
+- **Safety:** no secrets changed, no external contacts or notifications sent, no deployment attempted.
+
+---
+
 ## Completion schedule update — 2026-10-26
 
 - Added [the 10–12 week, exit-gated production completion schedule](production-completion-schedule-2026-10-26.md) on `main` at commit `3ab0da01a4e0bd64edd278b53f15dfab016d6d29`.

@@ -1,3 +1,9 @@
+## CI reproducibility implementation — 2026-10-26
+
+- Reviewed base `8b45c2a492f89a46e9647e3409c7737da09775d1`; expanded the existing GitHub Actions workflow to run all root security/skills suites and added a fail-closed aggregate result gate for TypeScript + Python jobs.
+- This commit configures checks; it does not prove they pass. Check the exact-SHA workflow result before promoting any checklist requirement to verified.
+- Local Bun tests, typecheck, lint, build, Python tests and browser/deployment checks have not been run in this environment. Readiness remains NOT VERIFIED.
+
 ## Completion schedule update — 2026-10-26
 
 - Added [the 10–12 week, exit-gated production completion schedule](production-completion-schedule-2026-10-26.md) on `main` at commit `3ab0da01a4e0bd64edd278b53f15dfab016d6d29`.

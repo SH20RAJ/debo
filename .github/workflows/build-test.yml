@@ -12,7 +12,8 @@ permissions:
 
 concurrency:
   group: build-test-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve main-branch evidence; superseded PR runs may be cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   typescript:
@@ -28,8 +29,10 @@ jobs:
           bun-version: 1.4.2
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
-      - name: Run gateway security regression tests
-        run: bun test tests/security/gateway.test.ts
+      - name: Run root security regression tests
+        run: bun test tests/security
+      - name: Run root skills contract tests
+        run: bun test tests/skills
       - name: Typecheck all workspaces
         run: bun run typecheck
       - name: Run TypeScript tests
@@ -58,3 +61,18 @@ jobs:
         env:
           PYTHONPATH: apps/document-worker
         run: python -m pytest -q apps/document-worker/tests
+
+  release-gate:
+    name: Required quality gate
+    if: always()
+    needs: [typescript, python-worker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every required suite succeeded
+        env:
+          TYPESCRIPT_RESULT: ${{ needs.typescript.result }}
+          PYTHON_RESULT: ${{ needs.python-worker.result }}
+        run: |
+          printf 'TypeScript suite: %s\nPython worker suite: %s\n' "$TYPESCRIPT_RESULT" "$PYTHON_RESULT"
+          test "$TYPESCRIPT_RESULT" = success
+          test "$PYTHON_RESULT" = success
