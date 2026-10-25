@@ -143,6 +143,7 @@ describe('@debo/agent StateGraph runtime', () => {
     const memoryService = new MemoryService(new DegradedMemoryProvider());
     const graph = createDeboAgentGraph(memoryService, {
       approvalSecret: TEST_APPROVAL_SECRET,
+      consumeApproval: async () => true,
       executeApprovedAction: async ({ toolName, approvalId }) => `Executed ${toolName} (${approvalId})`,
     });
 
@@ -237,6 +238,103 @@ describe('@debo/agent StateGraph runtime', () => {
 
     const latest = await graph.getCheckpointer().getLatest(pausedState.workspaceId, pausedState.threadId);
     expect(latest?.isInterrupted).toBe(true);
+  });
+
+  it('fails closed when no durable approval consumer is configured', async () => {
+    const memoryService = new MemoryService(new DegradedMemoryProvider());
+    let executed = false;
+    const graph = createDeboAgentGraph(memoryService, {
+      approvalSecret: TEST_APPROVAL_SECRET,
+      executeApprovedAction: async () => {
+        executed = true;
+        return 'should not execute';
+      },
+    });
+    const pausedState = await graph.invoke(createInitialAgentState({
+      workspaceId: 'ws_agent_test',
+      userId: 'usr_alice',
+      query: 'Please delete repo SH20RAJ/debo right now',
+    }));
+    const pending = pausedState.pendingApproval!;
+
+    const token = signApprovalToken(
+      createApprovalPayload({
+        approvalId: pending.approvalId,
+        workspaceId: pausedState.workspaceId,
+        userId: pausedState.userId,
+        toolName: pending.toolName,
+        riskTier: 'destructive',
+        parameters: pending.parameters,
+      }),
+      TEST_APPROVAL_SECRET,
+    );
+
+    await expect(
+      graph.resumeWithApproval(pausedState.threadId, pausedState.workspaceId, token),
+    ).rejects.toThrow('Atomic durable approval consumer is not configured');
+
+    expect(executed).toBe(false);
+    const latest = await graph.getCheckpointer().getLatest(pausedState.workspaceId, pausedState.threadId);
+    expect(latest?.isInterrupted).toBe(true);
+  });
+
+  it('executes at most once when concurrent resumes race to consume the same approval', async () => {
+    const memoryService = new MemoryService(new DegradedMemoryProvider());
+    let consumed = false;
+    let consumeCalls = 0;
+    let executions = 0;
+    let releaseConsumers!: () => void;
+    const bothConsumers = new Promise<void>(resolve => {
+      releaseConsumers = resolve;
+    });
+
+    const graph = createDeboAgentGraph(memoryService, {
+      approvalSecret: TEST_APPROVAL_SECRET,
+      consumeApproval: async request => {
+        expect(request.workspaceId).toBe('ws_agent_test');
+        expect(request.userId).toBe('usr_alice');
+        consumeCalls += 1;
+        if (consumeCalls === 2) releaseConsumers();
+        await bothConsumers;
+
+        // Models a durable compare-and-set: only one concurrent claimant wins.
+        if (consumed) return false;
+        consumed = true;
+        return true;
+      },
+      executeApprovedAction: async ({ approvalId }) => {
+        executions += 1;
+        return `Executed once (${approvalId})`;
+      },
+    });
+
+    const pausedState = await graph.invoke(createInitialAgentState({
+      workspaceId: 'ws_agent_test',
+      userId: 'usr_alice',
+      query: 'Please delete repo SH20RAJ/debo right now',
+    }));
+    const pending = pausedState.pendingApproval!;
+    const token = signApprovalToken(
+      createApprovalPayload({
+        approvalId: pending.approvalId,
+        workspaceId: pausedState.workspaceId,
+        userId: pausedState.userId,
+        toolName: pending.toolName,
+        riskTier: 'destructive',
+        parameters: pending.parameters,
+      }),
+      TEST_APPROVAL_SECRET,
+    );
+
+    const outcomes = await Promise.allSettled([
+      graph.resumeWithApproval(pausedState.threadId, pausedState.workspaceId, token),
+      graph.resumeWithApproval(pausedState.threadId, pausedState.workspaceId, token),
+    ]);
+
+    expect(consumeCalls).toBe(2);
+    expect(outcomes.filter(outcome => outcome.status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.filter(outcome => outcome.status === 'rejected')).toHaveLength(1);
+    expect(executions).toBe(1);
   });
 
   it('enforces tenant boundary on checkpointer state and history', async () => {
