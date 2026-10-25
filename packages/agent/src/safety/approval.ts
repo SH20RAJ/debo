@@ -1,75 +1,239 @@
-import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { ForbiddenError, UnauthorizedError } from '@debo/types';
 
 export type RiskTier = 'read' | 'low' | 'high' | 'destructive';
 
+const MAX_APPROVAL_TTL_MS = 15 * 60 * 1000;
+const MAX_TOKEN_LENGTH = 16_384;
+const MAX_PAYLOAD_LENGTH = 8_192;
+const FUTURE_CLOCK_SKEW_MS = 60_000;
+const PAYLOAD_KEYS = [
+  'approvalId',
+  'expiresAt',
+  'issuedAt',
+  'parametersHash',
+  'riskTier',
+  'toolName',
+  'userId',
+  'workspaceId',
+] as const;
+
 export interface ApprovalTokenPayload {
+  /** Must identify an already-persisted canonical tool_approvals row. */
   approvalId: string;
   workspaceId: string;
   userId: string;
   toolName: string;
-  riskTier: RiskTier;
+  riskTier: Exclude<RiskTier, 'read'>;
   parametersHash: string;
   issuedAt: number;
   expiresAt: number;
 }
 
 export interface CreateApprovalParams {
+  /** ID returned by the canonical approval-row insert; this helper never issues IDs. */
+  approvalId: string;
   workspaceId: string;
   userId: string;
   toolName: string;
   riskTier: RiskTier;
   parameters: Record<string, unknown>;
-  ttlMs?: number; // default 15 minutes
+  ttlMs?: number;
 }
 
-export function hashParameters(parameters: Record<string, unknown>): string {
-  // Canonical JSON representation sorted by keys for deterministic hashing
-  const sortedKeys = Object.keys(parameters).sort();
-  const canonicalObj: Record<string, unknown> = {};
-  for (const k of sortedKeys) {
-    canonicalObj[k] = parameters[k];
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function isNonEmptyString(value: unknown, maxLength = 256): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
+}
+
+function isRiskTier(value: unknown): value is RiskTier {
+  return value === 'read' || value === 'low' || value === 'high' || value === 'destructive';
+}
+
+function isApprovalRiskTier(value: unknown): value is Exclude<RiskTier, 'read'> {
+  return isRiskTier(value) && value !== 'read';
+}
+
+function assertSigningSecret(secretKey: string): void {
+  if (typeof secretKey !== 'string' || Buffer.byteLength(secretKey, 'utf8') < 32) {
+    throw new Error('Approval signing secret must contain at least 32 UTF-8 bytes');
   }
-  return createHash('sha256').update(JSON.stringify(canonicalObj)).digest('hex');
+}
+
+function canonicalizeJson(value: unknown, ancestors: Set<object> = new Set()): string {
+  if (value === null) return 'null';
+  if (typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value) as string;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error('Non-finite numbers are not valid approval parameters');
+    return JSON.stringify(value) as string;
+  }
+
+  if (Array.isArray(value)) {
+    if (ancestors.has(value)) throw new Error('Cyclic approval parameters are not supported');
+    if (
+      Object.keys(value).length !== value.length ||
+      Object.getOwnPropertyNames(value).length !== value.length + 1 ||
+      Object.getOwnPropertySymbols(value).length > 0
+    ) {
+      throw new Error('Sparse arrays and custom array properties are not valid approval parameters');
+    }
+    ancestors.add(value);
+    const items: string[] = [];
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(value, index)) {
+        throw new Error('Sparse arrays are not valid approval parameters');
+      }
+      items.push(canonicalizeJson(value[index], ancestors));
+    }
+    ancestors.delete(value);
+    return '[' + items.join(',') + ']';
+  }
+
+  if (!isPlainRecord(value)) {
+    throw new Error('Approval parameters must contain only plain JSON values');
+  }
+  if (ancestors.has(value)) throw new Error('Cyclic approval parameters are not supported');
+
+  const keys = Object.keys(value).sort();
+  if (
+    Object.getOwnPropertyNames(value).length !== keys.length ||
+    Object.getOwnPropertySymbols(value).length > 0
+  ) {
+    throw new Error('Approval parameters must not contain hidden or symbol properties');
+  }
+
+  ancestors.add(value);
+  const entries: string[] = [];
+  for (const key of keys) {
+    if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
+      throw new Error('Unsafe object keys are not valid approval parameters');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new Error('Accessor properties are not valid approval parameters');
+    }
+    entries.push(JSON.stringify(key) + ':' + canonicalizeJson(descriptor.value, ancestors));
+  }
+  ancestors.delete(value);
+  return '{' + entries.join(',') + '}';
 }
 
 /**
- * Creates a cryptographically signable approval request payload.
- * Non-LLM Authority: Generated deterministically by the system, never by the model.
+ * Hashes a plain JSON parameter object using recursive, key-sorted canonical JSON.
+ * Invalid values fail closed rather than being silently omitted by JSON.stringify.
+ */
+export function hashParameters(parameters: Record<string, unknown>): string {
+  try {
+    if (!isPlainRecord(parameters)) {
+      throw new Error('Approval parameters must be a plain JSON object');
+    }
+    return createHash('sha256').update(canonicalizeJson(parameters)).digest('hex');
+  } catch {
+    throw new Error('Approval parameters must be a safe, acyclic JSON object with no unsafe keys');
+  }
+}
+
+function isApprovalTokenPayload(value: unknown): value is ApprovalTokenPayload {
+  try {
+    if (!isPlainRecord(value)) return false;
+    const keys = Object.keys(value).sort();
+    if (keys.length !== PAYLOAD_KEYS.length || keys.some((key, index) => key !== PAYLOAD_KEYS[index])) {
+      return false;
+    }
+
+    if (
+      !isNonEmptyString(value.approvalId) ||
+      !value.approvalId.startsWith('app_') ||
+      !isNonEmptyString(value.workspaceId) ||
+      !isNonEmptyString(value.userId) ||
+      !isNonEmptyString(value.toolName) ||
+      !isApprovalRiskTier(value.riskTier) ||
+      typeof value.parametersHash !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(value.parametersHash) ||
+      !Number.isSafeInteger(value.issuedAt) ||
+      !Number.isSafeInteger(value.expiresAt)
+    ) {
+      return false;
+    }
+
+    const lifetime = (value.expiresAt as number) - (value.issuedAt as number);
+    return lifetime > 0 && lifetime <= MAX_APPROVAL_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Builds a signable envelope for an existing canonical approval record.
+ * This function does not persist an approval, authorize an action, or consume a record.
  */
 export function createApprovalPayload(params: CreateApprovalParams): ApprovalTokenPayload {
-  const now = Date.now();
-  const ttlMs = params.ttlMs ?? 15 * 60 * 1000; // 15 minutes default
-  return {
-    approvalId: `appr_${crypto.randomUUID().replace(/-/g, '')}`,
+  if (!isNonEmptyString(params.approvalId) || !params.approvalId.startsWith('app_')) {
+    throw new Error('A persisted server-owned approval ID is required');
+  }
+  if (!isNonEmptyString(params.workspaceId) || !isNonEmptyString(params.userId)) {
+    throw new Error('Approval payload requires a workspace and user');
+  }
+  if (!isNonEmptyString(params.toolName)) {
+    throw new Error('Approval payload requires a registered tool name');
+  }
+  const riskTier = params.riskTier;
+  if (!isApprovalRiskTier(riskTier)) {
+    throw new Error('Read-only actions must not use approval tokens');
+  }
+
+  const ttlMs = params.ttlMs ?? MAX_APPROVAL_TTL_MS;
+  if (!Number.isSafeInteger(ttlMs) || ttlMs <= 0 || ttlMs > MAX_APPROVAL_TTL_MS) {
+    throw new Error('Approval token lifetime must be between 1 ms and 15 minutes');
+  }
+
+  const issuedAt = Date.now();
+  const payload: ApprovalTokenPayload = {
+    approvalId: params.approvalId,
     workspaceId: params.workspaceId,
     userId: params.userId,
     toolName: params.toolName,
-    riskTier: params.riskTier,
+    riskTier,
     parametersHash: hashParameters(params.parameters),
-    issuedAt: now,
-    expiresAt: now + ttlMs,
+    issuedAt,
+    expiresAt: issuedAt + ttlMs,
   };
+
+  if (!isApprovalTokenPayload(payload)) {
+    throw new Error('Approval payload failed structural validation');
+  }
+  return payload;
 }
 
 /**
- * Signs an approval payload with a private secret key using HMAC-SHA256.
- * Can ONLY be performed by an authenticated human user session, never by the agent.
+ * Signs a payload envelope only. The caller must already have persisted the matching
+ * approval record; this token alone is never sufficient authorization for a side effect.
  */
 export function signApprovalToken(payload: ApprovalTokenPayload, secretKey: string): string {
-  if (!secretKey || secretKey.length < 16) {
-    throw new Error('Signing secret key must be at least 16 characters long');
+  assertSigningSecret(secretKey);
+  if (!isApprovalTokenPayload(payload)) {
+    throw new Error('Cannot sign a malformed or unbound approval payload');
   }
-  const payloadJson = JSON.stringify(payload);
-  const payloadB64 = Buffer.from(payloadJson, 'utf-8').toString('base64url');
+
+  const serialized = JSON.stringify(payload);
+  if (typeof serialized !== 'string') throw new Error('Approval payload must be JSON-serializable');
+  const payloadB64 = Buffer.from(serialized, 'utf-8').toString('base64url');
   const hmac = createHmac('sha256', secretKey).update(payloadB64).digest('base64url');
-  return `appr_v1.${payloadB64}.${hmac}`;
+  return 'appr_v1.' + payloadB64 + '.' + hmac;
 }
 
 export interface VerifyApprovalOptions {
+  approvalId: string;
   workspaceId: string;
+  userId: string;
   toolName: string;
-  parameters?: Record<string, unknown>;
+  riskTier: Exclude<RiskTier, 'read'>;
+  parameters: Record<string, unknown>;
 }
 
 export interface ApprovalVerificationResult {
@@ -78,92 +242,107 @@ export interface ApprovalVerificationResult {
   payload?: ApprovalTokenPayload;
 }
 
+function invalid(reason: string): ApprovalVerificationResult {
+  return { valid: false, reason };
+}
+
 /**
- * Cryptographically verifies an approval token using HMAC-SHA256.
- * Enforces:
- * 1. Valid token structure (appr_v1.<payload>.<signature>)
- * 2. Signature match using constant-time equality check (prevents timing attacks)
- * 3. Expiration time check
- * 4. Tenant workspace matching (prevents cross-tenant replay)
- * 5. Target tool name matching (prevents token reuse on different tools)
- * 6. Parameters hash matching (prevents argument tampering)
+ * Verifies every token binding. This is only a cryptographic envelope check:
+ * production execution must also load the canonical row and atomically consume it once.
  */
 export function verifyApprovalToken(
   token: string,
   secretKey: string,
   expected: VerifyApprovalOptions,
 ): ApprovalVerificationResult {
-  if (!token || typeof token !== 'string') {
-    return { valid: false, reason: 'Missing or invalid token string' };
+  try {
+    assertSigningSecret(secretKey);
+  } catch {
+    return invalid('Approval signing secret is not configured securely');
+  }
+
+  if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
+    return invalid('Missing or invalid token string');
   }
 
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== 'appr_v1') {
-    return { valid: false, reason: 'Invalid approval token format; must be appr_v1.<payload>.<sig>' };
+    return invalid('Invalid approval token format');
   }
 
-  const [, payloadB64, providedSig] = parts;
-  if (!payloadB64 || !providedSig) {
-    return { valid: false, reason: 'Malformed token components' };
+  const payloadB64 = parts[1];
+  const providedSig = parts[2];
+  if (
+    !payloadB64 ||
+    payloadB64.length > MAX_PAYLOAD_LENGTH ||
+    !/^[A-Za-z0-9_-]+$/.test(payloadB64) ||
+    Buffer.from(payloadB64, 'base64url').toString('base64url') !== payloadB64 ||
+    !providedSig ||
+    !/^[A-Za-z0-9_-]{43}$/.test(providedSig)
+  ) {
+    return invalid('Malformed token components');
   }
 
-  // 1. Verify HMAC signature in constant time
   const expectedSig = createHmac('sha256', secretKey).update(payloadB64).digest('base64url');
-  const providedBuf = Buffer.from(providedSig);
-  const expectedBuf = Buffer.from(expectedSig);
-
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
   if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
-    return { valid: false, reason: 'Cryptographic signature mismatch; token is forged or invalid' };
+    return invalid('Cryptographic signature mismatch');
   }
 
-  // 2. Parse payload
-  let payload: ApprovalTokenPayload;
+  let decoded: unknown;
   try {
-    const jsonStr = Buffer.from(payloadB64, 'base64url').toString('utf-8');
-    payload = JSON.parse(jsonStr);
+    decoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
   } catch {
-    return { valid: false, reason: 'Unparseable token payload' };
+    return invalid('Unparseable approval token payload');
   }
 
-  // 3. Expiration check
+  if (!isApprovalTokenPayload(decoded)) {
+    return invalid('Approval token payload is malformed or exceeds the permitted lifetime');
+  }
+  const payload = decoded;
+
   const now = Date.now();
-  if (now > payload.expiresAt) {
-    return { valid: false, reason: `Approval token expired at ${new Date(payload.expiresAt).toISOString()}` };
+  if (payload.issuedAt > now + FUTURE_CLOCK_SKEW_MS) {
+    return invalid('Approval token issue time is in the future');
+  }
+  if (now >= payload.expiresAt) {
+    return invalid('Approval token has expired');
   }
 
-  // 4. Tenant workspace boundary check
-  if (payload.workspaceId !== expected.workspaceId) {
-    return {
-      valid: false,
-      reason: `Tenant mismatch: token workspace '${payload.workspaceId}' does not match expected '${expected.workspaceId}'`,
-    };
+  if (
+    !isPlainRecord(expected) ||
+    !isNonEmptyString(expected.approvalId) ||
+    !isNonEmptyString(expected.workspaceId) ||
+    !isNonEmptyString(expected.userId) ||
+    !isNonEmptyString(expected.toolName) ||
+    !isApprovalRiskTier(expected.riskTier) ||
+    !Object.prototype.hasOwnProperty.call(expected, 'parameters')
+  ) {
+    return invalid('Canonical approval bindings are required');
   }
 
-  // 5. Tool name check
-  if (payload.toolName !== expected.toolName) {
-    return {
-      valid: false,
-      reason: `Tool mismatch: token for '${payload.toolName}' cannot approve execution of '${expected.toolName}'`,
-    };
+  let expectedHash: string;
+  try {
+    expectedHash = hashParameters(expected.parameters);
+  } catch {
+    return invalid('Expected action parameters are invalid');
   }
 
-  // 6. Parameters hash check (if parameters provided)
-  if (expected.parameters) {
-    const expectedHash = hashParameters(expected.parameters);
-    if (payload.parametersHash !== expectedHash) {
-      return {
-        valid: false,
-        reason: 'Parameters tampering detected: parameters hash does not match token',
-      };
-    }
-  }
+  if (payload.approvalId !== expected.approvalId) return invalid('Approval record mismatch');
+  if (payload.workspaceId !== expected.workspaceId) return invalid('Workspace mismatch');
+  if (payload.userId !== expected.userId) return invalid('User mismatch');
+  if (payload.toolName !== expected.toolName) return invalid('Tool mismatch');
+  if (payload.riskTier !== expected.riskTier) return invalid('Risk tier mismatch');
+  if (payload.parametersHash !== expectedHash) return invalid('Action parameters mismatch');
 
   return { valid: true, payload };
 }
 
 /**
- * Asserts that a destructive or high-risk tool execution is authorized by a valid signed approval token.
- * Throws ForbiddenError or UnauthorizedError if invalid.
+ * Compatibility helper for the cryptographic envelope only.
+ * It does not prove a persisted record exists or consume it; never use it alone
+ * to authorize or execute a sensitive side effect.
  */
 export function assertNonLlmApproval(
   token: string | undefined,
@@ -172,13 +351,13 @@ export function assertNonLlmApproval(
 ): ApprovalTokenPayload {
   if (!token) {
     throw new ForbiddenError(
-      `Execution of action '${expected.toolName}' requires a cryptographically signed human approval token`,
+      'Execution of action ' + expected.toolName + ' requires a canonical human approval record',
     );
   }
 
   const result = verifyApprovalToken(token, secretKey, expected);
   if (!result.valid || !result.payload) {
-    throw new UnauthorizedError(`Approval verification failed: ${result.reason}`);
+    throw new UnauthorizedError('Approval verification failed: ' + result.reason);
   }
 
   return result.payload;

@@ -56,6 +56,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Audit issue, approve/reject/expire, execution start/result, retry, compensation and terminal failure as immutable records.
 - [ ] Test forged IDs/tokens, risk downgrade, role mismatch, replay, expiry, concurrency and partial provider failure.
 - [x] Keep unimplemented sensitive actions fail-closed; never synthesize approvals, fake handlers or false success.
+- [x] Harden the standalone approval-token helper to require complete cryptographic bindings and canonical JSON parameters; this is not durable issuance or one-time consumption.
 - [ ] Keep external/destructive writes disabled until the approval, executor, audit, idempotency and adversarial gates pass.
 
 ## P0 — Agent reasoning, durable checkpoints and citations
@@ -159,3 +160,10 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - Base combined status query returned no reported checks. Workflow-run count for the base has not yet been established.
 - Source and regression test changes in this round are authored but not runtime-tested; test/typecheck/lint/build/Python/browser/deploy gates have not run locally.
 - Production readiness remains NOT VERIFIED.
+
+
+### Run log — 2026-10-25 (approval-token helper audit)
+- Reviewed live `main`: `b149db9c440cad9b833ea8d6687a2a456ff423b4` (seven commits ahead of the prior recorded baseline `99893672bbe469e6c8489127203955c68653e242`).
+- Hardened the standalone approval-token envelope and authored adversarial regression tests; no action executor was enabled.
+- Node `v22.16.0`, Python `3.13.5`; Bun unavailable; local GitHub DNS unresolved; base SHA has 0 Actions runs and 0 combined status checks.
+- Tests/typecheck/lint/build/Python/browser/deployment gates not executed. Readiness remains NOT VERIFIED.

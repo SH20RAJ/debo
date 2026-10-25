@@ -29,3 +29,10 @@ This document is a normative specification using RFC 2119 language.
 - Memory-provider errors MUST be surfaced as unavailable/error responses; they MUST NOT be converted into a successful empty search result.
 - The in-memory checkpointer MUST reject cross-workspace thread reuse, validate every record before returning history, and return defensive copies. It is not a substitute for the required transactional Neon PostgreSQL checkpointer.
 
+
+
+## 4. Approval-token utility boundary
+
+A valid HMAC token is only a cryptographic envelope. It MUST NOT be treated as proof that an approval row exists, that the user still has permission, or that the approval has not already been used. The envelope helper MUST bind the canonical approval-record ID, authenticated user, workspace, registered tool, server-owned risk tier, exact canonical JSON parameters, issue time and expiry. It MUST reject malformed payloads, non-JSON values, prototype-sensitive keys, weak secrets and lifetimes over 15 minutes.
+
+Sensitive execution MUST additionally load the canonical Neon approval row and atomically transition an unexpired, approved row to a consumed state before any side effect. The transition MUST be scoped by record ID, workspace, user, tool, risk tier, parameter hash, status and expiry. A signed envelope alone MUST NOT enable an executor. Until the durable ledger, atomic consumption, idempotent executor and audit path are implemented and tested, write-capable actions remain disabled.

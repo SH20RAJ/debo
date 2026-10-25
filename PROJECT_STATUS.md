@@ -1,3 +1,15 @@
+## Current audit override — approval-token envelope hardening (2026-10-25)
+
+- Rechecked live `main` at `b149db9c440cad9b833ea8d6687a2a456ff423b4` before editing; seven commits had landed since the earlier `99893672bbe469e6c8489127203955c68653e242` baseline.
+- Found a latent gap in the standalone `packages/agent/src/safety/approval.ts` helper: the token verifier did not require the expected user, approval-record ID, risk tier or parameters; nested parameter objects were only shallowly canonicalized; malformed payload fields and overlong lifetimes were insufficiently validated; and the helper could mint an approval-shaped ID without a persisted record.
+- Hardened the helper to require a caller-supplied `app_*` ID from a previously persisted approval row, recursively canonicalize safe JSON parameters, reject cycles/accessors/prototype-sensitive keys, enforce a 32-byte signing secret and 15-minute maximum lifetime, validate the full token payload, and compare every binding including user/workspace/record/tool/risk/parameters.
+- Added focused regression tests for canonicalization, malformed payloads, tampering, expiry, future timestamps, missing bindings and weak secrets. Updated architecture/security docs to distinguish this cryptographic envelope helper from the still-unimplemented durable approval ledger.
+- The live ActionExecutor remains fail-closed for every write-capable tier; this change does **not** implement durable issuance, atomic one-time consumption, idempotent real executors or audit transactions.
+- Verification: Bun is absent; Node `v22.16.0` and Python `3.13.5` are available; local `git ls-remote` fails because GitHub DNS cannot resolve. The reviewed base has zero GitHub Actions runs and zero combined status checks. New/updated tests are authored but unexecuted; typecheck, lint, build, Python tests and browser/deployment smoke tests were not run.
+- **Current readiness: NOT VERIFIED.**
+
+---
+
 ## Current audit override — persistent production checklist and trust-boundary hardening (2026-10-25)
 
 - Rechecked live main before editing at [071d81550ef1afed8619e957611fc7dcec8aa185](https://github.com/SH20RAJ/debo/commit/071d81550ef1afed8619e957611fc7dcec8aa185).

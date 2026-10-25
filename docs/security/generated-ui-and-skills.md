@@ -111,6 +111,8 @@ When Stagehand or browser tools are instructed to fetch a URL:
 4. Post-Redirect DNS Re-Verification: If a public URL issues an HTTP 302 redirect to an internal IP, the redirect handler intercepts the target and terminates the connection.
 
 ### 3.3 Non-LLM Authority & Human-in-the-Loop Gate
+
+> **Implementation status:** this section describes the required target control. Current production code intentionally blocks sensitive writes and does not yet create durable approval rows, resume the graph, or run real external/destructive executors. The HMAC envelope helper alone is not authorization and does not consume a record.
 Tool permissions are strictly enforced by the server:
 - Actions classified as `EXTERNAL_WRITE` (e.g., sending email, committing code) or `DESTRUCTIVE` (e.g., purging memory, deleting source document) **cannot run automatically**.
 - LangGraph triggers an `interrupt()`, serializing thread state to Neon PostgreSQL.
@@ -158,5 +160,5 @@ Before enabling Generative UI or new skills in production, the following test su
 - [x] Fallback secret strings eliminated in production environments.
 - [x] Untrusted source delimiters implemented for all memory and document retrieval.
 - [x] SSRF filters implemented and tested for Stagehand browser runners.
-- [x] Human approval interrupts enforced for all destructive tool operations.
+- [ ] Durable human approval issuance, atomic one-time consumption and real destructive-action execution verified.
 - [x] Closed component allowlist and Zod prop validation designed for Generative UI.

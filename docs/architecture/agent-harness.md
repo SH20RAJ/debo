@@ -164,6 +164,8 @@ Long-running and background tasks are orchestrated via **Trigger.dev 4.x** (`pac
 
 ## 6. Non-LLM Policy Gates & Human Approval Interrupts
 
+> **Current implementation status (2026-10-25):** the following approval flow is the target architecture, not a live production capability. The current graph and ActionExecutor fail closed for sensitive actions; they do not issue durable approval rows or resume an approved action. The standalone HMAC helper validates an envelope only and is not a durable ledger, authorization decision, or one-time-consumption mechanism. Do not enable write-capable tools until the P0 checklist is complete.
+
 ### 6.1 Tool Risk Tiers
 Every tool registered in the agent harness is classified into one of four immutable risk tiers:
 
@@ -214,6 +216,4 @@ Debo integrates **OpenTelemetry** (`@debo/config`) with LangSmith and Sentry:
 
 ## 8. Verification & Test Evidence
 
-The Agent Harness architecture is backed by existing automated tests:
-- `packages/agent/tests/agent.test.ts`: Validates complete StateGraph execution, citation gate stripping hallucinations, human-in-the-loop interruption on destructive tools, and tenant boundary checkpointer isolation.
-- `tests/security/hardening.test.ts`: Validates non-LLM authority enforcement and refusal of unauthorized privilege escalation.
+Existing tests currently cover deterministic retrieval/citation filtering, refusal of sensitive intents, disabled approval resumption, ActionExecutor fail-closed behavior, and in-memory checkpoint tenant isolation. They do **not** prove durable approval issuance/consumption, real external-action execution, durable Neon checkpointing, or production readiness. The approval-token helper tests cover cryptographic envelope validation only; they are not a substitute for database-backed replay/concurrency tests.

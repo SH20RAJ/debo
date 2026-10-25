@@ -311,6 +311,7 @@ Revenue increased significantly across all product lines.
 
       // Model or caller supplied token cannot authorize a destructive action
       const payloadA = createApprovalPayload({
+        approvalId: 'app_test_approval_01',
         workspaceId: 'ws_tenant_A',
         userId: 'usr_alice',
         toolName: 'delete_database',

@@ -1,3 +1,14 @@
+## Approval-token envelope hardening — 2026-10-25
+
+- Reviewed live `main` at `b149db9c440cad9b833ea8d6687a2a456ff423b4`; compared the seven commits since `99893672bbe469e6c8489127203955c68653e242` and confirmed the current main head before writing.
+- Audited the standalone `packages/agent/src/safety/approval.ts` utility. It was not wired into the current action executor (which correctly blocks non-read actions), but its verifier did not require all expected bindings, accepted optional parameter verification, sorted only top-level parameter keys, and did not fully validate token payload structure/lifetime. Its payload builder also generated an approval-shaped ID without proving a canonical row existed.
+- Changed the payload builder to require an existing `app_*` record ID; deep-canonicalized and validated JSON parameters; enforced a 32-byte signing secret, complete user/workspace/record/tool/risk/parameter binding, exact payload shape and a 15-minute lifetime cap; and added focused adversarial tests. Updated the harness fixture to supply an explicit test record ID.
+- Clarified in architecture/security documentation that a signed envelope alone does not prove persistence, authorize side effects or consume an approval. Sensitive writes remain disabled until the durable approval service and real executor path exist.
+- Verification status: tests are authored but not run because Bun is unavailable. Node `v22.16.0`, Python `3.13.5`; GitHub DNS lookup fails from the local environment. The base SHA has zero Actions runs and zero reported status checks. No typecheck, lint, build, Python suite or browser/deployment smoke tests were executed.
+- **Readiness remains NOT VERIFIED.** The approval ledger, atomic one-time consumption, idempotent action executors, transactional audit, durable Neon checkpoints, model-backed reasoning/citation evaluations and full privacy lifecycle remain release blockers.
+
+---
+
 ## Comprehensive production gap inventory and safe boundary hardening — 2026-10-25
 
 - Reviewed live main at [071d81550ef1afed8619e957611fc7dcec8aa185](https://github.com/SH20RAJ/debo/commit/071d81550ef1afed8619e957611fc7dcec8aa185). The [production completion checklist](./production-completion-checklist.md) is the durable cross-run gap ledger.
