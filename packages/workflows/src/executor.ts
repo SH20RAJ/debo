@@ -1,4 +1,10 @@
-import { ConflictError, DeboError, TenantMismatchError, UnauthorizedError, ValidationError } from '@debo/types';
+import {
+  ConflictError,
+  DeboError,
+  TenantMismatchError,
+  UnauthorizedError,
+  ValidationError,
+} from '@debo/types';
 import { createHash } from 'node:crypto';
 import {
   CompensationFunction,
@@ -8,7 +14,6 @@ import {
   TaskExecutionError,
   WorkflowTask,
 } from './task';
-
 
 const MAX_IDEMPOTENCY_KEY_LENGTH = 256;
 const MAX_CANONICAL_INPUT_BYTES = 1024 * 1024;
@@ -40,7 +45,9 @@ function canonicalizeWorkflowInput(
   }
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new ValidationError('Workflow input must contain finite JSON numbers.');
+    if (!Number.isFinite(value)) {
+      throw new ValidationError('Workflow input must contain finite JSON numbers.');
+    }
     return JSON.stringify(value) as string;
   }
   if (typeof value !== 'object') {
@@ -54,7 +61,9 @@ function canonicalizeWorkflowInput(
       Object.getOwnPropertyNames(value).length !== value.length + 1 ||
       Object.getOwnPropertySymbols(value).length > 0
     ) {
-      throw new ValidationError('Workflow input arrays must be dense and contain no custom properties.');
+      throw new ValidationError(
+        'Workflow input arrays must be dense and contain no custom properties.',
+      );
     }
     ancestors.add(value);
     const items: string[] = [];
@@ -77,7 +86,9 @@ function canonicalizeWorkflowInput(
     Object.getOwnPropertyNames(value).length !== keys.length ||
     Object.getOwnPropertySymbols(value).length > 0
   ) {
-    throw new ValidationError('Workflow input objects must not contain hidden or symbol properties.');
+    throw new ValidationError(
+      'Workflow input objects must not contain hidden or symbol properties.',
+    );
   }
 
   ancestors.add(value);
@@ -132,18 +143,20 @@ export interface TaskRunRecord<TOutput = unknown> {
 export class TaskExecutor {
   readonly durability = 'ephemeral' as const;
   private runs = new Map<string, TaskRunRecord>(); // keyed by idempotencyKey
+  private tasks = new Map<string, WorkflowTask<unknown, unknown>>();
 
   constructor(runtimeEnvironment = process.env.NODE_ENV) {
     if (runtimeEnvironment === 'production') {
       throw new DeboError({
         code: 'DEGRADED_MODE',
-        message: 'The in-memory TaskExecutor is not supported in production; use durable Trigger.dev tasks.',
+        message:
+          'The in-memory TaskExecutor is not supported in production; ' +
+          'use durable Trigger.dev tasks.',
         statusCode: 503,
         meta: { capability: 'durable-workflows' },
       });
     }
   }
-  private tasks = new Map<string, WorkflowTask<unknown, unknown>>();
 
   registerTask<TInput, TOutput>(task: WorkflowTask<TInput, TOutput>): void {
     this.tasks.set(task.id, task as WorkflowTask<unknown, unknown>);
@@ -167,7 +180,9 @@ export class TaskExecutor {
       throw new ValidationError('taskId must be a non-empty bounded string.');
     }
     if (!isBoundedIdentity(params.idempotencyKey, MAX_IDEMPOTENCY_KEY_LENGTH)) {
-      throw new ValidationError('idempotencyKey must be a non-empty string of at most 256 characters.');
+      throw new ValidationError(
+        'idempotencyKey must be a non-empty string of at most 256 characters.',
+      );
     }
     if (params.userId !== undefined && !isBoundedIdentity(params.userId)) {
       throw new UnauthorizedError('userId must be a non-empty bounded string when provided.');
@@ -210,7 +225,8 @@ export class TaskExecutor {
         );
       }
       throw new ConflictError(
-        'Idempotency key belongs to a terminal unsuccessful run; use a new key for a new execution.',
+        'Idempotency key belongs to a terminal unsuccessful run; ' +
+          'use a new key for a new execution.',
       );
     }
 

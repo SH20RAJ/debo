@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { ConflictError, TenantMismatchError, UnauthorizedError, ValidationError } from '@debo/types';
+import {
+  ConflictError,
+  TenantMismatchError,
+  UnauthorizedError,
+  ValidationError,
+} from '@debo/types';
 import { createDeboEvent, DeboEventSchema, SourceCreatedPayload } from '../src/events';
 import { TaskExecutor } from '../src/executor';
 import { TaskContext, WorkflowTask } from '../src/task';
@@ -282,29 +287,35 @@ describe('@debo/workflows engine', () => {
     expect(reordered).toEqual(first);
     expect(primaryExecutions).toBe(1);
 
-    await expect(executor.execute({
-      taskId: 'binding.primary',
-      workspaceId: 'ws_123',
-      userId: 'usr_alice',
-      idempotencyKey: 'binding_key_1',
-      input: { alpha: 90, beta: 2 },
-    })).rejects.toThrow(ConflictError);
+    await expect(
+      executor.execute({
+        taskId: 'binding.primary',
+        workspaceId: 'ws_123',
+        userId: 'usr_alice',
+        idempotencyKey: 'binding_key_1',
+        input: { alpha: 90, beta: 2 },
+      }),
+    ).rejects.toThrow(ConflictError);
 
-    await expect(executor.execute({
-      taskId: 'binding.primary',
-      workspaceId: 'ws_123',
-      userId: 'usr_bob',
-      idempotencyKey: 'binding_key_1',
-      input: { alpha: 1, beta: 2 },
-    })).rejects.toThrow(ConflictError);
+    await expect(
+      executor.execute({
+        taskId: 'binding.primary',
+        workspaceId: 'ws_123',
+        userId: 'usr_bob',
+        idempotencyKey: 'binding_key_1',
+        input: { alpha: 1, beta: 2 },
+      }),
+    ).rejects.toThrow(ConflictError);
 
-    await expect(executor.execute({
-      taskId: 'binding.alternate',
-      workspaceId: 'ws_123',
-      userId: 'usr_alice',
-      idempotencyKey: 'binding_key_1',
-      input: { alpha: 1, beta: 2 },
-    })).rejects.toThrow(ConflictError);
+    await expect(
+      executor.execute({
+        taskId: 'binding.alternate',
+        workspaceId: 'ws_123',
+        userId: 'usr_alice',
+        idempotencyKey: 'binding_key_1',
+        input: { alpha: 1, beta: 2 },
+      }),
+    ).rejects.toThrow(ConflictError);
 
     expect(primaryExecutions).toBe(1);
     expect(alternateExecutions).toBe(0);
@@ -321,21 +332,25 @@ describe('@debo/workflows engine', () => {
       },
     });
 
-    await expect(executor.execute({
-      taskId: 'input.validation',
-      workspaceId: 'ws_123',
-      idempotencyKey: '',
-      input: undefined,
-    })).rejects.toThrow(ValidationError);
+    await expect(
+      executor.execute({
+        taskId: 'input.validation',
+        workspaceId: 'ws_123',
+        idempotencyKey: '',
+        input: undefined,
+      }),
+    ).rejects.toThrow(ValidationError);
 
     const cyclic: Record<string, unknown> = {};
     cyclic['self'] = cyclic;
-    await expect(executor.execute({
-      taskId: 'input.validation',
-      workspaceId: 'ws_123',
-      idempotencyKey: 'input_validation_key',
-      input: cyclic,
-    })).rejects.toThrow(ValidationError);
+    await expect(
+      executor.execute({
+        taskId: 'input.validation',
+        workspaceId: 'ws_123',
+        idempotencyKey: 'input_validation_key',
+        input: cyclic,
+      }),
+    ).rejects.toThrow(ValidationError);
 
     expect(executions).toBe(0);
   });
