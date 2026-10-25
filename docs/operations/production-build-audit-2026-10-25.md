@@ -1,3 +1,15 @@
+## Current audit override — document-worker auth and false-success hardening (2026-10-25)
+
+- Reviewed live main / exact base: 1591c8e9b2877305314b1db6c07788b894b57687. Re-read AGENTS.md, architecture documents, ADR-0001 through ADR-0019, normative specs/contracts, roadmap, PROJECT_STATUS.md, and the current production audit before changing this subsystem.
+- Finding: apps/document-worker/app/main.py used the public hardcoded fallback secret "debo-internal-worker-secret-production", compared credentials with ordinary string equality, and reported healthy/readiness even when auth configuration was missing. /process-document synthesized a sample PDF when content was absent; /jobs/parse parsed fixed sample bytes and returned invented R2 artifact URLs without downloading the requested source or persisting outputs; /process-file read the entire upload before the parser enforced its 50 MiB limit.
+- Correction: removed the default secret; require an explicitly configured secret of at least 32 UTF-8 bytes; use constant-time comparison; fail closed with HTTP 503 for missing/weak auth configuration; separate liveness /health from auth-aware /ready and use readiness in the container health check. Missing content and malformed base64 are rejected, inline payloads are bounded, and multipart uploads are capped before application-memory reads. /jobs/parse now returns a typed 503 until the real SSRF-resistant R2 download and durable artifact-persistence pipeline exists; it no longer fabricates successful results.
+- Regression coverage authored: readiness/missing/weak-secret behavior, invalid credentials, absent content, malformed base64, bounded upload reads, and fail-closed job parsing without artifact URLs.
+- Verification: environment rechecked: Node v22.16.0, Python 3.13.5, pytest 9.0.2, FastAPI 0.128.2, Pydantic 2.13.5; Bun is absent and local GitHub DNS resolution fails. The new tests have not been executed against a repository checkout; typecheck/lint/build and deployment smoke tests were not run. Recheck CI on the resulting commit; no CI success is assumed.
+- Implementation commit: pending metadata follow-up after the code commit is created.
+- Readiness: NOT VERIFIED. The default-credential and fake-success paths are removed in source, but the real R2 parsing pipeline, SSRF-safe networking, artifact persistence, full test/build gates, and end-to-end worker deployment remain unverified.
+
+---
+
 ## Checkpoint identity binding and production fail-closed guard — 2026-10-25
 
 ### Reviewed base and finding

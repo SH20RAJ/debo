@@ -69,3 +69,11 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Token revocation MUST atomically scope its update to the authenticated client's canonical ID as well as the token hash and unrevoked state. A client MUST NOT revoke another client's token.
 - Unknown, expired, already-revoked, malformed, and foreign-client token values MUST have a non-disclosing HTTP 200 response after successful client authentication. Invalid client authentication MUST return HTTP 401 and MUST NOT mutate token state.
 - Revocation parsing MUST enforce a bounded request size, and operational database failures MUST return a safe unavailable response rather than an uncaught error.
+
+## 9. Document-worker internal authentication and truthful job completion
+
+- DEBO_INTERNAL_AUTH_SECRET MUST be explicitly configured at runtime and contain at least 32 UTF-8 bytes. The service MUST NOT use a repository-known or weak default secret.
+- Internal bearer credentials MUST be compared in constant time. Missing or weak configuration MUST fail closed with HTTP 503 for protected operations and readiness checks.
+- Document-processing endpoints MUST reject absent content and malformed base64 rather than substitute sample documents.
+- Multipart uploads MUST be bounded before the full body is copied into application memory. Oversized files MUST return HTTP 413.
+- /jobs/parse MUST NOT report COMPLETED or return artifact URLs unless the requested source was fetched using SSRF-resistant URL validation and the output artifacts were successfully persisted. Until that path is implemented, the endpoint MUST return a typed HTTP 503 without side effects.

@@ -93,6 +93,13 @@ This document defines the serialization format, HTTP job contract, and data exch
 
 ## 4. Operational Bounds & Security
 
-1. **Job Timeout**: 300 seconds maximum per document. Documents exceeding 300s are aborted and marked `PROCESSING_TIMEOUT`.
-2. **Memory Bounds**: Worker container is capped at 4096MB RAM. If memory exceeds 90%, the worker gracefully rejects new jobs until current jobs complete.
-3. **Network Isolation**: The Python worker has zero public ingress. It communicates strictly over the private Docker bridge network (`debo-internal`) with `debo-worker`.
+1. **Internal authentication**: DEBO_INTERNAL_AUTH_SECRET MUST be provided at runtime, contain at least 32 UTF-8 bytes, and MUST NOT have a code/default fallback. Credential comparison MUST be constant-time. Missing/weak configuration makes /ready and protected endpoints return HTTP 503.
+2. **Upload bounds**: /process-file MUST reject uploads larger than 50 MiB before reading the full file into application memory. Inline JSON content MUST be bounded to 8 MiB of characters and MUST use valid base64 by default or contentEncoding: "text" for literal UTF-8 text. Missing content MUST be rejected.
+3. **No synthetic completion**: a job MUST NOT report COMPLETED or emit artifact URLs unless the raw source was actually downloaded and the derived artifacts were durably written to R2.
+4. **Job Timeout**: 300 seconds maximum per document. Documents exceeding 300s are aborted and marked `PROCESSING_TIMEOUT`.
+5. **Memory Bounds**: Worker container is capped at 4096MB RAM. If memory exceeds 90%, the worker gracefully rejects new jobs until current jobs complete.
+6. **Network Isolation**: The Python worker has zero public ingress. It communicates strictly over the private Docker bridge network (`debo-internal`) with `debo-worker`.
+
+## Current implementation limitation — 2026-10-25
+
+POST /jobs/parse currently returns a typed HTTP 503 because the repository does not yet implement an SSRF-resistant signed-URL download and durable derived-artifact upload path. This is intentional fail-closed behavior: it must not parse fixed sample bytes or return guessed R2 URLs. The endpoint can be enabled only after the real pipeline, idempotency, URL/redirect/IP validation, tenant-bound storage keys, and integration tests exist.

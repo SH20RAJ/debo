@@ -7,10 +7,10 @@ Adheres to docs/contracts/document-worker.md and ADR-0011.
 from __future__ import annotations
 
 import base64
+import binascii
+import hmac
 import os
-import time
-from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,29 +32,59 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-INTERNAL_AUTH_SECRET = os.getenv("DEBO_INTERNAL_AUTH_SECRET", "debo-internal-worker-secret-production")
+MIN_INTERNAL_AUTH_SECRET_BYTES = 32
+MAX_INLINE_CONTENT_CHARS = 8 * 1024 * 1024
+MAX_UPLOAD_BYTES = DocumentParser.MAX_FILE_SIZE_BYTES
+
+
+def get_internal_auth_secret() -> Optional[str]:
+    """Return a configured strong secret; never fall back to a repository-known value."""
+    secret = os.getenv("DEBO_INTERNAL_AUTH_SECRET")
+    if not secret or not secret.strip() or len(secret.encode("utf-8")) < MIN_INTERNAL_AUTH_SECRET_BYTES:
+        return None
+    return secret
 
 
 def verify_bearer_token(authorization: Optional[str] = Header(None)) -> str:
-    """Enforces Non-LLM internal authority and validates DEBO_INTERNAL_AUTH_SECRET."""
+    """Fail closed unless a strong runtime secret is configured and matches."""
     if not authorization:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing Authorization header",
         )
-    parts = authorization.split(" ")
+
+    parts = authorization.split()
     if len(parts) != 2 or parts[0].lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authorization scheme; Bearer token required",
         )
-    token = parts[1]
-    if token != INTERNAL_AUTH_SECRET:
+
+    secret = get_internal_auth_secret()
+    if secret is None:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid internal auth secret",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Internal worker authentication is not configured",
+        )
+
+    token = parts[1]
+    if not hmac.compare_digest(token.encode("utf-8"), secret.encode("utf-8")):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid internal credentials",
         )
     return token
+
+
+async def read_upload_bounded(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    """Read at most max_bytes + 1 bytes so oversized uploads cannot fill process memory."""
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Uploaded file exceeds the {max_bytes}-byte limit",
+        )
+    return content
 
 
 class ParseOptions(BaseModel):
@@ -66,8 +96,9 @@ class ParseOptions(BaseModel):
 class ProcessDocumentRequest(BaseModel):
     workspaceId: str
     sourceId: str
-    content: Optional[str] = None  # Base64 encoded or direct text
-    fileName: Optional[str] = "document.pdf"
+    content: Optional[str] = Field(default=None, max_length=MAX_INLINE_CONTENT_CHARS)
+    contentEncoding: Literal["base64", "text"] = "base64"
+    fileName: Optional[str] = Field(default="document.pdf", max_length=255)
     options: Optional[ParseOptions] = Field(default_factory=ParseOptions)
 
 
@@ -92,13 +123,26 @@ class DocumentParseJobResponse(BaseModel):
 
 @app.get("/health")
 def health_check() -> Dict[str, Any]:
-    """Liveness and readiness health probe."""
+    """Liveness probe; readiness is reported separately by /ready."""
     return {
-        "status": "healthy",
+        "status": "alive",
         "service": "document-worker",
         "version": "1.0.0",
-        "engine": "docling-compatible",
     }
+
+
+@app.get("/ready")
+def readiness_check() -> Dict[str, Any]:
+    """Readiness requires a strong, explicitly configured internal auth secret."""
+    if get_internal_auth_secret() is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "INTERNAL_AUTH_NOT_CONFIGURED",
+                "message": "Document worker is not ready: internal authentication is not configured.",
+            },
+        )
+    return {"status": "ready", "service": "document-worker"}
 
 
 @app.post("/process-document")
@@ -122,16 +166,22 @@ async def process_document(
         extract_tables=request.options.extractTables if request.options else True,
     )
 
-    file_bytes: bytes = b""
-    if request.content:
-        # Check if base64 encoded
+    if not request.content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Document content is required; synthetic content is never generated.",
+        )
+
+    if request.contentEncoding == "base64":
         try:
-            file_bytes = base64.b64decode(request.content)
-        except Exception:
-            file_bytes = request.content.encode("utf-8")
+            file_bytes = base64.b64decode(request.content, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Document content must be valid base64 when contentEncoding is 'base64'.",
+            ) from exc
     else:
-        # Minimal mock PDF content for testing
-        file_bytes = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+        file_bytes = request.content.encode("utf-8")
 
     try:
         result = parser.parse(file_bytes, file_name=request.fileName or "document.pdf")
@@ -164,7 +214,7 @@ async def process_file(
     if not workspaceId or not sourceId:
         raise HTTPException(status_code=400, detail="Missing workspaceId or sourceId")
 
-    content = await file.read()
+    content = await read_upload_bounded(file)
     parser = DocumentParser()
 
     try:
@@ -190,42 +240,14 @@ def execute_parse_job(
     job: DocumentParseJobRequest,
     _auth: str = Depends(verify_bearer_token),
 ) -> DocumentParseJobResponse:
-    """
-    Executes asynchronous/durable workflow document parsing job per docs/contracts/document-worker.md.
-    """
-    start_time = time.monotonic()
-    
-    # Validate rawFileUrl against SSRF (must be valid HTTP/HTTPS scheme)
-    parsed_url = urlparse(job.rawFileUrl)
-    if parsed_url.scheme not in ("http", "https"):
-        return DocumentParseJobResponse(
-            jobId=job.jobId,
-            status="FAILED",
-            pageCount=0,
-            processingDurationMs=int((time.monotonic() - start_time) * 1000),
-            errorMessage=f"Invalid file URL scheme: {parsed_url.scheme}",
-        )
-
-    # In production, downloads file from R2 via pre-signed URL; here parses simulated/downloaded content
-    sample_content = b"%PDF-1.4\n1 0 obj\n<< /Type /Page >>\n(Sample research document with table) Tj\nendobj\n"
-    parser = DocumentParser()
-
-    try:
-        result = parser.parse(sample_content)
-        duration_ms = int((time.monotonic() - start_time) * 1000)
-        return DocumentParseJobResponse(
-            jobId=job.jobId,
-            status="COMPLETED",
-            pageCount=result.page_count,
-            processingDurationMs=duration_ms,
-            markdownOutputUrl=f"https://r2.debo.life/{job.workspaceId}/derived/{job.sourceId}/extracted.md",
-            structuredChunksOutputUrl=f"https://r2.debo.life/{job.workspaceId}/derived/{job.sourceId}/chunks.json",
-        )
-    except Exception as e:
-        return DocumentParseJobResponse(
-            jobId=job.jobId,
-            status="FAILED",
-            pageCount=0,
-            processingDurationMs=int((time.monotonic() - start_time) * 1000),
-            errorMessage=str(e),
-        )
+    """Fail closed until the real SSRF-safe R2-to-R2 processing pipeline exists."""
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={
+            "code": "DOCUMENT_PIPELINE_UNAVAILABLE",
+            "message": (
+                "R2 download, SSRF-safe URL validation, and derived-artifact persistence "
+                "are not implemented; no document was processed."
+            ),
+        },
+    )
