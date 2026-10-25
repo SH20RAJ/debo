@@ -4,6 +4,16 @@
 
 This is a code-audit pass, not proof the entire application is complete or builds. It inspected governance docs, the monorepo/workspace inventory, authentication, privacy/journal API routes, the chat path and LangGraph nodes, memory provider behavior, gateway service dispatch, and build/test scripts.
 
+## Production entrypoint and legacy demo handler audit — 2026-10-25
+
+- Rechecked live `main` at `99893672bbe469e6c8489127203955c68653e242` before the change. `apps/web/src/index.ts` creates a Next.js server and delegates requests to `app.getRequestHandler()`; it does not import the standalone legacy handler. `apps/web/package.json` declares that file as `main`, starts it with `bun run src/index.ts`, and builds the app with `next build --webpack`.
+- The canonical `apps/web/src/app/api/chat/route.ts` calls `resolveTenantContext(request)` and passes the resulting `tenantCtx.workspaceId` and `tenantCtx.userId` into the graph. The separate `apps/web/src/app.ts` accepted query-controlled workspace/user IDs with defaults `ws_default` / `usr_primary`; `apps/web/src/api/chat.ts` accepted `X-Debo-Workspace` and `X-Debo-User` as identity. These were a dormant alternate implementation, not wired into the inspected production entrypoint.
+- Removed that alternate handler, its caller-controlled identity chat handler, and the legacy renderers that were only reachable through it. Replaced `apps/web/tests/web.test.ts` with `apps/web/tests/production-entrypoint.test.ts` to guard the canonical startup path, authenticated chat identity, and repository-owned build/deployment wiring.
+- External Vercel project settings are not stored in the repository and were not independently inspected. No claim is made about external project-level deployment settings.
+- The inspected base had zero GitHub Actions workflow runs and zero commit status checks. Bun is not installed and `git ls-remote https://github.com/SH20RAJ/debo.git HEAD` fails because DNS cannot resolve `github.com`. No runtime tests, typecheck, lint, build, Python tests, or deployment smoke tests were run. No workflow dispatch was attempted.
+
+**Readiness remains NOT VERIFIED.** This removes the known alternate caller-controlled identity path; it does not make the production build or live deployment verified.
+
 ## OpenUI, assistant personalization and dashboard UX — 2026-10-25
 
 - Audited `main` at `c4759e76036982a19e74780f77d59c1261c86714` and committed the cohesive implementation as [`f116ed5409ec32e90acc934e5a7d4ffb2e9a88de`](https://github.com/SH20RAJ/debo/commit/f116ed5409ec32e90acc934e5a7d4ffb2e9a88de).

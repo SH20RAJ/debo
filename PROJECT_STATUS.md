@@ -1,10 +1,23 @@
 # Debo Project Status Dashboard
 
-## Current audit override — 2026-10-25 (OpenUI, assistant personalization, dashboard UX)
+## Current audit override — 2026-10-25 (production entrypoint and legacy handler hardening)
+
+- Audited live `main` at `99893672bbe469e6c8489127203955c68653e242` before changing code.
+- `apps/web/src/index.ts` starts the Next.js App Router through `next()`; `apps/web/package.json` points `main` and `start` to that entrypoint, and the canonical `/api/chat` App Router route derives identity from `resolveTenantContext(request)`.
+- Found a separate legacy `DeboWebApp` demo handler in `apps/web/src/app.ts` and `apps/web/src/api/chat.ts`. It accepted workspace/user identity from query/header fields and defaulted to `ws_default` / `usr_primary`. The inspected production entrypoint and repository-owned build/deployment configuration did not import that path; the old test harness was its only known caller.
+- Removed the legacy handler, its header-trusting chat handler, and the orphaned legacy page renderers. Replaced the legacy harness tests with regression coverage for Next.js entrypoint wiring, the authenticated chat route, and repository-owned deployment wiring.
+- The repository does not contain the external Vercel project settings, so this confirms repository-owned wiring only; it does not prove which settings are active in an external deployment.
+- Verification is still blocked: Bun is absent, local GitHub DNS resolution fails, and GitHub reports no workflow runs or status checks for the audited base. Runtime tests, typecheck, lint, build, Python tests, and deployment smoke tests were not run.
+
+**Current readiness: NOT VERIFIED.** Removing the legacy identity bypass reduces risk but does not resolve the remaining release blockers: server-owned approval issuance/atomic consumption and real executors, durable tenant-bound Neon checkpointing, model-backed reasoning, complete multi-store privacy export/purge, and reproducible build/test/deployment gates.
+
+---
+
+## Previous audit override — 2026-10-25 (OpenUI, assistant personalization, dashboard UX)
 
 Earlier phase ledgers and test-count claims are historical records, not evidence that current `main` is production-ready.
 
-### Latest main implementation
+### Previous implementation baseline (before the current audit)
 - Audited the live base ref at `c4759e76036982a19e74780f77d59c1261c86714` before making changes.
 - Implementation commit: `f116ed5409ec32e90acc934e5a7d4ffb2e9a88de` — [personalize grounded answers and refresh workspace dashboard](https://github.com/SH20RAJ/debo/commit/f116ed5409ec32e90acc934e5a7d4ffb2e9a88de).
 - **OpenUI/CopilotKit status:** `apps/web` and `packages/ui` manifests and `bun.lock` contain neither official `@openuidev/*` packages nor CopilotKit packages. `apps/web/src/app/app/ask/page.tsx` imports `OpenUiRenderer` from `@debo/ui`; its parser is Debo-owned code under `packages/ui/src/generative/`. This is a custom renderer inspired by generative-UI patterns, not the official OpenUI Lang runtime or CopilotKit Open Intelligent UI. ADR-0018 remains proposed; external dependencies have not been added.
@@ -82,4 +95,4 @@ Current critical gaps that remain after the latest main commit:
 - **Branch**: `main`
 - **Historical baseline verification command**: `bun test && bun run test:python && bun run typecheck` (not re-run against current `main`)
 - **Historical baseline result**: Prior records claim 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 package typechecks, and a Next.js build across 22 routes; none of these results was reproduced against the current head during this audit.
-- **Current readiness**: **NOT VERIFIED — the latest main commits include guarded UI action execution, in-memory checkpoint isolation, custom renderer opt-in, assistant preference controls, and a dashboard redesign. No current build/test gates or deployment smoke tests have passed in this audit. Model-backed reasoning, official OpenUI POC acceptance, account-synced preferences, durable approval/checkpoint workflows, and full privacy export/purge remain incomplete. See the current audit override above.**
+- **Current readiness**: **NOT VERIFIED — current main includes guarded UI action execution, in-memory checkpoint isolation, opt-in custom renderer, assistant preference controls, dashboard redesign, and removal of the legacy caller-controlled demo identity handler. No current build/test gates or deployment smoke tests have passed in this audit. Model-backed reasoning, official OpenUI POC acceptance, account-synced preferences, durable approval/checkpoint workflows, and full privacy export/purge remain incomplete. See the current audit override above.**
