@@ -38,7 +38,7 @@ export class ActionExecutor {
   constructor(options: ActionExecutorOptions) {
     if (!options.secretKey || options.secretKey.length < 16) {
       throw new Error(
-        'ActionExecutor requires a secretKey of at least 16 characters for cryptographic validation',
+        'ActionExecutor requires a secretKey of at least 16 characters.',
       );
     }
     this.secretKey = options.secretKey;
@@ -208,28 +208,68 @@ export class ActionExecutor {
     const lower = toolName.toLowerCase();
 
     const destructiveTerms = [
-      'delete', 'purge', 'drop', 'destroy', 'remove', 'erase', 'wipe', 'terminate', 'revoke', 'reset',
+      'delete',
+      'purge',
+      'drop',
+      'destroy',
+      'remove',
+      'erase',
+      'wipe',
+      'terminate',
+      'revoke',
+      'reset',
     ];
     if (destructiveTerms.some(term => lower.includes(term))) {
       return 'destructive';
     }
 
     const highRiskTerms = [
-      'send', 'write', 'update', 'create', 'modify', 'set', 'post', 'put', 'patch', 'execute',
-      'run', 'commit', 'publish', 'invite', 'grant', 'transfer', 'charge', 'pay', 'upload', 'sync',
+      'send',
+      'write',
+      'update',
+      'create',
+      'modify',
+      'set',
+      'post',
+      'put',
+      'patch',
+      'execute',
+      'run',
+      'commit',
+      'publish',
+      'invite',
+      'grant',
+      'transfer',
+      'charge',
+      'pay',
+      'upload',
+      'sync',
     ];
     if (highRiskTerms.some(term => lower.includes(term))) {
       return 'high';
     }
 
     const readOnlyPrefixes = [
-      'get', 'list', 'search', 'read', 'fetch', 'recall', 'inspect', 'describe', 'health', 'profile',
-      'find', 'query', 'lookup',
+      'get',
+      'list',
+      'search',
+      'read',
+      'fetch',
+      'recall',
+      'inspect',
+      'describe',
+      'health',
+      'profile',
+      'find',
+      'query',
+      'lookup',
     ];
     const separators = ['_', ':', '.', '/', '-'];
     if (
       readOnlyPrefixes.some(
-        prefix => lower === prefix || separators.some(separator => lower.startsWith(`${prefix}${separator}`)),
+        prefix =>
+          lower === prefix ||
+          separators.some(separator => lower.startsWith(`${prefix}${separator}`)),
       )
     ) {
       return 'read';
