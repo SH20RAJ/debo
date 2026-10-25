@@ -99,3 +99,10 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Form parameter names MUST be unique. Duplicate `grant_type`, `client_id`, `client_secret`, `code`, `redirect_uri`, `code_verifier`, or `refresh_token` values MUST fail closed rather than silently selecting one.
 - A request MUST use exactly one client authentication method. HTTP Basic authentication MUST NOT be combined with body `client_id` or `client_secret`; confidential clients MUST prove possession of their secret; public clients MUST use `client_id` only.
 - Request parsing and authentication-shape validation MUST happen before database access. Responses MUST be non-cacheable and MUST NOT expose parser exceptions or credential values.
+
+
+## 12. Approval ledger schema foundation — 2026-10-26
+
+The repository schema and migration define canonical approval binding fields (`requested_by`, server-owned risk tier, parameter hash, expiry, idempotency key and consumption time) plus tenant-bound lifecycle events. The migration expires legacy pending/approved records that lack these bindings before applying active-state constraints. It has **not** been applied to a live Neon database.
+
+This is schema groundwork only. The approval issuer, user-resolution endpoint, atomic one-time consume plus audit operation, registered idempotent executor and reconciliation path are not wired. The event table is append-only by application contract, not yet protected from direct database mutation. External/destructive writes MUST remain disabled; readiness remains NOT VERIFIED.

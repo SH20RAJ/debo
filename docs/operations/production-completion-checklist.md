@@ -1,3 +1,11 @@
+## Latest audit run — durable approval ledger schema foundation
+
+- Reviewed live `main` at `60442e8aef3fa9b89c93cd4458921548d70b0c2b`, the latest OAuth token endpoint diff and recent commit history. Re-read the agent rules, architecture, ADR index and security/multi-tenancy/database/workflow decisions, normative security/agent specs, contracts, roadmap, backlog, Definition of Done, project status and prior audit.
+- Added the approval lifecycle schema fields, state constraints, idempotency index, bounded tenant-bound event table, Drizzle migration/snapshot/journal, contract and schema/migration regression tests.
+- Legacy pending/approved records lacking canonical bindings are transitioned to `expired` by the migration and receive an expiry event; they cannot be used as approvals.
+- Schema/migration are authored only. The migration has not been applied to Neon; Bun is unavailable, GitHub DNS fails locally, and GitHub Actions is disabled. No tests, typecheck, lint, build, database migration, browser smoke test or deployment ran.
+- No approval service/route or real executor was enabled. Readiness remains NOT VERIFIED.
+
 # Debo Production Completion Checklist
 
 > Schedule: [Production completion schedule (2026-10-26)](production-completion-schedule-2026-10-26.md). Every implementation commit must update this checklist and the status/audit records. Tick only when evidence exists; documentation-only commits do not increase the verified completion score.
@@ -57,7 +65,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Prevent private source text, secrets and third-party tokens from leaking into logs, errors, traces, source maps or client bundles.
 
 ## P0 — Approval lifecycle and real action execution
-- [ ] Add canonical Neon approval records with server-generated IDs, user/workspace/action/risk binding, canonical parameter hash, expiry, state and audit metadata.
+- [x] Add canonical Neon approval lifecycle schema and migration with user/workspace/action/risk bindings, canonical parameter hash, expiry, state, idempotency key and lifecycle-event table (source only; migration not applied or runtime-verified).
 - [ ] Issue approval IDs only after deterministic authorization and durable persistence.
 - [ ] Cryptographically bind approval to user, workspace, registered action, risk tier, exact parameters, record ID and expiry.
 - [ ] Atomically consume approval exactly once before side effects; reject replay, expiry, altered parameters and concurrent double consumption.

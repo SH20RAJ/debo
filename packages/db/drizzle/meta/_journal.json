@@ -15,6 +15,13 @@
       "when": 1792929521893,
       "tag": "0001_oauth_provider_security",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792990000000,
+      "tag": "0002_tool_approval_ledger",
+      "breakpoints": true
     }
   ]
 }

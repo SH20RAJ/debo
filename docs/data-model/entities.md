@@ -59,14 +59,14 @@ This document defines the normative relational specifications for all core entit
 - **Security**: Deterministically enforced by middleware before tool or route execution.
 
 ### Approval
-- **Purpose**: Explicit, auditable human-in-the-loop authorization record for high-risk agent actions.
-- **Identifier**: `app_<ulid>` (Primary Key)
-- **Ownership**: Scoped to `workspace_id` and assigned to `approver_user_id`.
-- **Tenant Scope**: Strictly partitioned by `workspace_id`.
-- **Lifecycle**: `PENDING` -> `APPROVED` | `REJECTED` | `EXPIRED`.
-- **Indexes**: Index on `(workspace_id, status)`, index on `agent_run_id`.
-- **Relationships**: `N:1` with `AgentRun`, `N:1` with `ToolCall`.
-- **Security**: Signed approval token; expires in 24 hours if unconfirmed.
+- **Purpose**: Durable, auditable human-in-the-loop authorization record for a high-risk agent action; a row or HMAC envelope alone is not permission to execute.
+- **Identifier**: `app_<ulid>` (Primary Key, server-generated).
+- **Ownership**: Bound to `workspace_id`, `requested_by`, `agent_run_id`, registered `tool_name` and server-owned `risk_tier`.
+- **Parameter integrity**: Stores exact arguments and a SHA-256 hash of bounded canonical JSON; a unique idempotency key prevents duplicate ledger issuance.
+- **Lifecycle**: `PENDING` -> `APPROVED` | `REJECTED` | `EXPIRED`; `APPROVED` -> `CONSUMED` | `EXPIRED`. Terminal states cannot be reactivated.
+- **Expiry**: At most 15 minutes after creation. Read-only actions never receive approval tokens.
+- **Audit**: `tool_approval_events` binds each event to the same approval/workspace and caps metadata at 16 KiB. Raw arguments, credentials and signed tokens are prohibited in event metadata.
+- **Implementation boundary**: Schema and migration are authored but not applied to live Neon; issuance, resolution, atomic consumption, executor idempotency and database-enforced event immutability remain unimplemented. Sensitive writes stay disabled.
 
 ---
 

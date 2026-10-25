@@ -20,4 +20,5 @@ This directory contains versioned interface definitions, network schemas, and se
 - **[Connector Provider Contract](file:///home/kunalkashyap8024/sop/debo/docs/contracts/connector-provider.md)** — Interface for Composio and Nango action execution.
 - **[Document Worker Contract (TS ↔ Python)](./document-worker.md)** — Serialization contract between TypeScript ingestion queues and the Python Docling worker.
 - **[Worker HTTP Boundary Contract](./worker-http.md)** — Internal authentication, bounded event ingestion, run-record access and production readiness.
+- **[Approval Ledger Contract](./approval-ledger.md)** — Canonical approval binding, lifecycle states, migration compatibility and fail-closed execution boundary.
 - **[Agent State Contract](file:///home/kunalkashyap8024/sop/debo/docs/contracts/agent-state.md)** — LangGraph state schemas and reducer signatures.
