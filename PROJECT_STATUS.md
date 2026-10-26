@@ -1,3 +1,14 @@
+## Current audit override — bounded privacy-export serialization and cutoff enforcement (2026-10-26)
+
+- Reviewed live `main` at base SHA `55a3f1fe2aaa5862e5523fcecf4c80d1e4d4c8b6`; implementation commit: [`4c3220bc55ea0054da8df78ce9bb32f71f207ac6`](https://github.com/SH20RAJ/debo/commit/4c3220bc55ea0054da8df78ce9bb32f71f207ac6), pushed directly to `main` using a fast-forward-only ref update.
+- Finding: the bounded journal export trusted repository adapters to honor the exclusive `createdBefore` cutoff and serialized each row before checking its byte budget. It also retained repository-owned object references after validating their workspace and size, so later mutation could invalidate those checks.
+- Change: independently recheck the cutoff at the export boundary; validate and snapshot top-level journal fields through own data descriptors; preflight strict JSON depth/node/byte bounds before serialization; reject accessors, `toJSON` hooks, cycles, sparse arrays, symbols, custom prototypes and non-JSON values; and store a detached JSON snapshot only after the actual serialized byte count matches the preflight estimate. Added regressions for adapter cutoff violations, hook/accessor non-execution and post-page mutation.
+- Documentation: aligned the normative privacy specification and HTTP API contract. This remains a journal-only, best-effort export; it does not implement a transactionally consistent snapshot, complete workspace export, or cross-store purge.
+- Verification: source and post-push diff reviewed. Regression tests, typecheck, lint, production build, Python tests, browser/PostgreSQL integration and deployment were **NOT RUN**. Node `v22.16.0` and Python `3.13.5` are available; Bun is absent and local GitHub DNS resolution fails. At the implementation SHA, combined status returned no entries and the workflow-run query returned zero runs; absence of checks is not a pass.
+- Production readiness remains **NOT VERIFIED**. No checklist item is promoted to verified, and no deployment or external provider call was performed.
+
+---
+
 ## Current audit override — workflow scheduler fail-closed boundary and payload isolation (2026-10-26)
 
 - Reviewed live `main` at base SHA `8b6abf412f56d38617c0315097eb1961efa2433a`; implementation commit: [`1905ef46255f45151632388ab87a825c6b8151fb`](https://github.com/SH20RAJ/debo/commit/1905ef46255f45151632388ab87a825c6b8151fb). After the implementation push, the live `main` ref was verified at that SHA before this separate audit-documentation follow-up.
