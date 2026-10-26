@@ -85,6 +85,36 @@ interface ApiKeyRotationSqlRow {
 const MAX_API_KEY_SCOPES = 20;
 const MAX_API_KEY_SCOPE_LENGTH = 64;
 const MAX_API_KEY_EXPIRY_DAYS = 3650;
+const MAX_API_KEY_NAME_LENGTH = 100;
+
+/**
+ * API-key administration is a privileged workspace operation. Check the
+ * caller's verified context early, then repeat canonical membership in the
+ * mutation SQL so a role revocation between request auth and write cannot pass.
+ */
+function assertApiKeyAdminContext(ctx: TenantContext): void {
+  if (!ctx.workspaceId || !ctx.userId) {
+    throw new UnauthorizedError('workspaceId and userId are required');
+  }
+  if (ctx.role !== 'owner' && ctx.role !== 'admin') {
+    throw new ForbiddenError('API key management requires current workspace admin access.');
+  }
+}
+
+function currentWorkspaceAdminPredicate(ctx: TenantContext) {
+  return sql`(
+    EXISTS (
+      SELECT 1 FROM workspaces w
+      WHERE w.id = ${ctx.workspaceId} AND w.owner_id = ${ctx.userId}
+    )
+    OR EXISTS (
+      SELECT 1 FROM workspace_members wm
+      WHERE wm.workspace_id = ${ctx.workspaceId}
+        AND wm.user_id = ${ctx.userId}
+        AND wm.role IN ('admin', 'owner')
+    )
+  )`;
+}
 
 function apiKeyRotationRows(result: unknown): ApiKeyRotationSqlRow[] {
   if (
@@ -136,8 +166,20 @@ export class DeboApiKeyService {
     ctx: TenantContext,
     input: CreateApiKeyInput,
   ): Promise<CreateApiKeyResult> {
-    if (!ctx.workspaceId || !ctx.userId) {
-      throw new UnauthorizedError('TenantContext must include workspaceId and userId');
+    assertApiKeyAdminContext(ctx);
+    if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.name !== 'string') {
+      throw new ForbiddenError('API key creation requires a valid name.');
+    }
+    if (input.name.trim().length > MAX_API_KEY_NAME_LENGTH) {
+      throw new ForbiddenError(`API key name must not exceed ${MAX_API_KEY_NAME_LENGTH} characters.`);
+    }
+    if (
+      input.expiresInDays !== undefined &&
+      (!Number.isSafeInteger(input.expiresInDays) ||
+        input.expiresInDays < 1 ||
+        input.expiresInDays > MAX_API_KEY_EXPIRY_DAYS)
+    ) {
+      throw new ForbiddenError(`expiresInDays must be an integer between 1 and ${MAX_API_KEY_EXPIRY_DAYS}.`);
     }
 
     const scopes =
@@ -159,7 +201,7 @@ export class DeboApiKeyService {
       throw new NotFoundError('Workspace', ctx.workspaceId);
     }
 
-    // Verify user is member of workspace
+    // The workspace owner or a current admin/owner member can manage keys.
     const [member] = await this.db
       .select()
       .from(workspaceMembers)
@@ -171,10 +213,12 @@ export class DeboApiKeyService {
       )
       .limit(1);
 
-    if (!member) {
-      throw new ForbiddenError(
-        `User '${ctx.userId}' is not a member of workspace '${ctx.workspaceId}'`,
-      );
+    const hasCurrentAdminRole =
+      workspace.ownerId === ctx.userId ||
+      member?.role === 'admin' ||
+      member?.role === 'owner';
+    if (!hasCurrentAdminRole) {
+      throw new ForbiddenError('API key creation requires current workspace admin access.');
     }
 
     // Enforce plan active API key quotas
@@ -198,7 +242,7 @@ export class DeboApiKeyService {
 
     const keyId = createApiKeyId();
     const start = secretKey.substring(0, 16) + '...';
-    const expiresAt = input.expiresInDays
+    const expiresAt = input.expiresInDays !== undefined
       ? new Date(Date.now() + input.expiresInDays * 86400000)
       : null;
 
@@ -312,8 +356,23 @@ export class DeboApiKeyService {
     keyId: string,
     updates: { name?: string; enabled?: boolean; scopes?: string[] },
   ): Promise<ApiKeyPublicRecord> {
-    if (!ctx.workspaceId) {
-      throw new UnauthorizedError('workspaceId is required');
+    assertApiKeyAdminContext(ctx);
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+      throw new ForbiddenError('API key update must be an object.');
+    }
+
+    const allowedFields = new Set(['name', 'enabled', 'scopes']);
+    const providedFields = Object.keys(updates);
+    if (
+      providedFields.length === 0 ||
+      providedFields.some((field) => !allowedFields.has(field)) ||
+      (updates.name !== undefined &&
+        (typeof updates.name !== 'string' ||
+          updates.name.trim().length === 0 ||
+          updates.name.trim().length > MAX_API_KEY_NAME_LENGTH)) ||
+      (updates.enabled !== undefined && typeof updates.enabled !== 'boolean')
+    ) {
+      throw new ForbiddenError('API key updates contain invalid or unsupported fields.');
     }
 
     const normalizedScopes =
@@ -323,8 +382,11 @@ export class DeboApiKeyService {
         `API key scopes must be unique supported values: ${API_KEY_SCOPE_ALLOWLIST.join(', ')}.`,
       );
     }
+    if (updates.name === undefined && updates.enabled === undefined && updates.scopes === undefined) {
+      throw new ForbiddenError('At least one valid API key update is required.');
+    }
 
-    const setValues: any = { updatedAt: new Date() };
+    const setValues: Partial<typeof apiKeys.$inferInsert> = { updatedAt: new Date() };
     if (updates.name !== undefined) setValues.name = updates.name.trim();
     if (updates.enabled !== undefined) setValues.enabled = updates.enabled;
     if (normalizedScopes !== undefined) {
@@ -335,10 +397,17 @@ export class DeboApiKeyService {
     const [updated] = await this.db
       .update(apiKeys)
       .set(setValues)
-      .where(and(eq(apiKeys.id, keyId), eq(apiKeys.workspaceId, ctx.workspaceId)))
+      .where(
+        and(
+          eq(apiKeys.id, keyId),
+          eq(apiKeys.workspaceId, ctx.workspaceId),
+          currentWorkspaceAdminPredicate(ctx),
+        ),
+      )
       .returning();
 
     if (!updated) {
+      // Do not distinguish a missing key from a revoked admin role.
       throw new NotFoundError('ApiKey', keyId);
     }
 
@@ -546,13 +615,17 @@ export class DeboApiKeyService {
    * Revokes or deletes an API key.
    */
   async revokeApiKey(ctx: TenantContext, keyId: string): Promise<boolean> {
-    if (!ctx.workspaceId) {
-      throw new UnauthorizedError('workspaceId is required');
-    }
+    assertApiKeyAdminContext(ctx);
 
     const result = await this.db
       .delete(apiKeys)
-      .where(and(eq(apiKeys.id, keyId), eq(apiKeys.workspaceId, ctx.workspaceId)))
+      .where(
+        and(
+          eq(apiKeys.id, keyId),
+          eq(apiKeys.workspaceId, ctx.workspaceId),
+          currentWorkspaceAdminPredicate(ctx),
+        ),
+      )
       .returning({ id: apiKeys.id });
 
     return result.length > 0;
