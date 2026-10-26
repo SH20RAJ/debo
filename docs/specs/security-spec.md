@@ -92,3 +92,11 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Client response objects MUST never expose `secretHash`; confidential client secrets may be returned only in the one-time creation response.
 - All success and error responses for client list/register/delete endpoints MUST set `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Unexpected database errors MUST fail with a generic 503 response rather than leaking internals or being mislabeled as 400/401.
 - Deletion MUST reject duplicate `clientId` query parameters.
+
+## 10. First-party API key management
+
+- Key-list, create, update, rotate and revoke responses MUST use Cache-Control: no-store, Pragma: no-cache, and X-Content-Type-Options: nosniff because creation and rotation may carry one-time bearer credentials.
+- API-key mutation JSON MUST be bounded to 16 KiB of actual streamed bytes; missing or inaccurate Content-Length MUST NOT bypass the ceiling. Non-JSON bodies, malformed JSON, non-object bodies, unknown fields, invalid types, duplicate scopes and invalid expiry ranges MUST fail before database mutation.
+- Key names MUST be non-empty and at most 100 characters. Scope arrays MUST contain no more than 20 unique non-empty strings of at most 64 characters. expiresInDays, when present, MUST be an integer between 1 and 3650.
+- Rotation MUST NOT execute when supplied JSON is malformed or fails validation. Authentication and required role checks MUST precede body parsing.
+- Unexpected database/service failures MUST return safe generic errors rather than raw internal exception messages. This boundary hardening does not establish atomic key rotation, a complete scope allowlist, or end-to-end API-key capability verification; those remain separate audit items.

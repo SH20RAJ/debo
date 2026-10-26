@@ -1,3 +1,9 @@
+## Latest audit run — first-party API key management boundary (2026-10-26)
+
+- Reviewed live main at 2e3d68bd21383832318de7565113951b6a7c4f57 and inspected the latest commit diffs before editing.
+- Bounded API-key mutation bodies to 16 KiB of actual streamed bytes; added strict field/type checks, private response headers, safe errors and a regression guard so malformed rotation JSON cannot trigger revoke/reissue.
+- Tests were authored but NOT run: Bun is absent, local GitHub DNS fails, and no current-head CI result exists. Readiness remains NOT VERIFIED.
+
 ## Latest audit run — developer OAuth client registration boundary (2026-10-26)
 
 - Reviewed live `main` at `86f1b70314e064e12cf9f7b6ddf0357de156999b` and the 61-commit diff since the previously supplied reference.
@@ -105,6 +111,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [x] Require client authentication and client-bound token updates for OAuth revocation; regression tests are authored but runtime verification remains open.
 - [ ] Prove caller-controlled body/query/header workspace/user IDs cannot override verified session/API-key identity or canonical membership.
 - [ ] Verify Better Auth session expiration/rotation/revocation, cookie attributes, CSRF for mutations, origin checks, logout and API-key hashing/rotation.
+  - [x] Bound API-key management HTTP parsing and private responses; tests authored, runtime verification still open.
 - [x] Re-bind MCP HMAC token claims to current Neon workspace membership and derive role from membership; secret-only token verification fails closed (runtime gates still unverified).
 - [ ] Prove every workspace SQL query, vector lookup, storage key, cache, checkpoint, connector and workflow is tenant-bound before access.
 - [ ] Test owner/admin/member/guest/viewer capabilities for every protected read and mutation.

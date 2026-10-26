@@ -1,75 +1,83 @@
-import { NextResponse } from 'next/server';
 import { getApiKeyService, resolveTenantContext } from '@/lib/auth';
+import {
+  invalidApiKeyInput,
+  parseApiKeyRotationInput,
+  parseApiKeyUpdateInput,
+  privateApiKeyError,
+  privateApiKeyJson,
+  readApiKeyObjectBody,
+  validApiKeyId,
+} from '@/lib/api-key-boundary';
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
+interface RouteContext {
+  params: Promise<{ id: string }>;
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
   try {
-    const { id } = await params;
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'admin' });
     const service = getApiKeyService();
 
     if (!service) {
-      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
+      return privateApiKeyJson({ error: 'API key service unavailable' }, { status: 503 });
     }
+
+    const { id } = await context.params;
+    if (!validApiKeyId(id)) return invalidApiKeyInput('Invalid API key identifier.');
 
     const success = await service.revokeApiKey(tenantCtx, id);
-    return NextResponse.json({ success, revokedId: id });
+    return privateApiKeyJson({ success, revokedId: id });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to revoke API key';
-    const status = (error as any).status || 400;
-    return NextResponse.json({ error: message }, { status });
+    return privateApiKeyError(error, 'Failed to revoke API key');
   }
 }
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function PATCH(request: Request, context: RouteContext) {
   try {
-    const { id } = await params;
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'admin' });
     const service = getApiKeyService();
 
-    const body = await request.json();
-    const { name, enabled, scopes } = body;
-
     if (!service) {
-      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
+      return privateApiKeyJson({ error: 'API key service unavailable' }, { status: 503 });
     }
 
-    const updated = await service.updateApiKey(tenantCtx, id, { name, enabled, scopes });
-    return NextResponse.json({ keyRecord: updated });
+    const { id } = await context.params;
+    if (!validApiKeyId(id)) return invalidApiKeyInput('Invalid API key identifier.');
+
+    const parsed = await readApiKeyObjectBody(request);
+    if (!parsed.ok) return parsed.response;
+
+    const input = parseApiKeyUpdateInput(parsed.value);
+    if (!input.ok) return invalidApiKeyInput(input.error);
+
+    const updated = await service.updateApiKey(tenantCtx, id, input.value);
+    return privateApiKeyJson({ keyRecord: updated });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to update API key';
-    const status = (error as any).status || 400;
-    return NextResponse.json({ error: message }, { status });
+    return privateApiKeyError(error, 'Failed to update API key');
   }
 }
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  // Rotate / reissue key
+export async function POST(request: Request, context: RouteContext) {
   try {
-    const { id } = await params;
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'admin' });
     const service = getApiKeyService();
 
-    const body = await request.json().catch(() => ({}));
-    const { expiresInDays } = body;
-
     if (!service) {
-      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
+      return privateApiKeyJson({ error: 'API key service unavailable' }, { status: 503 });
     }
 
-    const result = await service.rotateApiKey(tenantCtx, id, expiresInDays);
-    return NextResponse.json(result);
+    const { id } = await context.params;
+    if (!validApiKeyId(id)) return invalidApiKeyInput('Invalid API key identifier.');
+
+    const parsed = await readApiKeyObjectBody(request, true);
+    if (!parsed.ok) return parsed.response;
+
+    const input = parseApiKeyRotationInput(parsed.value);
+    if (!input.ok) return invalidApiKeyInput(input.error);
+
+    const result = await service.rotateApiKey(tenantCtx, id, input.value.expiresInDays);
+    return privateApiKeyJson(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to rotate API key';
-    const status = (error as any).status || 400;
-    return NextResponse.json({ error: message }, { status });
+    return privateApiKeyError(error, 'Failed to rotate API key');
   }
 }

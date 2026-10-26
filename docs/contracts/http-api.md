@@ -141,3 +141,14 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - The response MUST return a newly generated confidential-client secret only once, at creation. `secretHash` MUST NOT appear in any client response.
 - Every success and error response MUST set `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Database/provider failures MUST not be misreported as authentication or client-input errors, and raw internal error details MUST NOT be returned.
 - `DELETE` MUST reject duplicate `clientId` query parameters and require exactly one bounded client identifier.
+
+## 9. First-party API key management
+
+### GET/POST /api/auth/api-keys and PATCH/DELETE/POST /api/auth/api-keys/:id
+
+- Every response, including errors and one-time secret responses, MUST set Cache-Control: no-store, Pragma: no-cache, and X-Content-Type-Options: nosniff.
+- Mutation bodies MUST be application/json and MUST be capped at 16 KiB of actual streamed bytes; Content-Length is only an early-rejection hint.
+- Bodies MUST be JSON objects. Unknown fields, invalid types, duplicate scopes, malformed JSON and out-of-range values MUST be rejected before mutation.
+- Key names are limited to 100 characters. Scope arrays may contain at most 20 unique, non-empty strings of at most 64 characters. When supplied, expiresInDays MUST be an integer from 1 through 3650.
+- Creation accepts only name, scopes and expiresInDays. Updates accept only name, enabled and scopes, and require at least one field. Rotation accepts only expiresInDays; an absent body or an empty JSON object uses the existing default expiry.
+- Creation and rotation may return the new plaintext key once. Listing, updating and revoking MUST NOT return plaintext key material. Internal service/database errors MUST NOT be exposed in response bodies.

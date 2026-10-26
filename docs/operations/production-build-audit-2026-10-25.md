@@ -1,3 +1,17 @@
+## Current audit override — first-party API key management boundary (2026-10-26)
+
+- Rechecked live main before editing: 2e3d68bd21383832318de7565113951b6a7c4f57. Compared it with the previously confirmed 99893672bbe469e6c8489127203955c68653e242: main is 63 commits ahead. Inspected the latest two commits and the intervening history to avoid repeating the OAuth client-registration work.
+- Read AGENTS.md, the architecture documents, ADRs 0001–0019, normative specs and contracts, ROADMAP.md, backlog/Definition of Done, the production schedule/checklist, PROJECT_STATUS.md and the current audit report before editing.
+- Finding: first-party API-key management handlers used unbounded request.json(); rotation swallowed malformed JSON and proceeded with a destructive revoke/reissue operation; private key metadata and one-time bearer secrets lacked an explicit no-store/no-cache/nosniff response policy; raw exception messages could be returned and unexpected service failures were often mislabeled as 400.
+- Change: enforce a 16 KiB actual streamed JSON ceiling, strict object/field/type validation, bounded names/scopes/expiry values, private headers on every success/error path, safe error mapping, bounded path identifiers, and rejection of malformed rotation requests before service mutation. Existing role checks and tenant-scoped service calls remain intact.
+- Regression coverage authored for request-size enforcement (declared and actual), media type, malformed/non-object JSON, unknown fields, invalid types, duplicate scopes, expiry bounds, auth-before-parse, no-store headers, rotation side-effect prevention, service unavailability and error non-disclosure.
+- Reviewed base SHA: 2e3d68bd21383832318de7565113951b6a7c4f57. The implementation commit is the single cohesive commit titled “fix(security): harden first-party API key management boundary”; its exact SHA is available from the live main commit metadata after the ref update.
+- Verification environment: Node v22.16.0, Python 3.13.5, global TypeScript 5.8.3; Bun is absent. Local git ls-remote fails because this environment cannot resolve github.com. Current combined status entries are empty; the latest returned main Actions run is a failure on stale SHA a0272adea567616c65e63d97d9e495fd597b0e2a from 2026-09-24. The main branch currently reports protection disabled.
+- Tests, typecheck, lint, build, Python tests, browser/security smoke tests, PostgreSQL integration and deployment were NOT run. No requirement is promoted to verified. API-key rotation atomicity, complete scope allowlisting, end-to-end auth/tenant proof, and the other previously recorded production blockers remain open.
+- Readiness remains NOT VERIFIED.
+
+---
+
 ## Current audit override — developer OAuth client registration boundary (2026-10-26)
 
 - Rechecked live `main` before editing: `86f1b70314e064e12cf9f7b6ddf0357de156999b`. The supplied prior reference `99893672bbe469e6c8489127203955c68653e242` is 61 commits behind. Inspected the complete intervening history/diff; the developer client route was introduced with OAuth and had no later bounded-registration or response-cache hardening.

@@ -1,5 +1,11 @@
-import { NextResponse } from 'next/server';
 import { getApiKeyService, resolveTenantContext } from '@/lib/auth';
+import {
+  invalidApiKeyInput,
+  parseApiKeyCreateInput,
+  privateApiKeyError,
+  privateApiKeyJson,
+  readApiKeyObjectBody,
+} from '@/lib/api-key-boundary';
 
 export async function GET(request: Request) {
   try {
@@ -7,14 +13,13 @@ export async function GET(request: Request) {
     const service = getApiKeyService();
 
     if (!service) {
-      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
+      return privateApiKeyJson({ error: 'API key service unavailable' }, { status: 503 });
     }
 
     const keys = await service.listApiKeys(tenantCtx);
-    return NextResponse.json({ keys });
+    return privateApiKeyJson({ keys });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unauthorized';
-    return NextResponse.json({ error: message }, { status: 401 });
+    return privateApiKeyError(error, 'Failed to list API keys');
   }
 }
 
@@ -24,24 +29,18 @@ export async function POST(request: Request) {
     const service = getApiKeyService();
 
     if (!service) {
-      return NextResponse.json({ error: 'API key service unavailable' }, { status: 503 });
+      return privateApiKeyJson({ error: 'API key service unavailable' }, { status: 503 });
     }
 
-    const body = await request.json();
-    const { name = 'New API Key', scopes = ['memory.read', 'tools.execute'], expiresInDays } = body;
+    const parsed = await readApiKeyObjectBody(request);
+    if (!parsed.ok) return parsed.response;
 
-    const result = await service.createApiKey(tenantCtx, {
-      name,
-      scopes,
-      expiresInDays: expiresInDays ? Number(expiresInDays) : undefined,
-    });
+    const input = parseApiKeyCreateInput(parsed.value);
+    if (!input.ok) return invalidApiKeyInput(input.error);
 
-    return NextResponse.json(result, { status: 201 });
+    const result = await service.createApiKey(tenantCtx, input.value);
+    return privateApiKeyJson(result, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to create API key';
-    const isAuth = error instanceof Error && (error.message.includes('Unauthorized') || error.message.includes('Authentication'));
-    const isForbidden = error instanceof Error && error.message.includes('Forbidden');
-    const status = (error as any).status || (isForbidden ? 403 : isAuth ? 401 : 400);
-    return NextResponse.json({ error: message }, { status });
+    return privateApiKeyError(error, 'Failed to create API key');
   }
 }

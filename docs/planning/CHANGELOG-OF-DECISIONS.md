@@ -1,3 +1,9 @@
+## 2026-10-26 — First-party API key management boundary (reviewed base 2e3d68bd21383832318de7565113951b6a7c4f57)
+
+- Hardened API-key creation, update, rotation, listing and revocation HTTP boundaries with streamed JSON limits, strict field/type validation, bounded values, no-store/nosniff response headers and sanitized error mapping.
+- Malformed rotation requests now fail before the service is called; existing role checks and tenant-scoped service operations are preserved.
+- Regression tests were authored but not run because Bun is unavailable and local GitHub DNS fails. This is source-level hardening only; readiness remains NOT VERIFIED. The implementation commit is the cohesive main-branch commit titled “fix(security): harden first-party API key management boundary”.
+
 ## 2026-10-26 — Supervisor checkpoint bypass correction (reviewed base `22429e296c3a17bdc6eb5e2d8ce28b56ba900fb9`)
 
 - The supervisor graph bypassed the shared production checkpoint resolver and constructed an in-memory checkpointer directly. The shared resolver also accepted an arbitrary adapter based only on its public durability marker.
