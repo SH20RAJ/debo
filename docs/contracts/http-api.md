@@ -104,7 +104,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Requires an authenticated workspace owner.
 - Returns JSON with `exportScope.completeness: "partial"`; the only included dataset is `journal_entries`. The payload lists excluded stores and discloses best-effort keyset consistency.
 - Pagination is bounded by an export-start `created_at` cutoff and the deterministic `(created_at DESC, id DESC)` cursor. The server independently verifies each record's workspace ID.
-- Synchronous export limits are 10,000 entries and 15 MiB of serialized journal data. Exceeding either limit returns HTTP 413 with `complete: false`; no partial file is returned.
+- Synchronous export limits are 10,000 entries and 15 MiB of serialized journal data. The server independently rechecks the exclusive creation-time cutoff, validates and snapshots each row, and preflights strict JSON byte/depth/node bounds before serialization. Exceeding a limit returns HTTP 413 with `complete: false`; no partial file is returned.
 - Responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
 ### `POST /api/privacy/purge`

@@ -241,4 +241,86 @@ describe('privacy lifecycle safety', () => {
 
     expect(source).toContain('return entries.slice(offset, offset + limit)');
   });
+  it('rejects repository rows at or after the export cutoff even if the adapter ignores it', async () => {
+    const atCutoff = {
+      ...makeEntry(1),
+      createdAt: '2026-10-26T00:00:00.000Z',
+    };
+    const repository = {
+      async listEntries() {
+        return [atCutoff];
+      },
+    };
+
+    await expect(
+      collectAllJournalEntries(repository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow('at or after the export cutoff');
+  });
+
+  it('rejects toJSON hooks in stored JSON before serialization can invoke them', async () => {
+    let invoked = false;
+    const hostile = Object.defineProperty({}, 'toJSON', {
+      enumerable: true,
+      value: () => {
+        invoked = true;
+        return { secret: 'unexpected' };
+      },
+    });
+    const repository = makeCursorRepository([
+      { ...makeEntry(1), contentJson: [hostile] },
+    ]);
+
+    await expect(
+      collectAllJournalEntries(repository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow();
+    expect(invoked).toBe(false);
+  });
+
+  it('rejects nested accessors without invoking them during export preflight', async () => {
+    let invoked = false;
+    const hostile: Record<string, unknown> = {};
+    Object.defineProperty(hostile, 'secret', {
+      enumerable: true,
+      get() {
+        invoked = true;
+        return 'unexpected';
+      },
+    });
+    const repository = makeCursorRepository([
+      { ...makeEntry(1), contentJson: [hostile] },
+    ]);
+
+    await expect(
+      collectAllJournalEntries(repository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow();
+    expect(invoked).toBe(false);
+  });
+
+  it('detaches collected rows so later repository mutations cannot bypass prior checks', async () => {
+    const first = makeEntry(2);
+    const second = makeEntry(1);
+    const repository = makeCursorRepository([first, second], options => {
+      if (options.cursor) {
+        first.contentText = 'x'.repeat(5_000);
+        first.workspaceId = 'wsp_other';
+      }
+    });
+
+    const entries = await collectAllJournalEntries(repository, context, 1, {
+      createdBefore: '2026-10-26T00:00:00.000Z',
+      maxEntries: 10,
+      maxSerializedBytes: 10_000,
+    });
+    const exportedFirst = entries.find(entry => entry.id === first.id);
+
+    expect(exportedFirst?.workspaceId).toBe(context.workspaceId);
+    expect(exportedFirst?.contentText).toBe('content 2');
+  });
+
 });
