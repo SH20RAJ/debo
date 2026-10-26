@@ -1,4 +1,4 @@
-import { and, asc, createDbClient, desc, eq, or, sql } from '@debo/db';
+import { and, asc, createDbClient, desc, eq, sql } from '@debo/db';
 import { agentCheckpoints, agentThreads, workspaces } from '@debo/db';
 import type { DeboDatabase } from '@debo/db';
 import { ForbiddenError, UnauthorizedError, ValidationError } from '@debo/types';
@@ -32,6 +32,21 @@ export function isNeonConnectionString(value: unknown): value is string {
   }
 }
 
+function currentMembershipPredicate(workspaceId: string, userId: string) {
+  return sql`EXISTS (
+    SELECT 1 FROM workspaces w
+    WHERE w.id = ${workspaceId}
+      AND (
+        w.owner_id = ${userId}
+        OR EXISTS (
+          SELECT 1 FROM workspace_members wm
+          WHERE wm.workspace_id = ${workspaceId}
+            AND wm.user_id = ${userId}
+        )
+      )
+  )`;
+}
+
 /**
  * Neon-backed append-only state snapshots. Each globally unique thread is
  * bound to a single workspace/user pair in a canonical registry.
@@ -55,19 +70,7 @@ export class NeonAgentCheckpointer implements AgentCheckpointer {
     const [workspace] = await this.db
       .select({ id: workspaces.id })
       .from(workspaces)
-      .where(
-        and(
-          eq(workspaces.id, workspaceId),
-          or(
-            eq(workspaces.ownerId, userId),
-            sql`EXISTS (
-              SELECT 1 FROM workspace_members wm
-              WHERE wm.workspace_id = ${workspaceId}
-                AND wm.user_id = ${userId}
-            )`,
-          ),
-        ),
-      )
+      .where(and(eq(workspaces.id, workspaceId), currentMembershipPredicate(workspaceId, userId)))
       .limit(1);
 
     if (!workspace) throw new ForbiddenError('Agent checkpoint access requires current workspace membership.');
@@ -116,7 +119,10 @@ export class NeonAgentCheckpointer implements AgentCheckpointer {
     const [thread] = await this.db
       .select()
       .from(agentThreads)
-      .where(eq(agentThreads.threadId, threadId))
+      .where(and(
+        eq(agentThreads.threadId, threadId),
+        currentMembershipPredicate(workspaceId, userId),
+      ))
       .limit(1);
 
     if (!thread) throw new ValidationError('Agent thread could not be registered.');
@@ -162,6 +168,7 @@ export class NeonAgentCheckpointer implements AgentCheckpointer {
         eq(agentCheckpoints.workspaceId, workspaceId),
         eq(agentCheckpoints.userId, userId),
         eq(agentCheckpoints.threadId, threadId),
+        currentMembershipPredicate(workspaceId, userId),
       ))
       .orderBy(desc(agentCheckpoints.step), desc(agentCheckpoints.createdAt), desc(agentCheckpoints.checkpointId))
       .limit(1);
@@ -180,6 +187,7 @@ export class NeonAgentCheckpointer implements AgentCheckpointer {
         eq(agentCheckpoints.workspaceId, workspaceId),
         eq(agentCheckpoints.userId, userId),
         eq(agentCheckpoints.threadId, threadId),
+        currentMembershipPredicate(workspaceId, userId),
       ))
       .orderBy(asc(agentCheckpoints.step), asc(agentCheckpoints.createdAt), asc(agentCheckpoints.checkpointId))
       .limit(MAX_DURABLE_CHECKPOINT_HISTORY + 1);
