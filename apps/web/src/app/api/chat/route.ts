@@ -1,4 +1,4 @@
-import { createDeboAgentGraph, createInitialAgentState } from '@debo/agent';
+import { createDeboAgentGraph, createInitialAgentState, isNeonConnectionString, NeonAgentCheckpointer } from '@debo/agent';
 import { normalizeAssistantPreferences } from '@debo/types';
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/api-error';
@@ -11,6 +11,20 @@ const MAX_MESSAGES = 50;
 const MAX_MESSAGE_CONTENT_LENGTH = 32_000;
 const MAX_QUERY_LENGTH = 8_000;
 const STREAM_CHUNK_SIZE = 96;
+
+let cachedCheckpointUrl: string | undefined;
+let cachedNeonCheckpointer: NeonAgentCheckpointer | undefined;
+
+function getConfiguredAgentCheckpointer(): NeonAgentCheckpointer | undefined {
+  const connectionString = process.env.DATABASE_URL;
+  if (!isNeonConnectionString(connectionString)) return undefined;
+  if (cachedNeonCheckpointer && cachedCheckpointUrl === connectionString) {
+    return cachedNeonCheckpointer;
+  }
+  cachedCheckpointUrl = connectionString;
+  cachedNeonCheckpointer = new NeonAgentCheckpointer(connectionString);
+  return cachedNeonCheckpointer;
+}
 
 interface IncomingMessage {
   role: 'user' | 'assistant';
@@ -105,7 +119,8 @@ export async function POST(request: Request) {
 
     // Preferences are allowlisted presentation settings, never authorization input.
     const memoryService = getMemoryService();
-    const graph = createDeboAgentGraph(memoryService);
+    const checkpointer = getConfiguredAgentCheckpointer();
+    const graph = createDeboAgentGraph(memoryService, checkpointer ? { checkpointer } : undefined);
     const initialState = createInitialAgentState({
       workspaceId: tenantCtx.workspaceId,
       userId: tenantCtx.userId,

@@ -3,6 +3,7 @@ import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
 import { ForbiddenError, TenantMismatchError } from '@debo/types';
 import { createDeboAgentGraph, createInitialAgentState } from '../src/graph';
 import { DurableCheckpointRequiredError, MemoryCheckpointer, resolveAgentCheckpointer } from '../src/checkpointer';
+import { isNeonConnectionString, NeonAgentCheckpointer } from '../src/neon-checkpointer';
 import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
 
@@ -15,6 +16,18 @@ describe('@debo/agent StateGraph runtime', () => {
       'production',
     )).toThrow(DurableCheckpointRequiredError);
     expect(resolveAgentCheckpointer(undefined, 'test')).toBeInstanceOf(MemoryCheckpointer);
+  });
+
+  it('accepts only a configured Neon-backed checkpointer for production', () => {
+    const connectionString = 'postgresql://debo_user:debo_password@ep-test-123.us-east-2.aws.neon.tech/debo?sslmode=require';
+    expect(isNeonConnectionString(connectionString)).toBe(true);
+    expect(isNeonConnectionString('postgres://localhost:5432/debo')).toBe(false);
+    expect(isNeonConnectionString('https://ep-test-123.us-east-2.aws.neon.tech/debo')).toBe(false);
+
+    const neon = new NeonAgentCheckpointer(connectionString);
+    expect(resolveAgentCheckpointer(neon, 'production')).toBe(neon);
+    expect(() => resolveAgentCheckpointer(new MemoryCheckpointer(), 'production'))
+      .toThrow(DurableCheckpointRequiredError);
   });
 
   it('executes full graph pipeline: plan -> retrieve -> reason -> validate -> respond', async () => {
