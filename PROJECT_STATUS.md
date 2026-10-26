@@ -1,3 +1,14 @@
+## Current audit override — Supermemory tenant/source metadata and search-filter enforcement (2026-10-26)
+
+- Reviewed live `main` at base SHA `a13f242a6821c8710cd4ee2a55744ac9c0a763b8`; rechecked the current branch head, source diff and available CI status before editing. Read `AGENTS.md`, system/agent architecture, accepted memory/security/multi-tenancy ADRs, proposed ADR-0018, memory/security/privacy specs, memory-provider and HTTP/MCP contracts, production completion checklist, `PROJECT_STATUS.md`, and the production audit report.
+- Finding: `SupermemoryAdapter.search()` unconditionally rewrote returned records to the requesting workspace even when provider-supplied `workspaceId` / `workspace_id` metadata contradicted that tenant. Conflicting top-level and metadata `sourceId` values were silently resolved by metadata precedence. The adapter also ignored its declared `types`, `sourceId`, and `minConfidence` filters, and replaced an existing record's creator `metadata.userId` with the currently querying user.
+- Change: fail closed on explicit workspace metadata mismatches at either record or metadata level; reject conflicting source identifiers; validate and enforce all declared search filters locally after validating the complete provider result; return an empty list without dispatch for an explicit empty type filter; preserve provider creator attribution rather than rewriting it to the requester.
+- Added focused tests for metadata and top-level cross-workspace responses, conflicting source IDs, filter enforcement, creator attribution, invalid confidence values before dispatch, and empty type filters.
+- Verification: Node `v22.16.0` and Python `3.13.5` are available; Bun is absent and no local repository checkout exists in this runtime. The reviewed base had no combined status entries and no associated workflow runs; this is absence of evidence, not a pass. The new tests, typecheck, lint, build, Python suite, live provider integration, cross-workspace probe, and deployment were **NOT RUN**. No provider API was contacted.
+- Readiness remains **NOT VERIFIED**. The implementation commit SHA will be pinned in the audit-record follow-up after the direct-main ref update. No checklist verification is inferred from authored tests.
+
+---
+
 ## Current audit override — authoritative OIDC discovery and JWKS routing (2026-10-26)
 
 - Reviewed live `main` base SHA: `61a563f3d96fb762818dc5b306fca093ca4b1f1e`; rechecked the live ref and latest commit diff before editing. Read `AGENTS.md`, architecture docs, ADR index and relevant accepted ADRs, OAuth/security specs, HTTP/MCP contracts, roadmap/backlog/definition of done, `PROJECT_STATUS.md`, and the production audit report.

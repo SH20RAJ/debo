@@ -175,7 +175,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Verify current Supermemory API/auth/payload against primary docs and a controlled non-production tenant.
 - [ ] Keep Neon authoritative for business/provenance data; provider indexes must be reproducible derived state.
 - [ ] Make remember/update/forget idempotent and reconcile partial provider failure without duplicate/stale records.
-- [ ] Prove every provider call remains workspace-scoped and reject inconsistent provider tenant/source metadata.
+- [x] Reject explicit provider workspace metadata contradictions, conflicting source IDs, and enforce declared search filters in the adapter (source-reviewed; runtime verification remains open).
+- [ ] Execute cross-workspace isolation probes against the adapter and a controlled provider namespace; verify provider deletion and canonical Debo deletion behavior together.
 - [ ] Propagate source deletion across Neon/R2/provider indexes and verify documented purge timing.
 - [ ] Ensure process-local degraded memory is never treated as durable production storage.
 

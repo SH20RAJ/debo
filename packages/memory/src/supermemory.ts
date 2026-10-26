@@ -100,6 +100,22 @@ function providerMetadata(value: unknown, label: string): JsonRecord {
   if (!isRecord(value)) throw new Error('Supermemory returned invalid metadata for ' + label + '.');
   return value;
 }
+function optionalNonEmptyString(value: unknown, label: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error('Supermemory response contains an invalid ' + label + '.');
+  }
+  return value.trim();
+}
+
+function assertWorkspaceMetadata(record: JsonRecord, expectedWorkspaceId: string, label: string): void {
+  for (const key of ['workspaceId', 'workspace_id']) {
+    const value = record[key];
+    if (value !== undefined && (typeof value !== 'string' || value.trim() !== expectedWorkspaceId)) {
+      throw new Error('Supermemory ' + label + ' contains inconsistent workspace metadata.');
+    }
+  }
+}
 function providerTimestamp(value: unknown, label: string, observedAt: string): string {
   if (value === undefined) return observedAt;
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) {
@@ -210,6 +226,17 @@ export class SupermemoryAdapter implements MemoryProvider {
     if (params.query.length > MAX_SEARCH_QUERY_LENGTH) {
       throw new Error('Supermemory search query must be at most ' + MAX_SEARCH_QUERY_LENGTH + ' characters.');
     }
+    const requestedTypes = params.types;
+    if (requestedTypes !== undefined && (
+      !Array.isArray(requestedTypes) || requestedTypes.some((type) => !MEMORY_TYPES.has(type))
+    )) {
+      throw new Error('Supermemory search types contain an unsupported memory type.');
+    }
+    const requestedSourceId = params.sourceId === undefined
+      ? undefined
+      : requireNonEmptyString(params.sourceId, 'search sourceId');
+    const minConfidence = optionalProbability(params.minConfidence, 'search minConfidence');
+    if (requestedTypes?.length === 0) return [];
     const response = await this.fetch(
       this.baseUrl + '/ns/' + encodeURIComponent(namespace) +
         '/search?searchMode=hybrid&limit=' + encodeURIComponent(limit),
@@ -232,15 +259,19 @@ export class SupermemoryAdapter implements MemoryProvider {
     }
 
     const observedAt = new Date().toISOString();
-    return items.map((value, index) => {
+    const results = items.map((value, index) => {
       const item = requireRecord(value, 'search result ' + index);
+      assertWorkspaceMetadata(item, context.workspaceId, 'search result ' + index);
       const memoryId = requireNonEmptyString(item.id, 'search result id');
       const content = requireNonEmptyString(item.memory ?? item.content ?? item.text, 'search result content');
       const metadata = providerMetadata(item.metadata, 'search result ' + index);
-      const rawSourceId = metadata.sourceId ?? item.sourceId;
-      if (rawSourceId !== undefined && (typeof rawSourceId !== 'string' || !rawSourceId.trim())) {
-        throw new Error('Supermemory search result contains an invalid sourceId.');
+      assertWorkspaceMetadata(metadata, context.workspaceId, 'search result ' + index + ' metadata');
+      const metadataSourceId = optionalNonEmptyString(metadata.sourceId, 'search result metadata.sourceId');
+      const itemSourceId = optionalNonEmptyString(item.sourceId, 'search result sourceId');
+      if (metadataSourceId !== undefined && itemSourceId !== undefined && metadataSourceId !== itemSourceId) {
+        throw new Error('Supermemory search result contains inconsistent source metadata.');
       }
+      const rawSourceId = metadataSourceId ?? itemSourceId;
       const type = memoryType(metadata.type, 'search result type');
       const similarity = optionalProbability(item.similarity, 'search result similarity');
       const rawScore = optionalProbability(item.score, 'search result score');
@@ -256,7 +287,6 @@ export class SupermemoryAdapter implements MemoryProvider {
           metadata: {
             ...metadata,
             workspaceId: context.workspaceId,
-            userId: context.userId,
             containerId: namespace,
             provider: 'supermemory',
             providerTimestampFallback: item.createdAt === undefined || item.updatedAt === undefined,
@@ -267,6 +297,12 @@ export class SupermemoryAdapter implements MemoryProvider {
         },
         score: similarity ?? rawScore ?? 0,
       };
+    });
+    return results.filter(({ memory }) => {
+      if (requestedTypes !== undefined && !requestedTypes.includes(memory.type)) return false;
+      if (requestedSourceId !== undefined && memory.sourceId !== requestedSourceId) return false;
+      if (minConfidence !== undefined && memory.confidence < minConfidence) return false;
+      return true;
     });
   }
 

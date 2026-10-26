@@ -17,4 +17,6 @@ This document is a normative specification using RFC 2119 language.
 
 - The memory search pipeline MUST support hybrid dense vector and sparse keyword search.
 - When querying active context, the retrieval engine MUST exclude memories marked `SUPERSEDED` or `DELETED` unless the query explicitly requests historical state.
+- Provider-derived search results MUST be rejected when explicit workspace metadata contradicts the canonical workspace. Conflicting top-level and metadata `sourceId` values MUST fail closed; the adapter MUST NOT relabel a foreign record as belonging to the requesting workspace.
+- The adapter MUST enforce requested `types`, `sourceId`, and `minConfidence` filters before exposing results, regardless of provider-side filter behavior.
 - Inquiries regarding past states MUST evaluate temporal filters against `valid_from` and `valid_to` boundaries.

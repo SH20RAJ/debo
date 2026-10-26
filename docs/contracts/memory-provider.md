@@ -56,6 +56,10 @@ export interface MemoryProvider {
 
 - Every operation MUST receive a canonical server-resolved `TenantContext`; client-supplied workspace or user IDs MUST NOT establish identity.
 - Provider requests MUST be namespaced by the canonical `workspaceId`. Returned records MUST use the canonical workspace identity, not a provider-supplied tenant value.
+- If a provider result includes `workspaceId` or `workspace_id` at the top level or in metadata, it MUST exactly match the canonical `context.workspaceId`; a mismatch MUST fail the entire search response rather than relabeling a foreign record as local.
+- If `sourceId` is present both at the top level and in metadata, both values MUST be valid and equal. Conflicting source provenance MUST fail closed.
+- Search filters `types`, `sourceId`, and `minConfidence` MUST be validated and enforced by the adapter before results are returned, even if the provider accepts or ignores those filters. An explicitly empty `types` filter returns no results without dispatch.
+- Search results MUST preserve the provider's original creator `metadata.userId` when present; the currently querying user MUST NOT be substituted as the author of an existing memory.
 - Provider outages, malformed success payloads, invalid UTF-8/JSON, missing required fields, and provider-side deletion errors MUST surface as failures. An outage MUST NOT be converted into a successful empty search or a claim that a write was persisted.
 - Provider-derived index state is not canonical business state. Neon remains authoritative for Debo business records and provenance; Supermemory is a retrieval/index adapter as specified by ADR-0003.
 

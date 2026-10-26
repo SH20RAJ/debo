@@ -1,3 +1,16 @@
+## Current audit override — Supermemory tenant/source metadata and search-filter enforcement (2026-10-26)
+
+- Reviewed live `main` base SHA: `a13f242a6821c8710cd4ee2a55744ac9c0a763b8`. Read the repository operating rules, system/agent architecture, ADR index plus accepted memory/security/multi-tenancy decisions, proposed ADR-0018, memory/security/privacy specifications, provider/API contracts, roadmap/checklist, status ledger, and the prior audit report before modifying source.
+- **Finding — cross-workspace result relabeling:** `SupermemoryAdapter.search()` set every result's `workspaceId` to the request context without checking whether the provider explicitly returned a different workspace in the result or its metadata. This could make a wrongly namespaced/provider-corrupted result appear to belong to the caller's workspace.
+- **Finding — provenance conflict:** when both top-level and metadata `sourceId` values existed, the adapter silently preferred metadata. It also replaced the existing record's `metadata.userId` with the current querying user, potentially misattributing records in a shared workspace.
+- **Finding — ignored contract filters:** the public `MemorySearchParams` type includes `types`, `sourceId`, and `minConfidence`, but the adapter did not enforce them.
+- **Change:** validate explicit `workspaceId` and `workspace_id` values on result and metadata records against the canonical workspace; reject top-level/metadata source-ID conflicts; validate and apply source/type/confidence filters in the adapter after validating the entire provider result; return no results without a provider call for `types: []`; preserve provider creator attribution. No identity is inferred from provider metadata, and no cross-tenant fallback is added.
+- **Regression coverage authored:** metadata workspace mismatch, top-level workspace mismatch, conflicting source IDs, source/type/min-confidence filtering, original creator attribution, invalid confidence rejection before network dispatch, and empty-type-filter no-dispatch behavior.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun unavailable and there is no local checkout in this runtime. The base SHA had no combined status entries and no associated workflow runs. Unit tests, typecheck, lint, build, Python tests, live Supermemory integration, cross-workspace probes and deployment remain **NOT RUN**. No provider API was contacted. Authored tests are not treated as passing tests.
+- **Readiness remains NOT VERIFIED.** The exact implementation SHA will be pinned in the audit-record follow-up after the main ref is updated.
+
+---
+
 ## Current audit override — authoritative OIDC discovery and JWKS routing (2026-10-26)
 
 - Reviewed live `main` base SHA: `61a563f3d96fb762818dc5b306fca093ca4b1f1e`; inspected the current gateway implementation and regression suite after reading the repository operating rules, architecture, accepted ADRs, security/API contracts, roadmap, status ledger, and previous audit notes.

@@ -1,3 +1,12 @@
+## Latest audit run — Supermemory tenant/source metadata and search filters (2026-10-26)
+
+- Reviewed live `main` base `a13f242a6821c8710cd4ee2a55744ac9c0a763b8`.
+- Adapter now rejects explicit provider workspace mismatches and conflicting source IDs, applies `types` / `sourceId` / `minConfidence` filters locally, and preserves original creator metadata.
+- Focused regression tests were added but **NOT RUN**. Bun is absent; typecheck, lint, build, Python tests, live provider integration, cross-workspace probes, and deployment remain **NOT RUN**. No provider API was contacted.
+- Readiness remains **NOT VERIFIED**. Implementation SHA will be pinned after the direct-main ref update.
+
+---
+
 ## 2026-10-26 — Proxy OIDC discovery and JWKS to the canonical auth service
 
 - Reviewed live `main` at `61a563f3d96fb762818dc5b306fca093ca4b1f1e`.
