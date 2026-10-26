@@ -1,3 +1,16 @@
+## Approval ledger lifecycle primitives — 2026-10-26
+
+- **Reviewed live main base:** `b5b4e05c88491b2b2bf3021f45961c52019f1f06`. The latest diff since the previous audit checkpoint was inspected; the prior approval-schema/test correction is complete and not repeated. Re-read `AGENTS.md`, architecture index/system and agent-harness docs, relevant accepted ADRs (runtime, database, security, multi-tenancy), proposed ADR-0018, security spec, approval contract, roadmap/backlog/DoD, completion schedule/checklist and current status before editing.
+- **Finding:** the durable schema existed but no service implemented canonical issuance, role-bound approval resolution, expiry transition or atomic one-time consumption plus audit. The configured `@debo/db` client uses `drizzle-orm/neon-http`; Drizzle's official driver documentation explicitly states this driver does not support interactive transactions. A multi-query transaction callback would therefore be incorrect.
+- **Change:** added `packages/agent/src/safety/approval-ledger.ts` and exported it from the safety barrel. It uses one PostgreSQL CTE statement per lifecycle mutation, with event insertion in the same statement; the database rolls the row transition back if the audit insert fails. Each statement checks workspace membership or canonical workspace ownership, and roles/risk are server-policy values rather than payload fields. Consumption requires the same requester, workspace, tool, risk, bounded canonical parameter hash, approved state and unexpired row; stored arguments are re-hashed before being returned.
+- **Safety boundary:** no route, graph, token issuer or action executor is wired. There is no production tool policy registry, so this code does not enable any sensitive action. Consuming a row is only a prerequisite; real idempotent execution and ambiguous-outcome reconciliation remain separate blockers. Event immutability against direct database mutation is also unresolved.
+- **Regression tests authored:** unknown tool rejected before DB access, unsafe parameters rejected before DB access, server-policy issuance, conditional decision, replay/mismatch rejection, stored-argument tampering, and source checks for single-statement consume/audit plus tenant predicates.
+- **Verification:** local environment rechecked: Node `v22.16.0`, Python `3.13.5`, global TypeScript `5.8.3`; Bun absent and `git ls-remote` fails because GitHub DNS cannot resolve. GitHub Actions reports zero runs for the reviewed base and combined status is empty. Tests, typecheck, lint, build, PostgreSQL migration/integration, browser smoke tests and deployment were NOT run. Main protection is disabled.
+- **Implementation commit:** this audit entry and implementation are part of the same cohesive commit; use the commit metadata for its SHA (the reviewed base is recorded above).
+- **Readiness: NOT VERIFIED.** No checklist item is promoted to verified.
+
+---
+
 ## Durable approval ledger schema foundation — 2026-10-26
 
 - **Reviewed base:** `60442e8aef3fa9b89c93cd4458921548d70b0c2b`.

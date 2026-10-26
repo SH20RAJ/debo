@@ -1,3 +1,13 @@
+## Approval ledger lifecycle primitives — 2026-10-26
+
+- **Reviewed live main base:** `b5b4e05c88491b2b2bf3021f45961c52019f1f06`; the diff from `7e73f4156f7794bccdeee4754239fa235b0200e3` to the base only changed the schema-test assertion and the three audit/status ledgers. The current head still has zero GitHub Actions runs and zero combined status entries; main branch protection is disabled. Local environment: Node v22.16.0, Python 3.13.5 and global TypeScript 5.8.3; Bun is absent and local GitHub DNS resolution fails.
+- **Implementation:** `ApprovalLedgerService` adds bounded server-owned issue/resolve/consume primitives to `@debo/agent`. Each state transition and corresponding audit append is one SQL statement compatible with the existing Neon HTTP driver; it avoids unsupported interactive transactions.
+- **Security boundaries:** policy/risk/role values are taken from a server-owned registry, actor/workspace membership is checked in each SQL statement, expiry is capped at 15 minutes, parameters reuse the bounded canonical SHA-256 helper, and consumption is conditional on ID/workspace/requester/tool/risk/hash/approved status/expiry. Stored arguments are re-hashed before they are returned to a future executor. Replays and mismatches fail closed.
+- **Critical limitation:** no production policy registry exists and the service is not wired to a route, graph or executor. It returns no bearer token and executes no action. No production action is enabled by this change. The migration remains unapplied and the event table is not database-immutable.
+- **Regression tests authored:** policy registry rejection, unknown tool rejection before DB access, unsafe parameter rejection, conditional approval decision, replay/mismatch behavior, stored-argument tamper rejection, and source checks for single-statement audit writes. Tests have NOT been run.
+- **Verification:** no Bun install/test, typecheck, lint, build, PostgreSQL integration, browser smoke test or deployment ran. GitHub Actions is disabled for the account; no run/check evidence is available for the reviewed base. No secrets, external contacts or deployments were involved.
+- **Readiness: NOT VERIFIED.** No checklist requirement is promoted to verified.
+
 ## Durable approval ledger schema foundation — 2026-10-26
 
 - **Reviewed base:** `60442e8aef3fa9b89c93cd4458921548d70b0c2b`.

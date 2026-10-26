@@ -1,3 +1,9 @@
+## 2026-10-26 — Approval lifecycle SQL primitives (reviewed base `b5b4e05c88491b2b2bf3021f45961c52019f1f06`)
+
+- Added server-only approval issuance, decision, lazy expiry and atomic consumption primitives to `@debo/agent`, using one PostgreSQL statement for each state transition and corresponding event append to remain compatible with the existing Neon HTTP driver.
+- No ADR status changed: the service is groundwork only, not connected to a route/graph/executor, and no production action policy is enabled. External writes remain disabled pending idempotent execution and reconciliation.
+- Verification remains blocked by missing Bun, unresolved local GitHub DNS, and disabled GitHub Actions. See the current entry in `PROJECT_STATUS.md` and the production audit report.
+
 # Changelog of Architectural Decisions
 
 This ledger records all formal architectural decisions, status transitions, and structural milestones chronologically.

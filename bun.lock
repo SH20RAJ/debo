@@ -98,6 +98,7 @@
       "dependencies": {
         "@debo/citations": "workspace:*",
         "@debo/connectors": "workspace:*",
+        "@debo/db": "workspace:*",
         "@debo/memory": "workspace:*",
         "@debo/permissions": "workspace:*",
         "@debo/types": "workspace:*",

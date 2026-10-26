@@ -1,3 +1,10 @@
+## Latest audit run — approval ledger lifecycle primitives
+
+- Reviewed live `main` at `b5b4e05c88491b2b2bf3021f45961c52019f1f06` and the recent diff; the previous approval-schema work is not repeated.
+- Added `ApprovalLedgerService` in `@debo/agent` with server-owned policy lookup, membership-scoped issuance/resolution, lazy expiry, and atomic consume-plus-event SQL statements. Added regression tests and the `@debo/db` workspace dependency.
+- The service is not wired to routes/graph/execution and no production policy registry is enabled. No side effects or signed tokens are emitted.
+- Tests/typecheck/lint/build/PostgreSQL integration are NOT RUN: Bun is unavailable, local GitHub DNS fails, and Actions is disabled. No checklist item is newly verified; readiness remains NOT VERIFIED.
+
 ## Latest audit run — durable approval ledger schema foundation
 
 - Reviewed live `main` at `60442e8aef3fa9b89c93cd4458921548d70b0c2b`, the latest OAuth token endpoint diff and recent commit history. Re-read the agent rules, architecture, ADR index and security/multi-tenancy/database/workflow decisions, normative security/agent specs, contracts, roadmap, backlog, Definition of Done, project status and prior audit.
