@@ -22,7 +22,6 @@ function invalidToolArguments(message: string): McpToolCallResult {
 export interface CanonicalSourcePreviewRecord {
   id: string;
   workspaceId: string;
-  title: string;
   rawStorageKey: string | null;
   status: 'pending' | 'processing' | 'ready' | 'failed';
 }
@@ -61,7 +60,7 @@ export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'debo_get_source',
     description:
-      'Retrieves source container metadata and a temporary pre-signed preview URL for an original document.',
+      'Returns a temporary pre-signed preview URL for a canonical source in the active workspace.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -221,11 +220,10 @@ export class ToolDispatcher {
           return invalidToolArguments('Source not found or unavailable in this workspace.');
         }
         const downloadUrl = await this.storageService.getSignedDownloadUrl(source.rawStorageKey, 900);
-        const title = typeof source.title === 'string' ? source.title.slice(0, 300) : 'Source';
         return {
           content: [{
             type: 'text',
-            text: JSON.stringify({ sourceId, title, previewUrl: downloadUrl, expiresInSeconds: 900 }),
+            text: JSON.stringify({ sourceId, previewUrl: downloadUrl, expiresInSeconds: 900 }),
           }],
         };
       }

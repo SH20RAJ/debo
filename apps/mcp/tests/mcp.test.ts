@@ -759,8 +759,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
       memoryService, storageService: fakeStorage,
       authResolver: async () => ({ workspaceId: 'wsp_test', userId: 'usr_test', role: 'member' }),
       sourceLookup: async (context, sourceId) => ({
-        id: sourceId, workspaceId: context.workspaceId, title: 'Report.pdf',
-        status: 'ready', rawStorageKey: `workspaces/${context.workspaceId}/sources/${sourceId}/report.pdf`,
+        id: sourceId, workspaceId: context.workspaceId, status: 'ready', rawStorageKey: `workspaces/${context.workspaceId}/sources/${sourceId}/report.pdf`,
       }),
     });
     const sourceHandler = sourceServer.createHttpHandler();
@@ -778,11 +777,11 @@ describe('Debo MCP Server (apps/mcp)', async () => {
       }),
     }));
     const body = await response.json();
-    const result = JSON.parse(body.result.content[0].text) as { sourceId: string; title: string; expiresInSeconds: number };
+    const result = JSON.parse(body.result.content[0].text) as { sourceId: string; expiresInSeconds: number };
     expect(requestedKey).toBe('workspaces/wsp_test/sources/src_01ABC/report.pdf');
     expect(requestedTtl).toBe(900);
     expect(result.sourceId).toBe('src_01ABC');
-    expect(result.title).toBe('Report.pdf');
+    expect(result).not.toHaveProperty('title');
     expect(result.expiresInSeconds).toBe(900);
 
     const callerFilename = await sourceHandler(new Request('http://localhost:8080/mcp', {
@@ -823,8 +822,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
       memoryService, storageService: fakeStorage,
       authResolver: async () => ({ workspaceId: 'wsp_test', userId: 'usr_test', role: 'member' }),
       sourceLookup: async (_context, sourceId) => ({
-        id: sourceId, workspaceId: 'wsp_other', title: 'Other tenant document',
-        status: 'ready', rawStorageKey: `workspaces/wsp_other/sources/${sourceId}/report.pdf`,
+        id: sourceId, workspaceId: 'wsp_other', status: 'ready', rawStorageKey: `workspaces/wsp_other/sources/${sourceId}/report.pdf`,
       }),
     });
     const response = await unsafeServer.createHttpHandler()(new Request('http://localhost:8080/mcp', {

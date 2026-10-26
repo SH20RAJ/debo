@@ -1,3 +1,8 @@
+## 2026-10-26 — Keep untrusted source titles out of MCP responses (reviewed base `815fd38731baffa87c3c9f36dd59b3dde8d85824`)
+
+- Removed source titles from preview output to avoid returning caller-controlled metadata as unmarked model context. Only canonical source ID and short-lived preview URL are returned.
+- Added storage-key control-character rejection and regression assertions. Tests/build gates were not run; readiness remains NOT VERIFIED.
+
 ## 2026-10-26 — Canonical MCP source-preview authorization (reviewed base `612ae895407bfa1e360bea4cf25e2ee8c1ff9d94`)
 
 - Replaced caller-derived object-key signing with a canonical Neon source lookup scoped by source ID and authenticated workspace. Only ready rows with a validated stored key may be signed; caller filenames are rejected.

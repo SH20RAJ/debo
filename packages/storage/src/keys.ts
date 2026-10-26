@@ -45,6 +45,6 @@ export function isSourceStorageKeyFor(workspaceId: string, sourceId: string, sto
   if (!storageKey.startsWith(prefix)) return false;
   const filename = storageKey.slice(prefix.length);
   if (!filename || filename.length > 255 || filename === '.' || filename === '..' ||
-      filename.includes('/') || filename.includes('\\')) return false;
+      filename.includes('/') || filename.includes('\\') || /[\\u0000-\\u001f\\u007f]/.test(filename)) return false;
   try { return sanitizeFilename(filename) === filename; } catch { return false; }
 }

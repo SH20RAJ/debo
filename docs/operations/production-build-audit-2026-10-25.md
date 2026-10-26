@@ -1,3 +1,12 @@
+## Follow-up audit — keep untrusted source titles out of MCP responses (2026-10-26)
+
+- Reviewed live `main` base `815fd38731baffa87c3c9f36dd59b3dde8d85824` and inspected the preceding source-authorization and contract diffs.
+- Removed source titles from the MCP preview response because titles/filenames are untrusted imported metadata and are not needed to authorize or open a preview. The response now contains only the canonical source ID, a short-lived signed URL and its expiry. Added rejection of control characters in persisted storage-key filenames.
+- Updated regression assertions and the MCP contract. Tests, typecheck, lint, build, PostgreSQL integration, browser/MCP smoke and deployment remain NOT RUN. Bun is absent and local GitHub DNS fails.
+- Readiness remains **NOT VERIFIED**. This follow-up does not establish production R2/Neon behavior or end-to-end tenant isolation.
+
+---
+
 ## Current audit override — canonical MCP source-preview authorization (2026-10-26)
 
 - **Reviewed live `main` base:** `612ae895407bfa1e360bea4cf25e2ee8c1ff9d94`. Read `AGENTS.md`, architecture docs, ADRs 0001–0019, specs/contracts, roadmap/backlog/definition of done, `PROJECT_STATUS.md` and the current audit report before editing. Rechecked the current branch ref, diff and CI status; the base has no reported status entries or workflow runs, which is not a pass.

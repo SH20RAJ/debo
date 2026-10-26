@@ -37,7 +37,6 @@ const server = new DeboMcpServer({
     const rows = await db.select({
       id: sources.id,
       workspaceId: sources.workspaceId,
-      title: sources.title,
       rawStorageKey: sources.rawStorageKey,
       status: sources.status,
     }).from(sources).where(and(
