@@ -188,6 +188,13 @@ Role checks and canonical current workspace membership remain required. A write 
 - All responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`; internal database errors are not returned.
 
 
+## OIDC UserInfo claim scope and authentication time
+
+- `sub` and Debo's documented `workspace_id` identity claim are returned for a valid `openid` token.
+- `email` and `email_verified` MUST be omitted unless the token has the `email` scope.
+- `name`, `picture`, and `updated_at` MUST be omitted unless the token has the `profile` scope.
+- An ID token MUST NOT emit `auth_time` unless the authorization flow supplies a canonical authentication timestamp. Token issuance time MUST NOT be substituted for the time the user authenticated.
+
 ## OIDC discovery and JWKS edge routing
 
 - Requests to `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server`, and `/api/auth/oauth2/jwks` on `auth.debo.life` MUST be proxied to the configured canonical auth/web upstream. The gateway MUST NOT generate substitute discovery metadata or key material.

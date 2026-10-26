@@ -1,3 +1,14 @@
+## Current audit override — OIDC claim scope and authentication-time semantics (2026-10-27)
+
+- Reviewed live `main` at base SHA [`5a969f267eb57f06f732bdf16ff51e86354c7505`](https://github.com/SH20RAJ/debo/commit/5a969f267eb57f06f732bdf16ff51e86354c7505). Implementation and regression-test commit: [`bcf9ff6c8821f562a6e665629c6a6b9fd8d843f0`](https://github.com/SH20RAJ/debo/commit/bcf9ff6c8821f562a6e665629c6a6b9fd8d843f0).
+- Finding: the OIDC UserInfo resolver returned the `updated_at` profile claim even when the access token lacked the `profile` scope. ID tokens also emitted `auth_time` using the token-issuance timestamp, which is not a reliable record of when the user actually authenticated and could mislead relying parties that use authentication-time claims.
+- Change: UserInfo now includes `updated_at` only when `profile` is granted. The provider no longer emits `auth_time` until a canonical authentication-time value is recorded and can be propagated through authorization-code issuance. Existing `email`/profile gating remains; the intended `sub` and Debo `workspace_id` identity claims are unchanged.
+- Added regression coverage for UserInfo with and without `profile`, and for omission of the misleading ID-token `auth_time` claim. The OAuth architecture and HTTP API contract now document these claim boundaries.
+- Verification evidence: the source diff was reviewed and tests were authored, but Bun tests, typecheck, lint, build, Python tests, PostgreSQL integration, browser smoke tests and deployment checks were **NOT RUN**. Node `v22.16.0` and Python `3.13.5` are available; Bun is absent and local `git ls-remote` still fails because GitHub DNS cannot resolve. The implementation commit has no combined status entries and zero associated workflow runs; that is absence of CI evidence, not a pass.
+- **Production readiness remains NOT VERIFIED.** No live database/provider was contacted and nothing was deployed.
+
+---
+
 ## Current audit override — native LangGraph checkpoint gate restored (2026-10-27)
 
 - Rechecked live `main` at base SHA [`16006f7e677045c53f0a4cb54b490ff99bf4b70b`](https://github.com/SH20RAJ/debo/commit/16006f7e677045c53f0a4cb54b490ff99bf4b70b). Implementation and regression-test commit: [`5d2f27e3f5281ae98784b5e01184cb450b522d97`](https://github.com/SH20RAJ/debo/commit/5d2f27e3f5281ae98784b5e01184cb450b522d97). Current main also includes [`698533fffe255af779d7fc87d48a853146e5166e`](https://github.com/SH20RAJ/debo/commit/698533fffe255af779d7fc87d48a853146e5166e), which adds a canonical current-membership predicate to checkpoint reads/thread lookup, and [`6562d0aee8f8d65700972f151f9a1f1a47bf4d84`](https://github.com/SH20RAJ/debo/commit/6562d0aee8f8d65700972f151f9a1f1a47bf4d84), which orders snapshots by persisted write time rather than per-invocation step count.

@@ -96,6 +96,10 @@ The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS conf
 - `DELETE /api/oauth/clients/:id`: Deletes/revokes an OAuth application.
 
 
+## UserInfo and authentication-time claim semantics
+
+The UserInfo endpoint returns `email` and `email_verified` only with `email`, and `name`, `picture`, and `updated_at` only with `profile`. The `sub` and Debo `workspace_id` identity claims remain part of the documented identity response. ID tokens do not include `auth_time` until the authorization flow has a canonical authentication timestamp; token issuance time is not an acceptable substitute.
+
 ## Revocation authorization boundary
 
 The RFC 7009 endpoint authenticates confidential clients with their registered secret and accepts `client_id` alone for public clients. It rejects mixed authentication methods and binds every revocation update to the authenticated client's canonical ID. Unknown or other-client tokens return the same HTTP 200 response; invalid client authentication returns HTTP 401 without changing token state.

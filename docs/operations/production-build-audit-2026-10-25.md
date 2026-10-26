@@ -1,3 +1,13 @@
+## OIDC claim-scope hardening — 2026-10-27
+
+- Rechecked live `main` at base SHA `5a969f267eb57f06f732bdf16ff51e86354c7505`; implementation and regression-test commit: [`bcf9ff6c8821f562a6e665629c6a6b9fd8d843f0`](https://github.com/SH20RAJ/debo/commit/bcf9ff6c8821f562a6e665629c6a6b9fd8d843f0).
+- The OAuth/OIDC audit found that `OAuthTokenService.getUserInfo()` returned `updated_at` without requiring the documented `profile` scope. It also found that newly issued ID tokens asserted `auth_time` equal to token issuance time, despite there being no canonical persisted authentication timestamp. That claim could falsely suggest a recent authentication.
+- The fix scopes UserInfo `updated_at` to `profile` and omits `auth_time` until the auth flow carries a trustworthy canonical authentication time. Added service-level regressions for both profile-scope paths and an ID-token regression for the missing auth-time source. Updated the OAuth architecture and HTTP API contract.
+- Verification: GitHub diff reviewed. Bun tests, typecheck, lint, build, Python tests, live PostgreSQL, browser integration, and deployment smoke tests remain **NOT RUN**. The implementation SHA has zero combined status entries and zero workflow runs. Environment still has Node `v22.16.0`, Python `3.13.5`, no Bun, no local checkout, and shell GitHub DNS failure.
+- **Readiness remains NOT VERIFIED.** No production deployment, database mutation, provider call, secret change, email, or notification occurred.
+
+---
+
 ## Current audit override — native LangGraph checkpoint gate restored (2026-10-27)
 
 - Rechecked live `main` at base SHA [`16006f7e677045c53f0a4cb54b490ff99bf4b70b`](https://github.com/SH20RAJ/debo/commit/16006f7e677045c53f0a4cb54b490ff99bf4b70b). Implementation and regression-test commit: [`5d2f27e3f5281ae98784b5e01184cb450b522d97`](https://github.com/SH20RAJ/debo/commit/5d2f27e3f5281ae98784b5e01184cb450b522d97). Current main also includes [`698533fffe255af779d7fc87d48a853146e5166e`](https://github.com/SH20RAJ/debo/commit/698533fffe255af779d7fc87d48a853146e5166e), which adds a canonical current-membership predicate to checkpoint reads/thread lookup, and [`6562d0aee8f8d65700972f151f9a1f1a47bf4d84`](https://github.com/SH20RAJ/debo/commit/6562d0aee8f8d65700972f151f9a1f1a47bf4d84), which orders snapshots by persisted write time rather than per-invocation step count.
