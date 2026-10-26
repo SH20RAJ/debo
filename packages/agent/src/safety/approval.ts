@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { types as utilTypes } from 'node:util';
 import { ForbiddenError, UnauthorizedError } from '@debo/types';
 
 export type RiskTier = 'read' | 'low' | 'high' | 'destructive';
@@ -45,7 +46,12 @@ export interface CreateApprovalParams {
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    utilTypes.isProxy(value) ||
+    Array.isArray(value)
+  ) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -93,6 +99,10 @@ function canonicalizeJson(
   budget: CanonicalizationBudget = { bytes: 0, nodes: 0, maxBytes: MAX_APPROVAL_PARAMETERS_BYTES },
   depth = 0,
 ): string {
+  // Proxy reflection can execute caller-controlled traps; reject before inspecting shape.
+  if (utilTypes.isProxy(value)) {
+    throw new Error('Proxy values are not valid approval parameters');
+  }
   if (depth > MAX_APPROVAL_PARAMETER_DEPTH) {
     throw new Error('Approval parameters exceed the maximum nesting depth');
   }

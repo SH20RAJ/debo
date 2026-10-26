@@ -59,6 +59,30 @@ describe('approval token envelope hardening', () => {
     expect(() => hashParameters(accessor)).toThrow(/safe, acyclic JSON object/);
   });
 
+  it('rejects Proxy records and arrays without invoking traps', () => {
+    let trapCalls = 0;
+    const trap = () => {
+      trapCalls += 1;
+      throw new Error('proxy trap must not execute');
+    };
+    const proxyRecord = new Proxy({}, {
+      get: trap,
+      getPrototypeOf: trap,
+      ownKeys: trap,
+      getOwnPropertyDescriptor: trap,
+    });
+    const proxyArray = new Proxy([1], {
+      get: trap,
+      getPrototypeOf: trap,
+      ownKeys: trap,
+      getOwnPropertyDescriptor: trap,
+    });
+
+    expect(() => hashParameters({ nested: proxyRecord })).toThrow(/safe, acyclic JSON object/);
+    expect(() => hashParameters({ values: proxyArray })).toThrow(/safe, acyclic JSON object/);
+    expect(trapCalls).toBe(0);
+  });
+
   it('bounds approval parameter hashing by UTF-8 bytes, depth, and node count', () => {
     expect(() => hashParameters({ body: 'x'.repeat(256 * 1024) })).toThrow(/safe, acyclic JSON object/);
     expect(() => hashParameters({ body: '💥'.repeat(70_000) })).toThrow(/safe, acyclic JSON object/);

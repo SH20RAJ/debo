@@ -1,3 +1,4 @@
+import { types as utilTypes } from 'node:util';
 import { canonicalizeApprovalParameters, type RiskTier } from '../safety/approval';
 import {
   ActionExecutionResult,
@@ -35,12 +36,40 @@ export interface ActionExecutorOptions {
 const MAX_PARAMETERS_JSON_BYTES = 256 * 1024;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    utilTypes.isProxy(value) ||
+    Array.isArray(value)
+  ) {
     return false;
   }
 
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+interface OwnDataProperty {
+  ok: boolean;
+  present: boolean;
+  value?: unknown;
+}
+
+/** Read an own data property without invoking getters or proxy traps. */
+function readOwnDataProperty(record: unknown, key: string): OwnDataProperty {
+  if (!isPlainRecord(record)) return { ok: false, present: false };
+
+  let descriptor: PropertyDescriptor | undefined;
+  try {
+    descriptor = Object.getOwnPropertyDescriptor(record, key);
+  } catch {
+    return { ok: false, present: false };
+  }
+  if (!descriptor) return { ok: true, present: false };
+  if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+    return { ok: false, present: true };
+  }
+  return { ok: true, present: true, value: descriptor.value };
 }
 
 function containsUnsafeKeys(value: unknown): boolean {
@@ -99,18 +128,32 @@ export class ActionExecutor {
   }
 
   async execute(request: HandoffRequest): Promise<HandoffResult> {
-    const rawToolName = request.input?.['toolName'];
-    if (typeof rawToolName !== 'string') {
+    const inputField = readOwnDataProperty(request, 'input');
+    const contextField = readOwnDataProperty(request, 'context');
+    if (!inputField.ok || !inputField.present || !contextField.ok || !contextField.present) {
+      return this.failure('Action request must contain safe, own input and context records.');
+    }
+
+    const input = inputField.value;
+    if (!isPlainRecord(input)) {
+      return this.failure('Action request input must be a plain JSON object.');
+    }
+
+    const toolNameField = readOwnDataProperty(input, 'toolName');
+    if (!toolNameField.ok || !toolNameField.present || typeof toolNameField.value !== 'string') {
       return this.failure('Action request must include a valid tool name.');
     }
 
-    const toolName = rawToolName.trim();
+    const toolName = toolNameField.value.trim();
     if (!toolName || toolName.length > 128) {
       return this.failure('Action request must include a non-empty tool name no longer than 128 characters.');
     }
 
-    const hasParameters = Object.prototype.hasOwnProperty.call(request.input, 'parameters');
-    const rawParameters = hasParameters ? request.input['parameters'] : {};
+    const parametersField = readOwnDataProperty(input, 'parameters');
+    if (!parametersField.ok) {
+      return this.failure('Action parameters must be an own data property.');
+    }
+    const rawParameters = parametersField.present ? parametersField.value : {};
     if (!isPlainRecord(rawParameters)) {
       return this.failure('Action parameters must be a plain JSON object.');
     }
@@ -122,8 +165,19 @@ export class ActionExecutor {
       );
     }
 
-    const workspaceId = request.context?.workspaceId;
-    const userId = request.context?.userId;
+    const workspaceField = readOwnDataProperty(contextField.value, 'workspaceId');
+    const userField = readOwnDataProperty(contextField.value, 'userId');
+    if (
+      !workspaceField.ok ||
+      !workspaceField.present ||
+      !userField.ok ||
+      !userField.present
+    ) {
+      return this.failure('Action execution requires a safe, authenticated workspace and user context.');
+    }
+
+    const workspaceId = workspaceField.value;
+    const userId = userField.value;
     if (
       typeof workspaceId !== 'string' ||
       !workspaceId.trim() ||

@@ -201,6 +201,73 @@ describe('ActionExecutor production safety', () => {
     expect(handlerCalls).toBe(0);
   });
 
+  it('rejects Proxy traps and request-envelope accessors before authorization or execution', async () => {
+    let getterCalls = 0;
+    let proxyTrapCalls = 0;
+    let authorizationCalls = 0;
+    let handlerCalls = 0;
+    const safeExecutor = executor({
+      toolHandlers: { lookup: async () => { handlerCalls += 1; return { ok: true }; } },
+      toolRiskTiers: { lookup: 'read' },
+      authorizeAction: async () => { authorizationCalls += 1; return true; },
+    });
+
+    const accessorRequest = Object.defineProperty({}, 'input', {
+      enumerable: true,
+      get() {
+        getterCalls += 1;
+        return { toolName: 'lookup', parameters: {} };
+      },
+    });
+    const accessorInput = Object.defineProperty({ parameters: {} }, 'toolName', {
+      enumerable: true,
+      get() {
+        getterCalls += 1;
+        return 'lookup';
+      },
+    });
+    const accessorContext = Object.defineProperty({ userId: context.userId }, 'workspaceId', {
+      enumerable: true,
+      get() {
+        getterCalls += 1;
+        return context.workspaceId;
+      },
+    });
+    const proxyTrap = () => {
+      proxyTrapCalls += 1;
+      throw new Error('proxy trap must not execute');
+    };
+    const proxyInput = new Proxy({ toolName: 'lookup', parameters: {} }, {
+      get: proxyTrap,
+      getPrototypeOf: proxyTrap,
+      ownKeys: proxyTrap,
+      getOwnPropertyDescriptor: proxyTrap,
+    });
+    const proxyParameters = new Proxy({}, {
+      get: proxyTrap,
+      getPrototypeOf: proxyTrap,
+      ownKeys: proxyTrap,
+      getOwnPropertyDescriptor: proxyTrap,
+    });
+
+    const results = [
+      await safeExecutor.execute(accessorRequest as unknown as HandoffRequest),
+      await safeExecutor.execute({ ...request({}), input: accessorInput as Record<string, unknown> }),
+      await safeExecutor.execute({ ...request({}), context: accessorContext as HandoffRequest['context'] }),
+      await safeExecutor.execute({ ...request({}), input: proxyInput as Record<string, unknown> }),
+      await safeExecutor.execute(request({ toolName: 'lookup', parameters: proxyParameters })),
+    ];
+
+    for (const result of results) {
+      expect(result.success).toBe(false);
+      expect(result.output).toBeNull();
+    }
+    expect(getterCalls).toBe(0);
+    expect(proxyTrapCalls).toBe(0);
+    expect(authorizationCalls).toBe(0);
+    expect(handlerCalls).toBe(0);
+  });
+
   it('keeps supervisor copy truthful when an action cannot execute', async () => {
     const graph = createSupervisorGraph({
       memoryService: new MemoryService(new DegradedMemoryProvider()),
