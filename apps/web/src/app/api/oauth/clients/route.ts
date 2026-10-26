@@ -70,7 +70,7 @@ function optionalText(
   if (value.length > maxLength) {
     return { ok: false, error: key + ' must not exceed ' + maxLength + ' characters' };
   }
-  return { ok: true, value: value || undefined };
+  return value ? { ok: true, value } : { ok: true };
 }
 
 function parseRegistrationBody(value: unknown): ParseRegistrationResult {
@@ -235,7 +235,8 @@ export async function DELETE(request: Request) {
 
   const url = new URL(request.url);
   const clientIds = url.searchParams.getAll('clientId');
-  if (clientIds.length !== 1 || !/^client_[A-Za-z0-9_-]{1,128}$/.test(clientIds[0] || '')) {
+  const clientId = clientIds[0];
+  if (clientIds.length !== 1 || !clientId || !/^client_[A-Za-z0-9_-]{1,128}$/.test(clientId)) {
     return privateJson({ error: 'Exactly one valid clientId is required' }, { status: 400 });
   }
 
@@ -245,7 +246,7 @@ export async function DELETE(request: Request) {
   }
 
   try {
-    await clientService.deleteClient(clientIds[0], tenantCtx.workspaceId);
+    await clientService.deleteClient(clientId, tenantCtx.workspaceId);
     return privateJson({ success: true });
   } catch {
     return privateJson({ error: 'Unable to delete OAuth client' }, { status: 503 });

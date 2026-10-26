@@ -122,8 +122,9 @@ describe('OAuth developer client registration boundary', () => {
     expect(payload.client.secretHash).toBeUndefined();
     expect(payload.clientSecret).toBe('debo_sec_one-time-secret');
     expect(state.registrations).toHaveLength(1);
-    expect(state.registrations[0].workspaceId).toBe('wsp_test');
-    expect(state.registrations[0].ownerUserId).toBe('usr_test');
+    const registration = state.registrations[0];
+    expect(registration?.workspaceId).toBe('wsp_test');
+    expect(registration?.ownerUserId).toBe('usr_test');
   });
 
   it('rejects non-JSON content types before reading registration data', async () => {
