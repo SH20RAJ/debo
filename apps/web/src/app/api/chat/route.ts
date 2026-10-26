@@ -51,6 +51,41 @@ function addPrivateResponseHeaders(response: Response): Response {
   return response;
 }
 
+const MAX_SERVER_HISTORY_MESSAGES = 40;
+const MAX_SERVER_HISTORY_CHARS = 160_000;
+const MAX_SERVER_HISTORY_MESSAGE_CHARS = 16_000;
+
+/**
+ * Restore only role/content conversation messages from a previously verified
+ * server-owned checkpoint. Keep a recent, bounded suffix so long threads cannot
+ * blow up each new checkpoint. Client-provided assistant history is never used
+ * as the source of truth for an existing durable thread.
+ */
+function boundedServerHistory(
+  messages: Array<{ role: string; content: string }>,
+): IncomingMessage[] {
+  const selected: IncomingMessage[] = [];
+  let remainingChars = MAX_SERVER_HISTORY_CHARS;
+
+  for (
+    let index = messages.length - 1;
+    index >= 0 && selected.length < MAX_SERVER_HISTORY_MESSAGES && remainingChars > 0;
+    index -= 1
+  ) {
+    const message = messages[index];
+    if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue;
+    if (typeof message.content !== 'string' || message.content.length === 0) continue;
+
+    const perMessageContent = message.content.slice(-MAX_SERVER_HISTORY_MESSAGE_CHARS);
+    const content = perMessageContent.slice(-remainingChars);
+    if (content.length === 0) continue;
+    selected.push({ role: message.role, content });
+    remainingChars -= content.length;
+  }
+
+  return selected.reverse();
+}
+
 export async function POST(request: Request) {
   try {
     // Identity and workspace scope always come from the verified session/API key.
@@ -133,12 +168,20 @@ export async function POST(request: Request) {
     const memoryService = getMemoryService();
     const checkpointer = getConfiguredAgentCheckpointer();
     const graph = createDeboAgentGraph(memoryService, checkpointer ? { checkpointer } : undefined);
+    // Rehydrate a reused thread from the current user's persisted checkpoint.
+    // Incoming client history is validated for the current turn, but is not
+    // trusted as prior assistant output when a durable thread already exists.
+    const previousState =
+      checkpointer && requestedThreadId
+        ? await checkpointer.getLatest(tenantCtx.workspaceId, tenantCtx.userId, requestedThreadId)
+        : undefined;
+    const priorMessages = previousState ? boundedServerHistory(previousState.messages) : [];
     const initialState = createInitialAgentState({
       threadId: requestedThreadId,
       workspaceId: tenantCtx.workspaceId,
       userId: tenantCtx.userId,
       query: userQuery,
-      messages,
+      messages: [...priorMessages, { role: 'user', content: userQuery }],
       assistantPreferences: normalizeAssistantPreferences(parsedBody.value['assistantPreferences']),
     });
     const result = await graph.invoke(initialState);
