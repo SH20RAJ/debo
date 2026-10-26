@@ -1,3 +1,13 @@
+## Interactive OAuth consent boundary — 2026-10-26
+
+- Rechecked live main at cdc22ac872080abccb00594b154e0c12bdf0a141 and inspected the latest commit diffs. The last application-code change was the bounded chat request parser correction; no later code change covered OAuth consent.
+- Finding: the OAuth authorization route used the generic tenant resolver, which accepts API keys and OAuth bearer tokens, to issue authorization codes and record consent. The consent POST also buffered unbounded JSON, and authorization-code redirects had no explicit no-store/nosniff response policy.
+- Change: added a browser-session-only tenant resolver and used it for authorization-code issuance and consent mutation; rejected duplicate recognized OAuth query parameters; enforced application/json and a 16 KiB actual streamed-byte limit on consent JSON; and added no-store/nosniff headers to authorization redirects and consent responses.
+- Regression coverage authored for API-key-only consent denial, duplicate query parameters, declared/streamed body ceilings, content-type rejection, one-time code redirect headers, and session-cookie parsing.
+- Reviewed base: cdc22ac872080abccb00594b154e0c12bdf0a141. Source, tests, contracts/specs, status and audit ledger are included in the same implementation commit; its SHA is available from GitHub metadata.
+- Environment: Node v22.16.0, Python 3.13.5; Bun absent; local git ls-remote fails because DNS cannot resolve github.com. The current combined status endpoint has no entries. The latest workflow run returned for main is stale (2026-09-24); it does not verify this change. Tests, typecheck, lint, build, browser smoke, database integration and deployment were NOT run.
+- Readiness remains NOT VERIFIED. No completion item is newly verified.
+
 ## Chat API bounded request parsing — 2026-10-26
 
 - **Reviewed live main base:** `1fb4258762a1a443cdcca3da4eba96336b7e2516`. Re-read `AGENTS.md`, architecture index/system and agent-harness docs, accepted runtime/database/security/multi-tenancy ADRs, agent state contract, security/privacy specs, HTTP API contract, roadmap/backlog, completion schedule/checklist, and `PROJECT_STATUS.md`. Inspected the exact latest commit diff and confirmed there was no newer checkpointing implementation to avoid repeating.

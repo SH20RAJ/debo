@@ -119,3 +119,11 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Requires 1–50 messages, each with a `user` or `assistant` role and string content no longer than 32,000 characters. Client-supplied `system` and `tool` roles are rejected. The selected latest user query is limited to 8,000 characters.
 - Assistant preferences are normalized against the shared allowlisted contract. The current route derives the active query from the latest user message; it does not treat client-supplied history as authoritative server state.
 - SSE success and error responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+
+
+## Interactive OAuth consent boundary
+
+- GET /api/auth/oauth2/authorize MUST reject duplicate recognized authorization parameters.
+- Authorization-code issuance and consent submission MUST require an interactive Better Auth browser-session cookie. Authorization and x-api-key credentials MUST be rejected, even if a session cookie is also present; API keys and OAuth access tokens are not interactive user consent.
+- POST /api/auth/oauth2/authorize MUST accept application/json only and enforce a 16 KiB actual streamed-byte limit. Content-Length is an early-rejection hint only.
+- Consent responses, including authorization-code redirects and consent redirect targets, MUST use Cache-Control: no-store and X-Content-Type-Options: nosniff.

@@ -1,3 +1,9 @@
+## Latest audit run — interactive OAuth consent boundary (2026-10-26)
+
+- Reviewed live main at cdc22ac872080abccb00594b154e0c12bdf0a141 and the intervening commit diffs; no previous change covered browser-session-only OAuth consent.
+- Added browser-session-only OAuth authorization, duplicate query-parameter rejection, a 16 KiB actual streamed JSON limit for consent, and no-store/nosniff response headers. Added focused regression tests.
+- Verification remains source-only: Node v22.16.0 and Python 3.13.5 are available; Bun is absent and local GitHub DNS resolution fails. No current-SHA CI result is available. No requirement is marked verified; readiness remains NOT VERIFIED.
+
 ## Chat API bounded request parsing — 2026-10-26
 
 - **Reviewed live main base:** `1fb4258762a1a443cdcca3da4eba96336b7e2516`. Re-read `AGENTS.md`, architecture index/system and agent-harness docs, accepted runtime/database/security/multi-tenancy ADRs, agent state contract, security/privacy specs, HTTP API contract, roadmap/backlog, completion schedule/checklist, and `PROJECT_STATUS.md`. Inspected the exact latest commit diff and confirmed there was no newer checkpointing implementation to avoid repeating.

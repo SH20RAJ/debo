@@ -1,3 +1,15 @@
+## Current audit override — interactive OAuth consent boundary (2026-10-26)
+
+- Rechecked live main at cdc22ac872080abccb00594b154e0c12bdf0a141 and inspected intervening diffs. The newer commits were README/mascot documentation changes; the last application-code change was the bounded chat request parser correction. No prior commit had hardened the OAuth consent route.
+- Read AGENTS.md, all architecture documents, ADRs 0001–0019, specs/contracts, ROADMAP.md, the current production checklist/schedule, and this status ledger before editing.
+- Finding: the OAuth authorization endpoint used the generic tenant resolver, which accepts API keys and OAuth bearer tokens, to issue authorization codes and record consent. That allowed machine credentials to act as an interactive resource owner. The consent POST also used unbounded request.json() parsing and authorization redirects lacked explicit no-store/nosniff headers.
+- Change: introduced a browser-session-only tenant resolver that rejects Authorization and x-api-key credentials, applied it to authorization-code issuance and consent mutation, rejected duplicate recognized authorization query parameters, bounded consent JSON to 16 KiB of actual streamed bytes, enforced JSON content type, and added no-store/nosniff headers to consent responses and redirects.
+- Regression coverage authored: API-key-only consent denial, duplicate OAuth parameters, declared and actual streamed body limits, unsupported content types, authorization-code redirect caching headers, and session credential parsing.
+- Reviewed base SHA: cdc22ac872080abccb00594b154e0c12bdf0a141. The implementation and audit records are committed together; exact implementation SHA is available from GitHub commit metadata.
+- Verification: Node v22.16.0 and Python 3.13.5 are available; Bun is absent and local git ls-remote cannot resolve github.com. Current combined commit status has no entries. GitHub Actions history exists, but the latest run returned for main is stale (2026-09-24) and is not evidence for current main. Tests, typecheck, lint, build, browser smoke tests, database integration and deployment were NOT run. Source-level consistency assertions only; no checklist item is newly verified.
+- Next separate audit slice: bounded request parsing and response-cache controls for developer OAuth client registration remain open.
+- Readiness remains NOT VERIFIED. Durable approval execution, Neon-backed tenant-bound checkpointing, model-backed reasoning/citation evaluation, full multi-store privacy export/purge, end-to-end auth/tenant evidence, and reproducible current-head gates remain release blockers.
+
 ## Chat API bounded request parsing — 2026-10-26
 
 - **Reviewed live main base:** `1fb4258762a1a443cdcca3da4eba96336b7e2516`. Re-read `AGENTS.md`, architecture index/system and agent-harness docs, accepted runtime/database/security/multi-tenancy ADRs, agent state contract, security/privacy specs, HTTP API contract, roadmap/backlog, completion schedule/checklist, and `PROJECT_STATUS.md`. Inspected the exact latest commit diff and confirmed there was no newer checkpointing implementation to avoid repeating.

@@ -73,3 +73,11 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Success and error responses MUST set `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Assistant preferences are untrusted presentation input and MUST be normalized through the canonical allowlist; they MUST NOT influence authorization.
 - These controls bound request parsing and do not constitute proof of durable checkpoints, model-backed reasoning, or end-to-end production readiness.
+
+
+## 8. Interactive OAuth consent
+
+- Authorization-code issuance and consent mutation MUST require a verified interactive browser session cookie. API-key and OAuth bearer credentials MUST NOT grant or bypass interactive consent, including when a browser cookie is also supplied.
+- Recognized OAuth authorization query parameters MUST reject duplicate values rather than silently choosing one.
+- OAuth consent JSON MUST be parsed with an actual streamed-byte ceiling of 16 KiB; Content-Length alone is insufficient. Non-JSON bodies MUST be rejected.
+- Responses carrying authorization codes or consent redirect targets MUST use no-store and nosniff headers.

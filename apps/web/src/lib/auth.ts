@@ -114,6 +114,34 @@ export function getOAuthTokenService(): OAuthTokenService | null {
 }
 
 /**
+ * True only for an interactive browser session cookie without competing API-key
+ * or bearer credentials. OAuth consent is a user interaction, not a machine API.
+ */
+export function hasBrowserSessionCredential(req: Pick<Request, 'headers'>): boolean {
+  const cookieHeader = req.headers.get('cookie') || '';
+  const hasSessionCookie = /(?:^|;\s*)(?:(?:__Secure-|__Host-))?better-auth\.session_token=[^;]+/.test(cookieHeader);
+  return hasSessionCookie && !req.headers.has('authorization') && !req.headers.has('x-api-key');
+}
+
+/**
+ * Resolve a tenant only from an interactive browser session. The general
+ * resolver remains available for resource APIs that intentionally accept keys.
+ */
+export async function resolveBrowserSessionTenantContext(
+  req: Request,
+  options: { requiredScope?: string; requiredRole?: TenantRole } = {},
+): Promise<TenantContext> {
+  if (!hasBrowserSessionCredential(req)) {
+    throw new DeboError({
+      code: 'UNAUTHENTICATED',
+      message: 'Interactive browser session required',
+      statusCode: 401,
+    });
+  }
+  return resolveTenantContext(req, options);
+}
+
+/**
  * Resolve tenant identity only from a database-verified API key or session.
  * Missing database/auth configuration fails closed; token prefixes and cookie
  * presence are never proof of identity.

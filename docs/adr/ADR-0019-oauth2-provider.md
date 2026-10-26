@@ -69,3 +69,8 @@ OAuth access tokens are capabilities, not general-purpose sessions. The shared a
 - A request MUST NOT combine HTTP Basic client authentication with body `client_id`/`client_secret` credentials.
 - Revocation writes MUST include the authenticated client's canonical ID and MUST NOT revoke a token issued to a different client.
 - For a valid client, unknown, expired, already-revoked, malformed, and foreign-client token values MUST receive the same HTTP 200 response to avoid token-existence disclosure. Invalid client authentication MUST fail with HTTP 401 and no revocation side effect.
+
+
+## Implementation addendum — interactive OAuth consent boundary (2026-10-26)
+
+The authorization endpoint now accepts only a verified browser session cookie for authorization-code issuance and consent mutation. API-key and OAuth bearer credentials are rejected even if supplied alongside a cookie. Recognized duplicate authorization query parameters fail closed. Consent requests require JSON and are limited to 16 KiB of actual streamed bytes. Authorization-code redirects and consent responses are marked no-store/nosniff. These are source-level safeguards; runtime and build gates remain required before production readiness can be claimed.
