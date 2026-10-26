@@ -5,6 +5,7 @@ import { apiErrorResponse } from '@/lib/api-error';
 import { resolveTenantContext } from '@/lib/auth';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
 import { getMemoryService } from '@/lib/memory';
+import { buildServerOwnedConversationMessages } from '@/lib/chat-history';
 
 const MAX_CHAT_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
@@ -49,41 +50,6 @@ function addPrivateResponseHeaders(response: Response): Response {
   response.headers.set('Cache-Control', 'no-store');
   response.headers.set('X-Content-Type-Options', 'nosniff');
   return response;
-}
-
-const MAX_SERVER_HISTORY_MESSAGES = 40;
-const MAX_SERVER_HISTORY_CHARS = 160_000;
-const MAX_SERVER_HISTORY_MESSAGE_CHARS = 16_000;
-
-/**
- * Restore only role/content conversation messages from a previously verified
- * server-owned checkpoint. Keep a recent, bounded suffix so long threads cannot
- * blow up each new checkpoint. Client-provided assistant history is never used
- * as the source of truth for an existing durable thread.
- */
-function boundedServerHistory(
-  messages: Array<{ role: string; content: string }>,
-): IncomingMessage[] {
-  const selected: IncomingMessage[] = [];
-  let remainingChars = MAX_SERVER_HISTORY_CHARS;
-
-  for (
-    let index = messages.length - 1;
-    index >= 0 && selected.length < MAX_SERVER_HISTORY_MESSAGES && remainingChars > 0;
-    index -= 1
-  ) {
-    const message = messages[index];
-    if (!message || (message.role !== 'user' && message.role !== 'assistant')) continue;
-    if (typeof message.content !== 'string' || message.content.length === 0) continue;
-
-    const perMessageContent = message.content.slice(-MAX_SERVER_HISTORY_MESSAGE_CHARS);
-    const content = perMessageContent.slice(-remainingChars);
-    if (content.length === 0) continue;
-    selected.push({ role: message.role, content });
-    remainingChars -= content.length;
-  }
-
-  return selected.reverse();
 }
 
 export async function POST(request: Request) {
@@ -181,7 +147,7 @@ export async function POST(request: Request) {
       workspaceId: tenantCtx.workspaceId,
       userId: tenantCtx.userId,
       query: userQuery,
-      messages: [...priorMessages, { role: 'user', content: userQuery }],
+      messages: buildServerOwnedConversationMessages(previousState?.messages ?? [], userQuery),
       assistantPreferences: normalizeAssistantPreferences(parsedBody.value['assistantPreferences']),
     });
     const result = await graph.invoke(initialState);
