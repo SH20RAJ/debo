@@ -10,7 +10,28 @@ export function findExactSpan(
   quote: string,
   options: VerifyCitationOptions = {},
 ): { found: boolean; startChar?: number; endChar?: number } {
-  const minLen = options.minQuoteLength || 5;
+  if (typeof sourceText !== 'string' || typeof quote !== 'string') {
+    return { found: false };
+  }
+
+  const minLen = options.minQuoteLength ?? 5;
+  if (!Number.isSafeInteger(minLen) || minLen < 1) {
+    return { found: false };
+  }
+
+  const cleanQuote = quote.trim();
+  if (!cleanQuote || cleanQuote.length < minLen) {
+    return { found: false };
+  }
+
+  // Search the original source so returned offsets are always valid for slicing
+  // the caller's original UTF-16 string. Lowercasing the whole source first can
+  // change its length (for example, U+0130 expands to two code units in lowercase).
+  let idx: number;
+  if (options.caseSensitive) {
+    idx = sourceText.indexOf(cleanQuote);
+  } else {
+    const escapedQuote = cleanQuote.replace(/[.*+?^${}()|[\]\\]/g, '\\  const minLen = options.minQuoteLength || 5;
   if (!quote || quote.trim().length < minLen) {
     return { found: false };
   }
@@ -20,6 +41,19 @@ export function findExactSpan(
   const searchQuote = options.caseSensitive ? cleanQuote : cleanQuote.toLowerCase();
 
   const idx = searchSource.indexOf(searchQuote);
+  if (idx === -1) {
+    return { found: false };
+  }
+
+  return {
+    found: true,
+    startChar: idx,
+    endChar: idx + cleanQuote.length,
+  };');
+    const match = new RegExp(escapedQuote, 'iu').exec(sourceText);
+    idx = match?.index ?? -1;
+  }
+
   if (idx === -1) {
     return { found: false };
   }

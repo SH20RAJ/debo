@@ -82,7 +82,7 @@ describe('API-key mutation authorization', () => {
       expect(query).toContain('workspaces');
       expect(query).toContain('owner_id');
       expect(query).toContain('workspace_members');
-      expect(query).toContain('role in');
+      expect(query.toLowerCase()).toContain('role in');
       expect(query).toContain('user_id');
     }
   });
