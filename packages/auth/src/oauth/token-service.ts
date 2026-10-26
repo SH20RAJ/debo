@@ -64,7 +64,15 @@ export class OAuthTokenService {
       .limit(1);
 
     const grantedScopes = consent?.grantedScopes;
-    return Array.isArray(grantedScopes) && scopes.every(scope => grantedScopes.includes(scope));
+    if (
+      !Array.isArray(grantedScopes) ||
+      grantedScopes.some(scope =>
+        typeof scope !== 'string' || !SUPPORTED_SCOPES.includes(scope as OAuthScope)
+      )
+    ) {
+      return false;
+    }
+    return scopes.every(scope => grantedScopes.includes(scope));
   }
 
   /** Issues opaque access/refresh tokens and an externally verifiable RS256 OIDC ID token. */

@@ -429,6 +429,25 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(insertCalls).toBe(0);
     });
 
+    it('rejects consent rows containing malformed or unsupported stored scopes', async () => {
+      const rawToken = 'debo_oat_malformed-consent';
+      const tokenHash = await (await import('../src/hash')).sha256Hex(rawToken);
+      const tokenRecord: any = {
+        id: 'tok_malformed_consent', accessTokenHash: tokenHash, clientId: 'client_abc',
+        userId: 'usr_user', workspaceId: 'wsp_main', scope: 'memory:read',
+        expiresAt: new Date(Date.now() + 60_000), revokedAt: null,
+      };
+      const mockDb: any = {
+        select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+          if (table === oauthTokens) return [tokenRecord];
+          if (table === workspaceMembers) return [{ role: 'member' }];
+          if (table === oauthConsents) return [{ grantedScopes: ['memory:read', null] }];
+          return [];
+        } }) }) }),
+      };
+      expect(await new OAuthTokenService(mockDb).verifyAccessToken(rawToken)).toBeNull();
+    });
+
     it('rejects already-issued access tokens immediately after consent is revoked', async () => {
       const rawToken = 'debo_oat_revoked-consent';
       const tokenHash = await (await import('../src/hash')).sha256Hex(rawToken);
