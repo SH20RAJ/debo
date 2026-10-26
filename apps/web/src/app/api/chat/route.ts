@@ -71,6 +71,15 @@ export async function POST(request: Request) {
       return privateJson({ error: 'A JSON object is required', code: 'INVALID_CHAT_BODY' }, 400);
     }
 
+    const rawThreadId = parsedBody.value['threadId'];
+    if (
+      rawThreadId !== undefined &&
+      (typeof rawThreadId !== 'string' || !/^th_[A-Za-z0-9_-]{1,120}$/.test(rawThreadId))
+    ) {
+      return privateJson({ error: 'threadId must be a valid Debo thread identifier', code: 'INVALID_THREAD_ID' }, 400);
+    }
+    const requestedThreadId = typeof rawThreadId === 'string' ? rawThreadId : undefined;
+
     const rawMessages = parsedBody.value['messages'];
     if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > MAX_MESSAGES) {
       return privateJson(
@@ -104,10 +113,13 @@ export async function POST(request: Request) {
       messages.push({ role, content });
     }
 
+    // A request must end with the user turn it asks Debo to process. The validated
+    // history is context only; it never grants roles or authorizes an action.
+    const lastMessage = messages[messages.length - 1];
     const lastUserMessage = [...messages].reverse().find(message => message.role === 'user');
     const userQuery = lastUserMessage?.content.trim();
 
-    if (!userQuery) {
+    if (!lastMessage || lastMessage.role !== 'user' || !userQuery) {
       return privateJson({ error: 'A user message is required', code: 'USER_MESSAGE_REQUIRED' }, 400);
     }
     if (userQuery.length > MAX_QUERY_LENGTH) {
@@ -122,9 +134,11 @@ export async function POST(request: Request) {
     const checkpointer = getConfiguredAgentCheckpointer();
     const graph = createDeboAgentGraph(memoryService, checkpointer ? { checkpointer } : undefined);
     const initialState = createInitialAgentState({
+      threadId: requestedThreadId,
       workspaceId: tenantCtx.workspaceId,
       userId: tenantCtx.userId,
       query: userQuery,
+      messages,
       assistantPreferences: normalizeAssistantPreferences(parsedBody.value['assistantPreferences']),
     });
     const result = await graph.invoke(initialState);
@@ -160,6 +174,7 @@ export async function POST(request: Request) {
 
         sendEvent({
           type: 'finish',
+          threadId: result.threadId,
           totalSteps: result.stepCount,
           finalText,
         });

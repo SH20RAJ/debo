@@ -65,6 +65,26 @@ describe('POST /api/chat request boundary', () => {
     expect((await response.json()).code).toBe('INVALID_MESSAGE');
   });
 
+  it('rejects malformed thread IDs before graph execution', async () => {
+    const response = await POST(request(JSON.stringify({
+      threadId: '../someone-elses-thread',
+      messages: [{ role: 'user', content: 'hello' }],
+    })));
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe('INVALID_THREAD_ID');
+  });
+
+  it('requires the final message to be the user turn being submitted', async () => {
+    const response = await POST(request(JSON.stringify({
+      messages: [
+        { role: 'user', content: 'hello' },
+        { role: 'assistant', content: 'a previous answer' },
+      ],
+    })));
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe('USER_MESSAGE_REQUIRED');
+  });
+
   it('rejects a message that exceeds the per-message bound', async () => {
     const response = await POST(request(JSON.stringify({
       messages: [{ role: 'user', content: 'x'.repeat(32_001) }],
@@ -81,12 +101,22 @@ describe('POST /api/chat request boundary', () => {
     expect((await response.json()).code).toBe('QUERY_TOO_LONG');
   });
 
-  it('sets private response headers on success and emits the expected SSE finish event', async () => {
-    const response = await POST(request(validBody()));
+  it('preserves the validated thread ID in the private SSE finish event', async () => {
+    const response = await POST(request(JSON.stringify({
+      threadId: 'th_conversation_123',
+      messages: [
+        { role: 'user', content: 'First question' },
+        { role: 'assistant', content: 'Prior context from the UI' },
+        { role: 'user', content: 'Where is my note?' },
+      ],
+      assistantPreferences: { tone: 'professional', responseLength: 'concise', format: 'bullets' },
+    })));
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store, no-transform');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(await response.text()).toContain('"type":"finish"');
+    const body = await response.text();
+    expect(body).toContain('"type":"finish"');
+    expect(body).toContain('"threadId":"th_conversation_123"');
   });
 
   it('rejects malformed UTF-8 without leaking parser details', async () => {
