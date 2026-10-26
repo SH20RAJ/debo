@@ -8,26 +8,27 @@ import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
 
 describe('@debo/agent StateGraph runtime', () => {
-  it('rejects missing, ephemeral, or self-declared durable checkpointing in production', () => {
+  it('fails closed outside explicit development/test runtimes', () => {
     expect(() => resolveAgentCheckpointer(undefined, 'production')).toThrow(DurableCheckpointRequiredError);
     expect(() => resolveAgentCheckpointer(new MemoryCheckpointer(), 'production')).toThrow(DurableCheckpointRequiredError);
     expect(() => resolveAgentCheckpointer(
       { durability: 'durable' } as unknown as import('../src/checkpointer').AgentCheckpointer,
       'production',
     )).toThrow(DurableCheckpointRequiredError);
+    expect(() => resolveAgentCheckpointer(undefined, 'staging')).toThrow(DurableCheckpointRequiredError);
     expect(resolveAgentCheckpointer(undefined, 'test')).toBeInstanceOf(MemoryCheckpointer);
+    expect(resolveAgentCheckpointer(undefined, 'development')).toBeInstanceOf(MemoryCheckpointer);
   });
 
-  it('accepts only a configured Neon-backed checkpointer for production', () => {
+  it('validates Neon URLs but does not treat snapshot storage as a production LangGraph saver', () => {
     const connectionString = 'postgresql://debo_user:debo_password@ep-test-123.us-east-2.aws.neon.tech/debo?sslmode=require';
     expect(isNeonConnectionString(connectionString)).toBe(true);
     expect(isNeonConnectionString('postgres://localhost:5432/debo')).toBe(false);
     expect(isNeonConnectionString('https://ep-test-123.us-east-2.aws.neon.tech/debo')).toBe(false);
 
     const neon = new NeonAgentCheckpointer(connectionString);
-    expect(resolveAgentCheckpointer(neon, 'production')).toBe(neon);
-    expect(() => resolveAgentCheckpointer(new MemoryCheckpointer(), 'production'))
-      .toThrow(DurableCheckpointRequiredError);
+    expect(resolveAgentCheckpointer(neon, 'test')).toBe(neon);
+    expect(() => resolveAgentCheckpointer(neon, 'production')).toThrow(DurableCheckpointRequiredError);
   });
 
   it('executes full graph pipeline: plan -> retrieve -> reason -> validate -> respond', async () => {

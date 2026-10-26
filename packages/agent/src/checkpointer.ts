@@ -5,7 +5,6 @@ import {
   ValidationError,
 } from '@debo/types';
 import type { AgentState } from './state';
-import { NeonAgentCheckpointer } from './neon-checkpointer';
 
 export type CheckpointDurability = 'durable' | 'ephemeral';
 
@@ -40,19 +39,17 @@ export class DurableCheckpointRequiredError extends DeboError {
 }
 
 /**
- * Production remains unavailable until a real Neon-backed LangGraph saver is
- * implemented and verified. The public durability marker is only a wiring hint:
- * arbitrary adapters must not be able to opt production into ephemeral snapshots.
+ * Production remains unavailable until a native Neon-backed LangGraph saver is
+ * implemented and verified. Debo's current per-node snapshot adapter is not a
+ * LangGraph saver; neither a durable marker nor a database URL satisfies this gate.
+ * The process-local adapter is allowed only in explicit development/test runtimes.
  */
 export function resolveAgentCheckpointer(
   checkpointer?: AgentCheckpointer,
   runtimeEnvironment = process.env.NODE_ENV,
 ): AgentCheckpointer {
-  if (runtimeEnvironment === 'production') {
-    if (!(checkpointer instanceof NeonAgentCheckpointer)) {
-      throw new DurableCheckpointRequiredError();
-    }
-    return checkpointer;
+  if (runtimeEnvironment !== 'development' && runtimeEnvironment !== 'test') {
+    throw new DurableCheckpointRequiredError();
   }
   return checkpointer ?? new MemoryCheckpointer();
 }
