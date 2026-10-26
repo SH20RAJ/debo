@@ -2,7 +2,7 @@
 
 - Replaced caller-derived object-key signing with a canonical Neon source lookup scoped by source ID and authenticated workspace. Only ready rows with a validated stored key may be signed; caller filenames are rejected.
 - Wired optional R2 config into the MCP app; partial credentials fail startup and source preview remains disabled unless both storage and lookup exist.
-- Regression tests were authored but not run because Bun is absent and local GitHub DNS fails. Readiness remains NOT VERIFIED.
+- Implementation commit: [`b4ce2645bdab04b4c08ab3b0cdf68d6a8b94bf40`](https://github.com/SH20RAJ/debo/commit/b4ce2645bdab04b4c08ab3b0cdf68d6a8b94bf40). Regression tests were authored but not run because Bun is absent and local GitHub DNS fails. Readiness remains NOT VERIFIED.
 
 ## 2026-10-26 — First-party API-key scope policy (reviewed base `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`)
 

@@ -6,7 +6,7 @@
 - Regression tests were authored for exact key boundaries, canonical-key signing, missing lookup, filename injection and cross-tenant rows. **Tests are NOT RUN.**
 - Files changed: storage key helper/tests; MCP dispatcher/server and app wiring/tests; MCP contract/spec; status, audit report and decision changelog.
 - Environment: Node `v22.16.0`, Python `3.13.5`, global TypeScript `5.8.3`; Bun absent, local GitHub DNS fails. Frozen install, tests, typecheck, lint, build, browser/MCP smoke, PostgreSQL integration and deployment were **NOT RUN**. Readiness remains **NOT VERIFIED**.
-- Reviewed base SHA: `612ae895407bfa1e360bea4cf25e2ee8c1ff9d94`. This implementation and its documentation are intended for one cohesive commit directly on `main`; the resulting SHA is available from the live ref after update.
+- Reviewed base SHA: `612ae895407bfa1e360bea4cf25e2ee8c1ff9d94`. **Implementation commit:** [`b4ce2645bdab04b4c08ab3b0cdf68d6a8b94bf40`](https://github.com/SH20RAJ/debo/commit/b4ce2645bdab04b4c08ab3b0cdf68d6a8b94bf40), pushed directly to `main` without force-push or a candidate branch. The follow-up documentation commit pins this exact implementation SHA; verification remains NOT VERIFIED.
 - Remaining blockers: approval/executor wiring, durable tenant-bound Neon checkpoints, model-backed reasoning/citation evaluation, complete cross-store privacy export/purge, quota reconciliation, end-to-end tenant audit and reproducible build gates.
 
 ---
