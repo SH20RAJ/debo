@@ -1,3 +1,14 @@
+## Current audit override — API-key mutation authorization and Unicode citation spans (2026-10-27)
+
+- Reviewed live `main` base `c4f8170d17f9fd15306aaca23bf01101fd8d3374`; implementation commit: [`07ee6280411229723ba0a907be8157b119a0f3b9`](https://github.com/SH20RAJ/debo/commit/07ee6280411229723ba0a907be8157b119a0f3b9).
+- API-key creation now requires an owner/admin context and confirms current owner/admin membership; service-level name and expiry validation reject invalid values including zero, negative, fractional, NaN, and over-maximum expiry days. Update and revoke require owner/admin context and include a canonical workspace-owner/admin-membership predicate in the SQL mutation, so a membership revocation between request authentication and mutation does not rely on the cached role alone.
+- Added focused regression tests for non-admin denial before database access, invalid direct-service expiry values, current membership predicates on update/delete, and non-enumerating missing-key behavior.
+- Follow-up citation commit [`8f81c90ad42cb69167d6b11ccbcc6880c9ba8053`](https://github.com/SH20RAJ/debo/commit/8f81c90ad42cb69167d6b11ccbcc6880c9ba8053) introduced Unicode-offset regression tests; source review found and corrected an escaping issue in [`14e4fde93a8d2c0fdfa99ebebafd65b51157026d`](https://github.com/SH20RAJ/debo/commit/14e4fde93a8d2c0fdfa99ebebafd65b51157026d). The citation verifier now searches the original string with an escaped case-insensitive Unicode regex rather than lowercasing the whole source, preserving offsets for slices.
+- **Verification level:** source re-reads and structural assertions only. Bun tests, typecheck, lint, production build, Python suite, PostgreSQL/browser integration and deployment were **NOT RUN**. The current environment lacks Bun and local test infrastructure; no passing CI evidence is being inferred. These changes do not enable write-capable external actions or mark production readiness verified.
+- **Production readiness remains NOT VERIFIED.** No live database or provider was contacted and nothing was deployed.
+
+---
+
 ## Current audit override — approval argument snapshot avoids post-validation serialization hooks (2026-10-27)
 
 - Rechecked live `main` at base SHA `f6323396c50b78236b91e7a0187b25eff5146fa7`; the immediately preceding implementation commit was [`84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc`](https://github.com/SH20RAJ/debo/commit/84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc), followed by its audit-documentation pin at [`f6323396c50b78236b91e7a0187b25eff5146fa7`](https://github.com/SH20RAJ/debo/commit/f6323396c50b78236b91e7a0187b25eff5146fa7).
@@ -583,7 +594,7 @@ Current critical gaps that remain after the latest main commit:
 4. Complete privacy export and erasure across PostgreSQL, R2, Supermemory, and connected providers.
 5. Full install, test, Python test, typecheck, lint, build, and deployment smoke-test evidence.
 ## Last Updated
-- **Date**: 2026-10-25
+- **Date**: 2026-10-27
 - **Branch**: `main`
 - **Historical baseline verification command**: `bun test && bun run test:python && bun run typecheck` (not re-run against current `main`)
 - **Historical baseline result**: Prior records claim 198 TypeScript tests passing (899 assertions), 7 Python tests passing, 16 package typechecks, and a Next.js build across 22 routes; none of these results was reproduced against the current head during this audit.

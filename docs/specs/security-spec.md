@@ -11,6 +11,9 @@ This document is a normative specification using RFC 2119 language.
 3. **Role Enforcement**: Every request to a protected route or tool MUST verify that the authenticated user possesses the required role capability (`owner`, `admin`, `member`, `viewer`).
 4. **API-Key Metadata Visibility**: `GET /api/auth/api-keys` MUST require a member-or-higher role. Owners/admins may list workspace keys; ordinary members MUST see only keys created by their canonical user ID; viewers/guests MUST be denied. The database query and response mapping MUST both enforce this boundary. Key hashes and plaintext secrets MUST never appear in list responses. Update, revoke, and rotation require current owner/admin authorization.
 
+5. **API-Key Mutation Service Boundary**: API-key create/update/revoke/rotate service methods MUST independently reject missing identity and non-owner/non-admin contexts. Request-layer role checks do not replace service-layer checks. Every update/delete mutation MUST include a database predicate confirming the same workspace's current owner or current admin/owner membership, so an intervening role revocation cannot rely on stale request context. Creation MUST validate name and expiration ranges before database writes.
+6. **Citation Span Integrity**: citation source offsets MUST index the original source string, not a transformed copy whose length may change. Case-insensitive matching MUST preserve returned offsets so `source.slice(startChar, endChar)` corresponds to the cited span in the original text. Invalid minimum quote lengths and non-string runtime inputs MUST fail closed.
+
 ---
 
 ## 2. Input Sanitization & Threat Defense

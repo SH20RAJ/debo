@@ -1,3 +1,13 @@
+## Current audit override — API-key service boundary and source offset correction (2026-10-27)
+
+- Implementation commits: [`07ee6280411229723ba0a907be8157b119a0f3b9`](https://github.com/SH20RAJ/debo/commit/07ee6280411229723ba0a907be8157b119a0f3b9), [`14e4fde93a8d2c0fdfa99ebebafd65b51157026d`](https://github.com/SH20RAJ/debo/commit/14e4fde93a8d2c0fdfa99ebebafd65b51157026d).
+- API-key create/update/revoke service methods require an owner/admin caller context; create checks current workspace ownership or admin membership, and update/revoke include a current membership/owner predicate in their SQL mutation. Creation expiry and name inputs are bounded at the service boundary.
+- Added direct service regression tests and Unicode citation-span regression tests. Citation search now preserves offsets into the original source string rather than offsets in a lowercased copy.
+- Tests/typecheck/lint/build/Python/PostgreSQL/browser/deployment checks remain **NOT RUN**. Bun is unavailable in this environment; no CI run or test pass is claimed.
+- Checklist counts do not change: source implementation is not verified until its tests and required gates pass. Production readiness remains **NOT VERIFIED**.
+
+---
+
 ## Current audit override — API-key metadata visibility (2026-10-26)
 
 - Reviewed live `main` at base SHA `52fa4ea5d2ba9b6121023cdfb7da0f6161bae200`; implementation commit: [`84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc`](https://github.com/SH20RAJ/debo/commit/84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc), pushed directly to `main` with a non-force ref update.
