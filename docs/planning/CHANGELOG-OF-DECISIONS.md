@@ -1,3 +1,12 @@
+## 2026-10-26 — Atomic first-party API-key rotation (reviewed base `3716b978b4616536a714365cb3922bec00878b93`)
+
+- Reviewed live `main` base `3716b978b4616536a714365cb3922bec00878b93`; the intervening commit since the prior API-key HTTP-boundary audit only isolated test module mocks and did not change rotation behavior.
+- Replaced separate revoke-then-create API-key rotation with a single parameterized PostgreSQL CTE statement. The old active row is deleted only when the replacement insert can occur in that same statement, so an insertion failure rolls back the deletion. Current owner/admin membership, workspace plan, active-key quota, active/unexpired state, and stored scope-array bounds are rechecked in the mutation.
+- Disabled or expired keys cannot be reactivated. Omitted `expiresInDays` preserves the existing absolute expiry; supplied expiry is validated to 1–3650 days. API-key identifiers now use cryptographic UUIDs.
+- Added regression coverage for one-statement rotation, expiry preservation, invalid expiry rejection and disabled-key non-reactivation; updated HTTP API and security specifications. The full scope allowlist and route-by-route API-key capability enforcement remain open.
+- Tests, typecheck, lint, build, Python tests, browser smoke, PostgreSQL integration and deployment were NOT run: Bun is unavailable, local GitHub DNS resolution fails, current-head status/check entries are empty, and the latest returned workflow failure is on stale SHA `a0272adea567616c65e63d97d9e495fd597b0e2a` from 2026-09-24. Readiness remains **NOT VERIFIED**; no checklist item was promoted to verified.
+- Implementation and the documentation updates are part of the same cohesive main commit; the exact resulting SHA is available from the GitHub commit metadata after the ref update.
+
 ## 2026-10-26 — First-party API key management boundary (reviewed base 2e3d68bd21383832318de7565113951b6a7c4f57)
 
 - Hardened API-key creation, update, rotation, listing and revocation HTTP boundaries with streamed JSON limits, strict field/type validation, bounded values, no-store/nosniff response headers and sanitized error mapping.

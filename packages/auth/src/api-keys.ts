@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ForbiddenError,
   NotFoundError,
@@ -38,6 +39,67 @@ export interface ApiKeyPublicRecord {
 export interface CreateApiKeyResult {
   keyRecord: ApiKeyPublicRecord;
   secretKey: string; // One-time display secret!
+}
+
+interface ApiKeyRotationSqlRow {
+  id: string;
+  name: string;
+  start: string | null;
+  prefix: string | null;
+  workspaceId: string;
+  userId: string;
+  scopes: unknown;
+  enabled: boolean;
+  rateLimitMax: number;
+  rateLimitTimeWindow: number;
+  requestCount: number;
+  lastUsedAt: Date | string | null;
+  expiresAt: Date | string | null;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+const MAX_API_KEY_SCOPES = 20;
+const MAX_API_KEY_SCOPE_LENGTH = 64;
+const MAX_API_KEY_EXPIRY_DAYS = 3650;
+
+function apiKeyRotationRows(result: unknown): ApiKeyRotationSqlRow[] {
+  if (
+    result === null ||
+    typeof result !== 'object' ||
+    !Array.isArray((result as { rows?: unknown }).rows)
+  ) {
+    throw new Error('Unexpected database response while rotating API key.');
+  }
+  return (result as { rows: ApiKeyRotationSqlRow[] }).rows;
+}
+
+function timestampToIso(value: Date | string | null | undefined): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error('Malformed API key timestamp.');
+  return date.toISOString();
+}
+
+function requiredTimestampToIso(value: Date | string): string {
+  const result = timestampToIso(value);
+  if (!result) throw new Error('Missing API key timestamp.');
+  return result;
+}
+
+function storedApiKeyScopes(value: unknown): string[] {
+  let parsed = value;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed) as unknown;
+    } catch {
+      throw new Error('Malformed API key scopes.');
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.some((scope) => typeof scope !== 'string')) {
+    throw new Error('Malformed API key scopes.');
+  }
+  return parsed as string[];
 }
 
 export class DeboApiKeyService {
@@ -103,7 +165,7 @@ export class DeboApiKeyService {
     const secretKey = `debo_live_${randomHex}`;
     const keyHash = await sha256Hex(secretKey);
 
-    const keyId = `key_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const keyId = `key_${randomUUID().replace(/-/g, '')}`;
     const start = secretKey.substring(0, 16) + '...';
     const scopes = input.scopes && input.scopes.length > 0 ? input.scopes : ['read', 'write'];
 
@@ -254,29 +316,170 @@ export class DeboApiKeyService {
     keyId: string,
     expiresInDays?: number,
   ): Promise<CreateApiKeyResult> {
-    if (!ctx.workspaceId) {
-      throw new UnauthorizedError('workspaceId is required');
+    if (!ctx.workspaceId || !ctx.userId) {
+      throw new UnauthorizedError('workspaceId and userId are required');
+    }
+    if (
+      expiresInDays !== undefined &&
+      (!Number.isSafeInteger(expiresInDays) ||
+        expiresInDays < 1 ||
+        expiresInDays > MAX_API_KEY_EXPIRY_DAYS)
+    ) {
+      throw new Error(`expiresInDays must be an integer between 1 and ${MAX_API_KEY_EXPIRY_DAYS}.`);
     }
 
-    const [existing] = await this.db
+    const [workspace] = await this.db
       .select()
-      .from(apiKeys)
-      .where(and(eq(apiKeys.id, keyId), eq(apiKeys.workspaceId, ctx.workspaceId)))
+      .from(workspaces)
+      .where(eq(workspaces.id, ctx.workspaceId))
       .limit(1);
 
-    if (!existing) {
-      throw new NotFoundError('ApiKey', keyId);
+    if (!workspace) {
+      throw new NotFoundError('Workspace', ctx.workspaceId);
     }
 
-    // Revoke old key
-    await this.revokeApiKey(ctx, keyId);
+    const [member] = await this.db
+      .select()
+      .from(workspaceMembers)
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, ctx.workspaceId),
+          eq(workspaceMembers.userId, ctx.userId),
+        ),
+      )
+      .limit(1);
 
-    // Create new key with same name and scopes
-    return this.createApiKey(ctx, {
-      name: existing.name,
-      scopes: existing.scopes as string[],
-      expiresInDays,
-    });
+    if (
+      workspace.ownerId !== ctx.userId &&
+      (!member || (member.role !== 'admin' && member.role !== 'owner'))
+    ) {
+      throw new ForbiddenError('API key rotation requires current workspace admin access.');
+    }
+
+    const quotas = getPlanQuotas(workspace.plan as PlanType);
+    const quotaIsUnlimited = !Number.isFinite(quotas.maxApiKeysPerWorkspace);
+    const finiteQuotaLimit = quotaIsUnlimited ? 0 : quotas.maxApiKeysPerWorkspace;
+
+    const randomBytes = crypto.getRandomValues(new Uint8Array(24));
+    const randomHex = Array.from(randomBytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const secretKey = `debo_live_${randomHex}`;
+    const keyHash = await sha256Hex(secretKey);
+    const newKeyId = `key_${randomUUID().replace(/-/g, '')}`;
+    const start = secretKey.substring(0, 16) + '...';
+
+    // The old row is deleted only when the replacement can be inserted by this
+    // same SQL statement. Any insert error rolls the statement back, leaving the
+    // old key intact. Disabled/expired keys cannot be resurrected by rotation.
+    const rows = apiKeyRotationRows(await this.db.execute(sql`
+      WITH deleted AS (
+        DELETE FROM api_keys AS k
+        USING workspaces AS w
+        WHERE k.id = ${keyId}
+          AND k.workspace_id = ${ctx.workspaceId}
+          AND k.enabled = true
+          AND (k.expires_at IS NULL OR k.expires_at > now())
+          AND w.id = k.workspace_id
+          AND w.plan = ${workspace.plan}
+          AND (
+            w.owner_id = ${ctx.userId}
+            OR EXISTS (
+              SELECT 1
+              FROM workspace_members wm
+              WHERE wm.workspace_id = k.workspace_id
+                AND wm.user_id = ${ctx.userId}
+                AND wm.role IN ('admin', 'owner')
+            )
+          )
+          AND (
+            ${quotaIsUnlimited}::boolean
+            OR (
+              SELECT count(*)
+              FROM api_keys active
+              WHERE active.workspace_id = k.workspace_id
+                AND active.enabled = true
+                AND active.id <> k.id
+            ) < ${finiteQuotaLimit}
+          )
+          AND jsonb_typeof(k.scopes) = 'array'
+          AND jsonb_array_length(
+            CASE WHEN jsonb_typeof(k.scopes) = 'array' THEN k.scopes ELSE '[]'::jsonb END
+          ) <= ${MAX_API_KEY_SCOPES}
+          AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(
+              CASE WHEN jsonb_typeof(k.scopes) = 'array' THEN k.scopes ELSE '[]'::jsonb END
+            ) AS scope_item(value)
+            WHERE jsonb_typeof(scope_item.value) <> 'string'
+              OR length(scope_item.value #>> '{}') < 1
+              OR length(scope_item.value #>> '{}') > ${MAX_API_KEY_SCOPE_LENGTH}
+              OR (scope_item.value #>> '{}') ~ '[[:space:]]'
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements_text(
+              CASE WHEN jsonb_typeof(k.scopes) = 'array' THEN k.scopes ELSE '[]'::jsonb END
+            ) AS scope_item(value)
+            GROUP BY scope_item.value
+            HAVING count(*) > 1
+          )
+        RETURNING k.name, k.scopes, k.workspace_id, k.expires_at
+      ), inserted AS (
+        INSERT INTO api_keys (
+          id, name, start, prefix, key, key_hash, key_prefix, reference_id, user_id,
+          workspace_id, config_id, permissions, scopes, metadata, enabled,
+          rate_limit_enabled, rate_limit_time_window, rate_limit_max, request_count,
+          expires_at, created_at, updated_at
+        )
+        SELECT
+          ${newKeyId}, d.name, ${start}, 'debo_live_', ${keyHash}, ${keyHash}, 'debo_live_',
+          ${ctx.userId}, ${ctx.userId}, d.workspace_id, 'default', d.scopes::text, d.scopes,
+          jsonb_build_object('workspaceId', d.workspace_id, 'plan', ${workspace.plan})::text,
+          true, true, 60000, ${quotas.apiKeyRateLimitRpm}, 0,
+          CASE
+            WHEN ${expiresInDays ?? null}::integer IS NULL THEN d.expires_at
+            ELSE now() + (${expiresInDays ?? 1} * interval '1 day')
+          END,
+          now(), now()
+        FROM deleted d
+        RETURNING
+          id, name, start, prefix, workspace_id AS "workspaceId",
+          reference_id AS "userId", scopes, enabled,
+          rate_limit_max AS "rateLimitMax",
+          rate_limit_time_window AS "rateLimitTimeWindow",
+          request_count AS "requestCount", last_used_at AS "lastUsedAt",
+          expires_at AS "expiresAt", created_at AS "createdAt", updated_at AS "updatedAt"
+      )
+      SELECT * FROM inserted
+    `));
+
+    if (rows.length !== 1) {
+      throw new ForbiddenError(
+        'API key could not be rotated because it is inactive, expired, missing, or the workspace quota changed.',
+      );
+    }
+
+    const created = rows[0]!;
+    const keyRecord: ApiKeyPublicRecord = {
+      id: created.id,
+      name: created.name,
+      start: created.start || start,
+      prefix: created.prefix || 'debo_live_',
+      workspaceId: created.workspaceId,
+      userId: created.userId,
+      scopes: storedApiKeyScopes(created.scopes),
+      enabled: created.enabled,
+      rateLimitMax: created.rateLimitMax,
+      rateLimitTimeWindow: created.rateLimitTimeWindow,
+      requestCount: created.requestCount,
+      lastUsedAt: timestampToIso(created.lastUsedAt),
+      expiresAt: timestampToIso(created.expiresAt),
+      createdAt: requiredTimestampToIso(created.createdAt),
+      updatedAt: requiredTimestampToIso(created.updatedAt),
+    };
+
+    return { keyRecord, secretKey };
   }
 
   /**

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'bun:test';
 import {
   assertPlanFeature,
@@ -145,6 +146,12 @@ describe('@debo/auth engine', () => {
       { id: 'wmb_2', workspaceId: 'wsp_main', userId: 'usr_bob', role: 'member' },
     ];
     const apiKeysTable: any[] = [];
+    let rotationExecutionCount = 0;
+    let rotationFixture: {
+      oldId: string;
+      replacement: Record<string, unknown>;
+      row: Record<string, unknown>;
+    } | null = null;
 
     const mockDb: any = {
       select: (fields?: any) => ({
@@ -173,6 +180,23 @@ describe('@debo/auth engine', () => {
           };
         },
       }),
+      execute: async () => {
+        rotationExecutionCount += 1;
+        const fixture = rotationFixture;
+        if (!fixture) return { rows: [] };
+        const index = apiKeysTable.findIndex((key: any) => key.id === fixture.oldId);
+        if (index < 0) return { rows: [] };
+        const existing = apiKeysTable[index];
+        if (
+          existing?.enabled !== true ||
+          (existing?.expiresAt instanceof Date && existing.expiresAt.getTime() <= Date.now())
+        ) {
+          return { rows: [] };
+        }
+        apiKeysTable.splice(index, 1);
+        apiKeysTable.push({ ...fixture.replacement });
+        return { rows: [{ ...fixture.row }] };
+      },
       insert: () => ({
         values: (val: any) => ({
           returning: async () => {
@@ -369,8 +393,10 @@ describe('@debo/auth engine', () => {
       expect(updated.scopes).toEqual(['memory.read', 'source.upload']);
     });
 
-    it('rotates API key, revoking old key and returning fresh one-time secret', async () => {
+    it('rotates an active API key atomically and preserves its existing expiry by default', async () => {
       apiKeysTable.length = 0;
+      rotationExecutionCount = 0;
+      const existingExpiry = new Date(Date.now() + 2 * 86400000);
       const keyToRotate = {
         id: 'key_to_rotate',
         name: 'Cursor Key',
@@ -384,12 +410,45 @@ describe('@debo/auth engine', () => {
         rateLimitMax: 100,
         rateLimitTimeWindow: 60000,
         requestCount: 5,
+        expiresAt: existingExpiry,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
       apiKeysTable.push(keyToRotate);
+      rotationFixture = {
+        oldId: 'key_to_rotate',
+        replacement: {
+          ...keyToRotate,
+          id: 'key_rotated',
+          key: 'rotated_hash',
+          referenceId: 'usr_alice',
+          userId: 'usr_alice',
+          requestCount: 0,
+          lastUsedAt: null,
+          lastRequest: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        row: {
+          id: 'key_rotated',
+          name: 'Cursor Key',
+          start: null,
+          prefix: 'debo_live_',
+          workspaceId: 'wsp_main',
+          userId: 'usr_alice',
+          scopes: ['memory.read', 'tools.execute'],
+          enabled: true,
+          rateLimitMax: 60,
+          rateLimitTimeWindow: 60000,
+          requestCount: 0,
+          lastUsedAt: null,
+          expiresAt: existingExpiry,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      };
 
-      const rotated = await apiKeyService.rotateApiKey(
+      const rotated = await new DeboApiKeyService(mockDb).rotateApiKey(
         { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
         'key_to_rotate',
       );
@@ -397,8 +456,70 @@ describe('@debo/auth engine', () => {
       expect(rotated.secretKey).toMatch(/^debo_live_[a-f0-9]{48}$/);
       expect(rotated.keyRecord.name).toBe('Cursor Key');
       expect(rotated.keyRecord.scopes).toEqual(['memory.read', 'tools.execute']);
-      // Old key should be deleted/revoked
-      expect(apiKeysTable.find(k => k.id === 'key_to_rotate')).toBeUndefined();
+      expect(rotated.keyRecord.expiresAt).toBe(existingExpiry.toISOString());
+      expect(rotationExecutionCount).toBe(1);
+      expect(apiKeysTable.find((key: any) => key.id === 'key_to_rotate')).toBeUndefined();
+      expect(apiKeysTable.find((key: any) => key.id === 'key_rotated')).toBeDefined();
+      rotationFixture = null;
+    });
+
+    it('rejects invalid rotation expiry before database mutation', async () => {
+      rotationExecutionCount = 0;
+      rotationFixture = null;
+      await expect(
+        new DeboApiKeyService(mockDb).rotateApiKey(
+          { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
+          'key_to_rotate',
+          0,
+        ),
+      ).rejects.toThrow(/expiresInDays must be an integer/);
+      expect(rotationExecutionCount).toBe(0);
+    });
+
+    it('does not reactivate a disabled key during rotation', async () => {
+      apiKeysTable.length = 0;
+      rotationExecutionCount = 0;
+      const disabledKey = {
+        id: 'key_disabled_rotation',
+        name: 'Disabled Key',
+        workspaceId: 'wsp_main',
+        referenceId: 'usr_alice',
+        scopes: ['memory.read'],
+        enabled: false,
+        expiresAt: null,
+      };
+      apiKeysTable.push(disabledKey);
+      rotationFixture = {
+        oldId: disabledKey.id,
+        replacement: { ...disabledKey, id: 'key_must_not_exist', enabled: true },
+        row: {},
+      };
+
+      await expect(
+        new DeboApiKeyService(mockDb).rotateApiKey(
+          { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
+          disabledKey.id,
+        ),
+      ).rejects.toThrow(/inactive, expired, missing/);
+      expect(rotationExecutionCount).toBe(1);
+      expect(apiKeysTable.find((key: any) => key.id === disabledKey.id)).toBeDefined();
+      expect(apiKeysTable.find((key: any) => key.id === 'key_must_not_exist')).toBeUndefined();
+      rotationFixture = null;
+    });
+
+    it('keeps rotation as one delete-plus-insert SQL statement', async () => {
+      const source = await readFile(new URL('../src/api-keys.ts', import.meta.url), 'utf8');
+      const rotateMethod = source.slice(
+        source.indexOf('async rotateApiKey('),
+        source.indexOf('async revokeApiKey('),
+      );
+      expect(rotateMethod).toContain('WITH deleted AS');
+      expect(rotateMethod).toContain('INSERT INTO api_keys');
+      expect(rotateMethod).toContain('k.enabled = true');
+      expect(rotateMethod).toContain('k.expires_at > now()');
+      expect(rotateMethod).toContain('THEN d.expires_at');
+      expect(rotateMethod).not.toContain('this.revokeApiKey(');
+      expect(rotateMethod).not.toContain('this.createApiKey(');
     });
   });
 

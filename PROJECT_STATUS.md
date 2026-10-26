@@ -1,3 +1,15 @@
+## Current audit override — atomic first-party API-key rotation (2026-10-26)
+
+- Rechecked live `main` at `3716b978b4616536a714365cb3922bec00878b93`. The only commit after the previously audited API-key HTTP boundary was a test-only module-mock isolation change; it did not address service-level rotation atomicity or expiry preservation.
+- Replaced the two-step revoke-then-create path with one parameterized PostgreSQL CTE statement that deletes the old active key only when its replacement can be inserted in the same statement. An insert failure rolls the statement back; concurrent attempts cannot both delete the same row and create replacements.
+- The mutation rechecks current workspace owner/admin membership, workspace plan, active-key quota, and active/unexpired state. Disabled and expired keys cannot be revived. Omitting expiresInDays preserves the existing absolute expiry; supplied expiry is validated to 1–3650 days. API-key IDs now use cryptographic UUIDs.
+- Added regression coverage for one-statement rotation, preservation of expiry, invalid expiry rejection, and disabled-key non-reactivation. Added the normative rotation contract and security-spec section. The complete API-key scope allowlist and route-by-route capability enforcement remain open.
+- Verification environment: Node v22.16.0, Python 3.13.5, global TypeScript 5.8.3; Bun is absent. Local `git ls-remote` fails because github.com DNS cannot be resolved. GitHub status/checks for current main are empty; latest returned workflow run is a failure on stale SHA `a0272adea567616c65e63d97d9e495fd597b0e2a` dated 2026-09-24. Tests, typecheck, lint, build, Python tests, browser smoke, PostgreSQL integration and deployment were NOT run.
+- Reviewed base SHA: `3716b978b4616536a714365cb3922bec00878b93`. Implementation and this status update are included in the same cohesive main commit; no verification commit or readiness claim is fabricated.
+- No checklist item is newly verified. Readiness remains **NOT VERIFIED**. Atomicity still needs PostgreSQL concurrency/rollback tests; scope enforcement, approval/executor wiring, durable checkpoints, model-backed reasoning/citations, complete privacy export/purge, and full auth/tenant proof remain release blockers.
+
+---
+
 ## Current audit override — first-party API key management boundary (2026-10-26)
 
 - Rechecked live main before editing: 2e3d68bd21383832318de7565113951b6a7c4f57. Compared it with the previously confirmed 99893672bbe469e6c8489127203955c68653e242: main is 63 commits ahead. Inspected the latest two commits and the intervening history to avoid repeating the OAuth client-registration work.

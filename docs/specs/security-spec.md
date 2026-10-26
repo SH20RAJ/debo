@@ -99,4 +99,14 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - API-key mutation JSON MUST be bounded to 16 KiB of actual streamed bytes; missing or inaccurate Content-Length MUST NOT bypass the ceiling. Non-JSON bodies, malformed JSON, non-object bodies, unknown fields, invalid types, duplicate scopes and invalid expiry ranges MUST fail before database mutation.
 - Key names MUST be non-empty and at most 100 characters. Scope arrays MUST contain no more than 20 unique non-empty strings of at most 64 characters. expiresInDays, when present, MUST be an integer between 1 and 3650.
 - Rotation MUST NOT execute when supplied JSON is malformed or fails validation. Authentication and required role checks MUST precede body parsing.
-- Unexpected database/service failures MUST return safe generic errors rather than raw internal exception messages. This boundary hardening does not establish atomic key rotation, a complete scope allowlist, or end-to-end API-key capability verification; those remain separate audit items.
+- Unexpected database/service failures MUST return safe generic errors rather than raw internal exception messages. Atomic rotation is specified in section 11; a complete scope allowlist and end-to-end API-key capability verification remain separate audit items.
+
+
+## 11. First-party API key rotation atomicity
+
+- Rotation MUST replace an existing key in one PostgreSQL statement, or in a transaction with proven rollback semantics. A delete followed by a separate insert is prohibited because an insertion failure or concurrent rotation can leave the workspace without the original credential or create multiple replacements.
+- The mutation MUST recheck canonical workspace ownership/current admin membership, the unchanged workspace plan, the active-key quota, and the target key's active/unexpired state. Disabled or expired keys MUST NOT be reactivated by rotation.
+- When expiresInDays is omitted, the replacement MUST retain the original absolute expires_at value. A caller-supplied expiry MUST be an integer between 1 and 3650 days.
+- The old key MUST be deleted only if the replacement can be inserted by the same atomic statement. A failed or ineligible rotation MUST leave the old row unchanged.
+- Rotation MUST preserve only a bounded JSON array of unique, non-empty string scopes. This validation is shape/size protection, not a complete scope allowlist or route-by-route capability policy.
+- Source-level tests do not prove PostgreSQL rollback, locking, quota races or concurrent rotation safety. Those require integration tests against PostgreSQL before production readiness can be claimed.
