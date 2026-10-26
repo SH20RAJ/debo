@@ -3,7 +3,7 @@
 - Reviewed live `main` base `a13f242a6821c8710cd4ee2a55744ac9c0a763b8`.
 - Adapter now rejects explicit provider workspace mismatches and conflicting source IDs, applies `types` / `sourceId` / `minConfidence` filters locally, and preserves original creator metadata.
 - Focused regression tests were added but **NOT RUN**. Bun is absent; typecheck, lint, build, Python tests, live provider integration, cross-workspace probes, and deployment remain **NOT RUN**. No provider API was contacted.
-- Readiness remains **NOT VERIFIED**. Implementation SHA will be pinned after the direct-main ref update.
+- Readiness remains **NOT VERIFIED**. Implementation commit: [`afb453322aa2a2dec91fd28f2c5cb16991492739`](https://github.com/SH20RAJ/debo/commit/afb453322aa2a2dec91fd28f2c5cb16991492739), pushed directly to `main` from reviewed base `a13f242a6821c8710cd4ee2a55744ac9c0a763b8` with a fast-forward-only ref update. Tests remain unexecuted; no checklist verification is inferred from authored tests.
 
 ---
 

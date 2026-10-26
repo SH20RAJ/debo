@@ -7,7 +7,7 @@
 - **Change:** validate explicit `workspaceId` and `workspace_id` values on result and metadata records against the canonical workspace; reject top-level/metadata source-ID conflicts; validate and apply source/type/confidence filters in the adapter after validating the entire provider result; return no results without a provider call for `types: []`; preserve provider creator attribution. No identity is inferred from provider metadata, and no cross-tenant fallback is added.
 - **Regression coverage authored:** metadata workspace mismatch, top-level workspace mismatch, conflicting source IDs, source/type/min-confidence filtering, original creator attribution, invalid confidence rejection before network dispatch, and empty-type-filter no-dispatch behavior.
 - **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun unavailable and there is no local checkout in this runtime. The base SHA had no combined status entries and no associated workflow runs. Unit tests, typecheck, lint, build, Python tests, live Supermemory integration, cross-workspace probes and deployment remain **NOT RUN**. No provider API was contacted. Authored tests are not treated as passing tests.
-- **Readiness remains NOT VERIFIED.** The exact implementation SHA will be pinned in the audit-record follow-up after the main ref is updated.
+- Readiness remains **NOT VERIFIED**. Implementation commit: [`afb453322aa2a2dec91fd28f2c5cb16991492739`](https://github.com/SH20RAJ/debo/commit/afb453322aa2a2dec91fd28f2c5cb16991492739), pushed directly to `main` from reviewed base `a13f242a6821c8710cd4ee2a55744ac9c0a763b8` with a fast-forward-only ref update. Tests remain unexecuted; no checklist verification is inferred from authored tests.
 
 ---
 

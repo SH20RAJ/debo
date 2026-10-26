@@ -5,7 +5,7 @@
 - Change: fail closed on explicit workspace metadata mismatches at either record or metadata level; reject conflicting source identifiers; validate and enforce all declared search filters locally after validating the complete provider result; return an empty list without dispatch for an explicit empty type filter; preserve provider creator attribution rather than rewriting it to the requester.
 - Added focused tests for metadata and top-level cross-workspace responses, conflicting source IDs, filter enforcement, creator attribution, invalid confidence values before dispatch, and empty type filters.
 - Verification: Node `v22.16.0` and Python `3.13.5` are available; Bun is absent and no local repository checkout exists in this runtime. The reviewed base had no combined status entries and no associated workflow runs; this is absence of evidence, not a pass. The new tests, typecheck, lint, build, Python suite, live provider integration, cross-workspace probe, and deployment were **NOT RUN**. No provider API was contacted.
-- Readiness remains **NOT VERIFIED**. The implementation commit SHA will be pinned in the audit-record follow-up after the direct-main ref update. No checklist verification is inferred from authored tests.
+- Readiness remains **NOT VERIFIED**. Implementation commit: [`afb453322aa2a2dec91fd28f2c5cb16991492739`](https://github.com/SH20RAJ/debo/commit/afb453322aa2a2dec91fd28f2c5cb16991492739), pushed directly to `main` from reviewed base `a13f242a6821c8710cd4ee2a55744ac9c0a763b8` with a fast-forward-only ref update. Tests remain unexecuted; no checklist verification is inferred from authored tests.
 
 ---
 
