@@ -50,6 +50,21 @@ export function findExactSpan(
   };
 }
 
+/**
+ * Conservative claim-to-quote guard. Exact quote presence proves only that the
+ * quoted words exist in a source; it does not prove that a paraphrased claim is
+ * entailed. Until a separately evaluated entailment model exists, accept only
+ * whitespace/case-normalized verbatim equivalence.
+ */
+export function claimsMatchQuotedText(claim: unknown, quote: unknown): boolean {
+  if (typeof claim !== 'string' || typeof quote !== 'string') return false;
+  const normalize = (value: string) =>
+    value.normalize('NFKC').replace(/\\s+/gu, ' ').trim().toLowerCase();
+  const normalizedClaim = normalize(claim);
+  const normalizedQuote = normalize(quote);
+  return normalizedClaim.length > 0 && normalizedClaim === normalizedQuote;
+}
+
 export function verifyCitationAgainstChunk(
   quote: string,
   chunkContent: string,
@@ -98,7 +113,7 @@ export function validateGroundedClaim(
     const chunkText = sourceChunksMap.get(cit.chunkId)!;
     const verification = verifyCitationAgainstChunk(cit.quote, chunkText, cit.provenance);
 
-    if (verification.valid) {
+    if (verification.valid && claimsMatchQuotedText(claim, cit.quote)) {
       validatedCitations.push({
         ...cit,
         confidence: verification.confidence,
@@ -112,7 +127,12 @@ export function validateGroundedClaim(
       claim,
       citations: [],
       supported: false,
-      unsupportedReason: 'All citations failed source grounding verification (hallucinated quotes)',
+      unsupportedReason: citations.some(cit => {
+        const chunk = cit.chunkId ? sourceChunksMap.get(cit.chunkId) : undefined;
+        return chunk !== undefined && verifyCitationAgainstChunk(cit.quote, chunk).valid;
+      })
+        ? 'The quoted text exists in a source, but the claim is not a whitespace/case-normalized verbatim match. Semantic entailment has not been verified.'
+        : 'All citations failed source grounding verification (hallucinated or missing quotes)',
     };
   }
 

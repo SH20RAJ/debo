@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'bun:test';
 import type { Citation } from '@debo/types';
-import { findExactSpan, validateGroundedClaim, verifyCitationAgainstChunk } from '../src/index';
+import { claimsMatchQuotedText, findExactSpan, validateGroundedClaim, verifyCitationAgainstChunk } from '../src/index';
 
 describe('@debo/citations engine', () => {
+  it('requires conservative whitespace/case-normalized exact claim-to-quote equivalence', () => {
+    expect(claimsMatchQuotedText('  Neon   PostgreSQL ', 'neon PostgreSQL')).toBe(true);
+    expect(claimsMatchQuotedText('Neon PostgreSQL is deployed', 'Neon PostgreSQL')).toBe(false);
+    expect(claimsMatchQuotedText('Neon is never used', 'Neon is used')).toBe(false);
+    expect(claimsMatchQuotedText(42, '42')).toBe(false);
+  });
+
   const sampleChunk = `
     The executive board convened on September 15, 2026.
     A unanimous decision was reached to migrate database storage to Neon PostgreSQL
@@ -53,13 +60,22 @@ describe('@debo/citations engine', () => {
       confidence: 1.0,
     };
 
-    const validResult = validateGroundedClaim(
+    const paraphrasedResult = validateGroundedClaim(
       'The company decided to migrate to Neon.',
       [validCitation],
       chunks,
     );
-    expect(validResult.supported).toBe(true);
-    expect(validResult.citations).toHaveLength(1);
+    expect(paraphrasedResult.supported).toBe(false);
+    expect(paraphrasedResult.citations).toHaveLength(0);
+    expect(paraphrasedResult.unsupportedReason).toContain('Semantic entailment has not been verified');
+
+    const verbatimResult = validateGroundedClaim(
+      'migrate database storage to Neon PostgreSQL',
+      [validCitation],
+      chunks,
+    );
+    expect(verbatimResult.supported).toBe(true);
+    expect(verbatimResult.citations).toHaveLength(1);
 
     // 2. Hallucinated Quote Claim
     const fakeCitation: Citation = {

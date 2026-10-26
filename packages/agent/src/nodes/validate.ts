@@ -1,72 +1,82 @@
-import { verifyCitationAgainstChunk } from '@debo/citations';
+import { claimsMatchQuotedText, verifyCitationAgainstChunk } from '@debo/citations';
 import { AgentState, CitationAssertion } from '../state';
+
+const UNVERIFIED_ANSWER =
+  "I couldn't verify this answer against the exact saved source text, so I'm withholding it rather than presenting an unsupported claim. Try a narrower question or open the saved source directly.";
 
 export async function validateNode(state: AgentState): Promise<Partial<AgentState>> {
   if (!state.finalResponse) {
     return { stepCount: state.stepCount + 1 };
   }
 
-  let text = state.finalResponse;
   const chunkMap = new Map<string, string>();
-  for (const c of state.retrievedChunks) {
-    chunkMap.set(c.id, c.content);
+  for (const chunk of state.retrievedChunks) {
+    if (typeof chunk.id === 'string' && typeof chunk.content === 'string') {
+      chunkMap.set(chunk.id, chunk.content);
+    }
   }
 
-  // Extract inline citation markers: [^chunkId]
-  const citationRegex = /\[\^([a-zA-Z0-9_-]+)\]/g;
+  const citationRegex = /\\[\\^([a-zA-Z0-9_-]+)\\]/g;
   const foundChunkIds: string[] = [];
   let match: RegExpExecArray | null;
 
-  while ((match = citationRegex.exec(text)) !== null) {
+  while ((match = citationRegex.exec(state.finalResponse)) !== null) {
     foundChunkIds.push(match[1]!);
   }
 
+  // A cited answer is trusted only when every marker resolves to a retrieved
+  // chunk, its quote exists in that chunk, and the claim itself is a conservative
+  // verbatim match for the quote. Do not leave the surrounding claim in the
+  // response after stripping a bad citation: that would turn an unsupported
+  // statement into an apparently uncited answer.
   const updatedCitations: CitationAssertion[] = [];
-  let validCount = 0;
-  let invalidCount = 0;
-
   for (const chunkId of foundChunkIds) {
     const chunkContent = chunkMap.get(chunkId);
-    if (!chunkContent) {
-      // Chunk wasn't retrieved or is hallucinated: strip invalid citation tag
-      text = text.replace(`[^${chunkId}]`, '');
-      invalidCount++;
-      continue;
+    const assertion = state.citations.find(item => item.chunkId === chunkId);
+    const quote = assertion?.quote ?? chunkContent;
+
+    if (!chunkContent || typeof quote !== 'string') {
+      return {
+        finalResponse: UNVERIFIED_ANSWER,
+        citations: [],
+        disclaimerAppended: true,
+        stepCount: state.stepCount + 1,
+      };
     }
 
-    // Verify against chunk content using @debo/citations
-    const existingAssertion = state.citations.find(c => c.chunkId === chunkId);
-    const quote = existingAssertion?.quote ?? chunkContent;
     const verification = verifyCitationAgainstChunk(quote, chunkContent);
-
-    if (verification.valid || verification.confidence > 0.8) {
-      validCount++;
-      updatedCitations.push({
-        chunkId,
-        claim: existingAssertion?.claim ?? quote,
-        quote,
-        verified: true,
-        confidence: verification.confidence,
-      });
-    } else {
-      invalidCount++;
-      text = text.replace(`[^${chunkId}]`, '');
+    const claim = assertion?.claim ?? quote;
+    if (!verification.valid || !claimsMatchQuotedText(claim, quote)) {
+      return {
+        finalResponse: UNVERIFIED_ANSWER,
+        citations: [],
+        disclaimerAppended: true,
+        stepCount: state.stepCount + 1,
+      };
     }
+
+    updatedCitations.push({
+      chunkId,
+      claim,
+      quote,
+      verified: true,
+      confidence: verification.confidence,
+    });
   }
 
-  // Check unsupported claim ratio: if > 50% invalid or no valid citations for factual claims
-  let disclaimerAppended = false;
-  const totalCitations = validCount + invalidCount;
-  if (totalCitations > 0 && invalidCount / totalCitations > 0.5) {
-    text +=
-      '\n\n*(Note: Some details in this answer could not be fully grounded in your verified memories.)*';
-    disclaimerAppended = true;
+  if (foundChunkIds.length === 0 && state.citations.length > 0) {
+    return {
+      finalResponse: UNVERIFIED_ANSWER,
+      citations: [],
+      disclaimerAppended: true,
+      stepCount: state.stepCount + 1,
+    };
   }
 
   return {
-    finalResponse: text.trim(),
+    finalResponse: state.finalResponse.trim(),
     citations: updatedCitations,
-    disclaimerAppended,
+    disclaimerAppended: state.disclaimerAppended,
     stepCount: state.stepCount + 1,
   };
 }
