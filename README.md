@@ -229,3 +229,16 @@ Brand direction:
 - **Growth green** #65C878 — memory and personal growth
 
 Use the simplified robot head for small app icons, and reserve detailed character illustrations for onboarding, empty states, and marketing. Keep the core mark recognizable at 32 × 32 pixels.
+
+
+## Brand identity
+
+Debo's mascot is a friendly white-and-silver robot with a midnight-blue face, cyan expression, electric-blue ear lights, and a two-leaf green sprout. The sprout represents growth and memory.
+
+![Debo mascot](apps/web/public/brand/debo-mascot.svg)
+
+**Tagline:** *Your AI companion for a more organized, capable life.*
+
+The app generates its icon, Apple touch icon, and Open Graph/social preview from the brand source, and declares install metadata in the PWA manifest. Editable assets live in [the brand folder](apps/web/public/brand/README.md). Twelve emotion states communicate UI tone; the companion set introduces **Memo** (memory), **Lumi** (learning), and **Orbit** (planning/focus). See the [character guide](docs/brand/characters-and-assets.md) for details.
+
+Palette: navy `#101B35`, electric blue `#3B82F6`, soft white `#F8FAFC`, growth green `#65C878`, cyan `#67E8F9`.
