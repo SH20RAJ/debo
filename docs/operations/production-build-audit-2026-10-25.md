@@ -1,3 +1,14 @@
+## Current audit override — authoritative OIDC discovery and JWKS routing (2026-10-26)
+
+- Reviewed live `main` base SHA: `61a563f3d96fb762818dc5b306fca093ca4b1f1e`; inspected the current gateway implementation and regression suite after reading the repository operating rules, architecture, accepted ADRs, security/API contracts, roadmap, status ledger, and previous audit notes.
+- Finding: the gateway returned static discovery metadata advertising `HS256` plus a placeholder symmetric `oct` JWKS without key material. The canonical OAuth implementation signs OIDC ID tokens with RS256 and exposes a configured public RSA JWK, so the edge response was inconsistent and not usable for verification.
+- Change: discovery and JWKS requests now flow through the existing trusted-upstream proxy instead of being synthesized at the edge. Missing or invalid auth/web origin returns 503. The static informational auth portal is unchanged.
+- Tests authored for exact upstream paths, RS256 discovery metadata, public-only RSA JWKS, and fail-closed behavior when no upstream is configured. Tests, typecheck, lint, build, Python/browser smoke, live OAuth integration, and deployment remain **NOT RUN**.
+- Environment: Node `v22.16.0`, Python `3.13.5`; Bun unavailable and local GitHub DNS resolution fails. The reviewed base had no status entries and the workflow-run query returned zero runs; this is not a pass.
+- Readiness remains **NOT VERIFIED**. No deployment, external provider call, or notification was performed. The implementation SHA is pinned in the audit-record follow-up after updating `main`.
+
+---
+
 ## Current audit override — atomic OAuth consent revocation (2026-10-26)
 
 - Rechecked live `main` at reviewed base SHA `da389fcd2de5b68711450de7b8145df642a6004f`; the branch ref compared identical to this base immediately before the change. Read `AGENTS.md`, the system/agent/OAuth architecture documents, ADR index and relevant accepted ADRs, OAuth/security specs, HTTP/MCP contracts, roadmap, `PROJECT_STATUS.md`, and the current audit report.

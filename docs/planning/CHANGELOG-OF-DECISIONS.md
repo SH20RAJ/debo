@@ -1,3 +1,13 @@
+## 2026-10-26 — Proxy OIDC discovery and JWKS to the canonical auth service
+
+- Reviewed live `main` at `61a563f3d96fb762818dc5b306fca093ca4b1f1e`.
+- Removed gateway-generated OIDC discovery metadata that advertised HS256 and a placeholder `kty: oct` JWKS. The canonical OAuth implementation uses RS256 and a configured public RSA JWK.
+- The gateway now proxies discovery and JWKS paths to the configured trusted auth/web origin and returns 503 when the upstream is missing or invalid. Added regression coverage for upstream path preservation, RS256 metadata, public-only key material, and fail-closed configuration.
+- Tests, typecheck, lint, build, Python/browser/OAuth integration and deployment remain **NOT RUN**. Bun is unavailable and local GitHub DNS resolution fails; the reviewed base had no status entries and zero workflow runs. Readiness remains **NOT VERIFIED**.
+- The exact implementation SHA is pinned in the audit-record follow-up after the main ref update.
+
+---
+
 ## Current audit override — atomic OAuth consent revocation (2026-10-26)
 
 - Rechecked live `main` at reviewed base SHA `da389fcd2de5b68711450de7b8145df642a6004f`; the branch ref compared identical to this base immediately before the change. Read `AGENTS.md`, the system/agent/OAuth architecture documents, ADR index and relevant accepted ADRs, OAuth/security specs, HTTP/MCP contracts, roadmap, `PROJECT_STATUS.md`, and the current audit report.

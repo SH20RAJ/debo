@@ -28,6 +28,8 @@ The OAuth provider operates across the following domains:
 
 Both hostnames are routed through `apps/gateway` (Cloudflare Worker).
 
+The gateway may render the informational auth portal locally, but OIDC discovery (`/.well-known/*`) and `/api/auth/oauth2/jwks` are authoritative service data and MUST be proxied to the configured canonical auth/web upstream. The edge MUST NOT synthesize discovery metadata or placeholder keys. If no trusted upstream is configured, these endpoints fail closed with HTTP 503.
+
 ---
 
 ## Standard Scopes

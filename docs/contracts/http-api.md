@@ -183,3 +183,10 @@ Role checks and canonical current workspace membership remain required. A write 
 - Revocation marks active access/refresh token rows revoked and deletes the matching consent record in one parameterized PostgreSQL statement scoped to the exact `(user_id, client_id, workspace_id)` tuple. This is required because the Neon HTTP driver does not support interactive transactions; separate update/delete statements are prohibited. A statement failure rolls back both effects so consent cannot be partially revoked.
 - Access-token verification and refresh-token issuance additionally require a canonical consent row that still grants every scope embedded in the token. A missing or reduced consent fails closed.
 - All responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`; internal database errors are not returned.
+
+
+## OIDC discovery and JWKS edge routing
+
+- Requests to `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server`, and `/api/auth/oauth2/jwks` on `auth.debo.life` MUST be proxied to the configured canonical auth/web upstream. The gateway MUST NOT generate substitute discovery metadata or key material.
+- If no trusted upstream is configured, these endpoints MUST return HTTP 503 rather than fabricated success responses.
+- The discovery document's advertised ID-token signing algorithms MUST match the OAuth token service, and JWKS MUST publish the matching public RSA key only.

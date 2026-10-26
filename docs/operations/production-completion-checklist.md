@@ -1,3 +1,13 @@
+## Latest audit run — authoritative OIDC discovery and JWKS routing
+
+- Reviewed live `main` base `61a563f3d96fb762818dc5b306fca093ca4b1f1e`.
+- Removed the gateway's fabricated HS256 discovery metadata and placeholder octet JWKS; OIDC discovery and JWKS now proxy to the canonical configured auth/web upstream, failing with 503 when no trusted origin exists.
+- Added regression tests for exact upstream forwarding, RS256 metadata, public-only RSA JWK shape, and missing-upstream behavior.
+- Tests/typecheck/lint/build/Python/browser/OAuth integration/deployment: **NOT RUN** (Bun absent; local GitHub DNS resolution fails; no status entries and zero workflow runs observed for the reviewed base).
+- Readiness remains **NOT VERIFIED**. No checklist item is marked verified. Implementation SHA is pinned in the audit-record follow-up.
+
+---
+
 ## Latest audit run — atomic first-party API-key rotation (2026-10-26)
 
 - Reviewed live `main` base `3716b978b4616536a714365cb3922bec00878b93`; the intervening commit since the prior API-key HTTP-boundary audit only isolated test module mocks and did not change rotation behavior.

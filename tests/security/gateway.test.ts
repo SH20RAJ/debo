@@ -28,6 +28,16 @@ const SERVICE_HOSTS = [
     route: "/api/auth/oauth2/token",
   },
   {
+    host: "auth.debo.life",
+    envKey: "DEBO_AUTH_APP_ORIGIN",
+    route: "/.well-known/openid-configuration",
+  },
+  {
+    host: "auth.debo.life",
+    envKey: "DEBO_AUTH_APP_ORIGIN",
+    route: "/api/auth/oauth2/jwks",
+  },
+  {
     host: "docworker.debo.life",
     envKey: "DEBO_DOCUMENT_WORKER_ORIGIN",
     route: "/process-document",
@@ -132,25 +142,73 @@ describe("gateway upstream routing", () => {
     expect(html).toContain("RFC 7636");
   });
 
-  it("serves OIDC discovery and JWKS at the edge on auth.debo.life", async () => {
-    const discoveryRes = await gateway.fetch(
-      new Request("https://auth.debo.life/.well-known/openid-configuration"),
-      {},
-    );
-    expect(discoveryRes.status).toBe(200);
-    const discovery = await discoveryRes.json() as any;
-    expect(discovery.issuer).toBe("https://auth.debo.life");
-    expect(discovery.authorization_endpoint).toBe("https://auth.debo.life/api/auth/oauth2/authorize");
-    expect(discovery.token_endpoint).toBe("https://auth.debo.life/api/auth/oauth2/token");
+  it("proxies OIDC discovery and JWKS from the configured auth service", async () => {
+    const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const target = String(input);
+      requestedUrls.push(target);
+      const pathname = new URL(target).pathname;
 
-    const jwksRes = await gateway.fetch(
-      new Request("https://auth.debo.life/api/auth/oauth2/jwks"),
-      {},
-    );
-    expect(jwksRes.status).toBe(200);
-    const jwks = await jwksRes.json() as any;
-    expect(jwks.keys).toBeDefined();
-    expect(jwks.keys[0].alg).toBe("HS256");
+      if (pathname === "/.well-known/openid-configuration") {
+        return new Response(JSON.stringify({
+          issuer: "https://auth.debo.life",
+          authorization_endpoint: "https://auth.debo.life/api/auth/oauth2/authorize",
+          token_endpoint: "https://auth.debo.life/api/auth/oauth2/token",
+          id_token_signing_alg_values_supported: ["RS256"],
+        }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      if (pathname === "/api/auth/oauth2/jwks") {
+        return new Response(JSON.stringify({
+          keys: [{
+            kty: "RSA",
+            use: "sig",
+            kid: "rsa-test-key",
+            alg: "RS256",
+            n: "test-public-modulus",
+            e: "AQAB",
+          }],
+        }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const env = { DEBO_AUTH_APP_ORIGIN: "https://auth-origin.example.net" };
+      const discoveryRes = await gateway.fetch(
+        new Request("https://auth.debo.life/.well-known/openid-configuration"),
+        env,
+      );
+      expect(discoveryRes.status).toBe(200);
+      expect(discoveryRes.headers.get("cache-control")).toBe("no-store");
+      const discovery = await discoveryRes.json() as any;
+      expect(discovery.issuer).toBe("https://auth.debo.life");
+      expect(discovery.id_token_signing_alg_values_supported).toEqual(["RS256"]);
+
+      const jwksRes = await gateway.fetch(
+        new Request("https://auth.debo.life/api/auth/oauth2/jwks"),
+        env,
+      );
+      expect(jwksRes.status).toBe(200);
+      const jwks = await jwksRes.json() as any;
+      expect(jwks.keys[0]).toMatchObject({ kty: "RSA", alg: "RS256", e: "AQAB" });
+      expect(jwks.keys[0]).not.toHaveProperty("d");
+
+      expect(requestedUrls).toEqual([
+        "https://auth-origin.example.net/.well-known/openid-configuration",
+        "https://auth-origin.example.net/api/auth/oauth2/jwks",
+      ]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 
   it("returns 404 for an unknown host", async () => {

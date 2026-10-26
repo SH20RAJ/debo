@@ -562,24 +562,6 @@ export const DeboProvider: OAuthConfig&lt;any&gt; = {
 </html>`;
 }
 
-function getOAuthDiscoveryJson(origin: string) {
-  return {
-    issuer: origin,
-    authorization_endpoint: `${origin}/api/auth/oauth2/authorize`,
-    token_endpoint: `${origin}/api/auth/oauth2/token`,
-    userinfo_endpoint: `${origin}/api/auth/oauth2/userinfo`,
-    revocation_endpoint: `${origin}/api/auth/oauth2/revoke`,
-    jwks_uri: `${origin}/api/auth/oauth2/jwks`,
-    response_types_supported: ["code"],
-    subject_types_supported: ["public"],
-    id_token_signing_alg_values_supported: ["HS256"],
-    scopes_supported: ["openid", "profile", "email", "offline_access", "memory:read", "memory:write"],
-    token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic", "none"],
-    claims_supported: ["sub", "iss", "aud", "exp", "iat", "email", "email_verified", "name", "picture", "workspace_id"],
-    code_challenge_methods_supported: ["S256"],
-  };
-}
-
 // --- Landing Page Renderer for www.debo.life & debo.life ---
 function renderLandingPageHtml(): string {
   return `<!DOCTYPE html>
@@ -1668,29 +1650,6 @@ export default {
     }
 
     if (host === "auth.debo.life") {
-      if (
-        url.pathname === "/.well-known/openid-configuration" ||
-        url.pathname === "/.well-known/oauth-authorization-server"
-      ) {
-        return jsonResponse(getOAuthDiscoveryJson("https://auth.debo.life"), 200);
-      }
-
-      if (url.pathname === "/api/auth/oauth2/jwks") {
-        return jsonResponse(
-          {
-            keys: [
-              {
-                kty: "oct",
-                use: "sig",
-                kid: "debo-auth-key-1",
-                alg: "HS256",
-              },
-            ],
-          },
-          200,
-        );
-      }
-
       if (
         url.pathname === "/" ||
         url.pathname === "/portal" ||

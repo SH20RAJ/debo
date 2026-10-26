@@ -1,3 +1,14 @@
+## Current audit override — authoritative OIDC discovery and JWKS routing (2026-10-26)
+
+- Reviewed live `main` base SHA: `61a563f3d96fb762818dc5b306fca093ca4b1f1e`; rechecked the live ref and latest commit diff before editing. Read `AGENTS.md`, architecture docs, ADR index and relevant accepted ADRs, OAuth/security specs, HTTP/MCP contracts, roadmap/backlog/definition of done, `PROJECT_STATUS.md`, and the production audit report.
+- Finding: `apps/gateway/src/index.ts` synthesized OIDC discovery metadata advertising `HS256` and a placeholder `kty: oct` JWKS with no key material, while `@debo/auth` issues RS256 ID tokens and the canonical web JWKS route publishes the configured public RSA JWK. This bypassed the authoritative service and exposed misleading, non-verifiable OIDC metadata.
+- Change: removed static discovery/JWKS synthesis. Requests to `/.well-known/*` and `/api/auth/oauth2/jwks` on `auth.debo.life` now use the existing trusted-upstream proxy (`DEBO_AUTH_APP_ORIGIN`, or the configured web origin fallback); missing/invalid upstream configuration returns HTTP 503. Only the informational auth portal remains locally rendered.
+- Regression coverage authored: discovery/JWKS fail closed without an upstream; configured requests proxy to the exact upstream paths; the proxied metadata advertises RS256 and the JWKS contains public RSA fields only. The test suite has not been executed.
+- Environment rechecked: Node `v22.16.0`, Python `3.13.5`, Bun unavailable; local GitHub DNS resolution fails. Current combined status has no entries and the workflow-run query returned zero runs. Tests, typecheck, lint, build, Python tests, browser smoke, deployment, and live OAuth/JWKS integration remain **NOT RUN**. No CI pass is inferred.
+- No external writes, provider calls, notifications, or deployment were performed. Production readiness remains **NOT VERIFIED**. The resulting implementation SHA is pinned in the audit-record follow-up after the main ref update.
+
+---
+
 ## Current audit override — atomic OAuth consent revocation (2026-10-26)
 
 - Rechecked live `main` at reviewed base SHA `da389fcd2de5b68711450de7b8145df642a6004f`; the branch ref compared identical to this base immediately before the change. Read `AGENTS.md`, the system/agent/OAuth architecture documents, ADR index and relevant accepted ADRs, OAuth/security specs, HTTP/MCP contracts, roadmap, `PROJECT_STATUS.md`, and the current audit report.
