@@ -212,3 +212,20 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.
 ## License
 
 Debo is licensed under the [MIT License](LICENSE).
+
+
+## Debo mascot
+
+The initial mascot direction is **the Sprout Robot**: a friendly little memory keeper with a midnight-blue face, cyan expression, white shell, and green sprout. The sprout represents personal growth and memories that grow with you.
+
+![Debo Sprout Robot mascot](docs/assets/debo-mascot.svg)
+
+The SVG is a lightweight, scalable source asset suitable for README previews and further refinement. The generated concept art shown in the design discussion is a visual reference; the repository's canonical asset is this editable vector, not a claim that the raster concept art has been committed.
+
+Brand direction:
+- **Midnight navy** #101B35 — trust and focus
+- **Electric blue** #3B82F6 — intelligence and interaction
+- **Soft white** #F8FAFC — clarity
+- **Growth green** #65C878 — memory and personal growth
+
+Use the simplified robot head for small app icons, and reserve detailed character illustrations for onboarding, empty states, and marketing. Keep the core mark recognizable at 32 × 32 pixels.
