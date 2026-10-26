@@ -1,5 +1,5 @@
 import type { DeboDatabase } from '@debo/db';
-import { oauthTokens, users, workspaceMembers } from '@debo/db';
+import { oauthConsents, oauthTokens, users, workspaceMembers } from '@debo/db';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import type { TenantContext, TenantRole } from '@debo/types';
 import { sha256Hex } from '../hash';
@@ -34,6 +34,39 @@ export interface RefreshTokensParams {
 export class OAuthTokenService {
   constructor(private readonly db: DeboDatabase) {}
 
+  /**
+   * A token is usable only while the canonical per-user, per-workspace consent row
+   * still grants every scope embedded in that token. This makes consent revocation
+   * effective for already-issued access and refresh tokens, not only future grants.
+   */
+  private async hasCurrentConsent(
+    userId: string,
+    clientId: string,
+    workspaceId: string,
+    scopes: readonly string[],
+  ): Promise<boolean> {
+    if (
+      scopes.length === 0 ||
+      new Set(scopes).size !== scopes.length ||
+      scopes.some(scope => !SUPPORTED_SCOPES.includes(scope as OAuthScope))
+    ) {
+      return false;
+    }
+
+    const [consent] = await this.db
+      .select({ grantedScopes: oauthConsents.grantedScopes })
+      .from(oauthConsents)
+      .where(and(
+        eq(oauthConsents.userId, userId),
+        eq(oauthConsents.clientId, clientId),
+        eq(oauthConsents.workspaceId, workspaceId),
+      ))
+      .limit(1);
+
+    const grantedScopes = consent?.grantedScopes;
+    return Array.isArray(grantedScopes) && scopes.every(scope => grantedScopes.includes(scope));
+  }
+
   /** Issues opaque access/refresh tokens and an externally verifiable RS256 OIDC ID token. */
   async issueTokens(params: IssueTokensParams): Promise<TokenResponse> {
     const [membership] = await this.db
@@ -50,6 +83,9 @@ export class OAuthTokenService {
       throw new Error('Invalid OAuth scope set');
     }
     const scope = scopes.join(' ');
+    if (!(await this.hasCurrentConsent(params.userId, params.clientId, params.workspaceId, scopes))) {
+      throw new Error('OAuth consent is missing or no longer grants all requested scopes');
+    }
     const hasOfflineAccess = scopes.includes('offline_access');
     const hasOpenId = scopes.includes('openid');
     const tokenId = 'tok_' + generateRandomToken('', 16);
@@ -134,6 +170,12 @@ export class OAuthTokenService {
       throw new Error('Invalid, expired, or revoked refresh token');
     }
     if (existing.clientId !== params.clientId) throw new Error('Refresh token was not issued to this client');
+    const existingScopes = typeof existing.scope === 'string'
+      ? existing.scope.split(/\s+/).filter(Boolean)
+      : [];
+    if (!(await this.hasCurrentConsent(existing.userId, existing.clientId, existing.workspaceId, existingScopes))) {
+      throw new Error('Refresh token consent has been revoked or no longer grants all scopes');
+    }
     const [membership] = await this.db
       .select()
       .from(workspaceMembers)
@@ -185,6 +227,14 @@ export class OAuthTokenService {
       .limit(1);
     const roleValue = membership?.role;
     if (!membership || typeof roleValue !== 'string' || !VALID_TENANT_ROLES.includes(roleValue)) return null;
+
+    const tokenScopes = typeof record.scope === 'string'
+      ? record.scope.split(/\s+/).filter(Boolean)
+      : [];
+    if (!(await this.hasCurrentConsent(record.userId, record.clientId, record.workspaceId, tokenScopes))) {
+      return null;
+    }
+
     return {
       valid: true,
       tenantContext: { workspaceId: record.workspaceId, userId: record.userId, role: roleValue as TenantRole },

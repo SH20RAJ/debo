@@ -121,3 +121,11 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Unknown legacy scope entries MUST grant no capability; malformed stored scope arrays MUST fail closed. API-key rotation MUST NOT carry unsupported scope names into a replacement key.
 - OAuth scope policy MUST also deny unimplemented `PATCH /api/journal/:id` and destructive `DELETE /api/journal/:id`; the authenticated session handler for deletion MUST return 501 without mutation until approval execution is verified.
 - The HTTP route policy does not establish production readiness by itself. MCP scope behavior, tenant isolation, database integration, and the repository-wide build/test gates require executable verification.
+
+
+## 7. OAuth consent revocation
+
+- A user MUST be able to revoke an OAuth client's grant for the active canonical workspace through an authenticated browser-session endpoint.
+- Revocation MUST invalidate persisted access and refresh tokens for the exact user/client/workspace tuple before deleting the consent row.
+- Access-token verification and refresh MUST fail closed when the canonical consent row is missing or no longer grants every scope embedded in the token. Token validity MUST NOT depend solely on the token's expiry timestamp.
+- The revocation endpoint MUST derive identity from a verified browser session, reject duplicate client identifiers, return private no-store responses and never expose database exceptions.

@@ -1,3 +1,14 @@
+## Current audit override — OAuth consent revocation and token invalidation (2026-10-26)
+
+- Reviewed live `main` base SHA: `135852006945eaf22c7f5b9a65bb367957e1a3f5`; inspected the OAuth token, consent, authorization-code, client-registration, route, contract and test implementations before changing code.
+- Finding: the canonical consent service had a `revokeConsent` method but no authenticated web endpoint. Deleting consent did not revoke existing token rows, and access-token validation / refresh rotation did not re-check the current user-client-workspace consent record. A previously issued refresh token could therefore remain usable after consent was removed by an internal caller.
+- Change: added a browser-session-only `DELETE /api/oauth/consents?clientId=...` endpoint that derives user/workspace from the verified session, validates exactly one client ID, returns private responses, and does not disclose database errors. Consent revocation first revokes active access/refresh token rows for the exact user, client and workspace, then removes the consent row. Token issuance, refresh and access-token verification now require a canonical consent row granting every token scope; absent, malformed, revoked or insufficient consent fails closed.
+- Added regression coverage for token issuance without consent, immediate rejection of existing access tokens after consent removal, revocation order/failure behavior, endpoint authentication, parameter validation and private error handling.
+- Implementation changes and regression tests are source-reviewed only. Bun is absent and local GitHub DNS resolution fails. Tests, typecheck, lint, build, browser/OAuth integration, PostgreSQL integration and deployment remain **NOT RUN**. GitHub status and workflow-run queries for the reviewed base returned no status entries/runs; this is not a pass.
+- Production readiness remains **NOT VERIFIED**. The implementation commit SHA will be pinned in the immediately following audit-documentation commit after the code commit is created.
+
+---
+
 ## Follow-up correction — storage-key control-character validation (2026-10-26)
 
 - Re-reviewed live `main` at `6e9dab9114f891421801bc0801a2602efd0de28f` after the source-preview changes. The newly added control-character regex was over-escaped in the TypeScript source and could be invalid at module load.

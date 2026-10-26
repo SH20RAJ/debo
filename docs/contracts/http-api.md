@@ -171,3 +171,15 @@ First-party API keys are not session-equivalent. The supported scopes are `read`
 | All other routes, including API-key management, workspace administration/switching, OAuth client management, privacy export/purge | Any | None | Denied by default |
 
 Role checks and canonical current workspace membership remain required. A write scope never implies read access. Unknown legacy scope entries grant nothing; malformed scope metadata fails closed. This table describes the implemented policy but is not a claim that automated verification has run.
+
+
+## OAuth consent revocation
+
+### `DELETE /api/oauth/consents?clientId=client_...`
+
+- Requires a verified interactive browser session; API keys and OAuth bearer tokens are not accepted.
+- The server derives `userId` and `workspaceId` from the canonical session context. Caller-supplied identity fields are not accepted.
+- Exactly one bounded `clientId` query parameter is required.
+- Revocation marks all active access/refresh token rows revoked for the exact `(user_id, client_id, workspace_id)` tuple before deleting the matching consent record. If token revocation fails, consent is retained so the operation can be retried.
+- Access-token verification and refresh-token issuance additionally require a canonical consent row that still grants every scope embedded in the token. A missing or reduced consent fails closed.
+- All responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`; internal database errors are not returned.

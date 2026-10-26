@@ -1,6 +1,6 @@
 import type { DeboDatabase } from '@debo/db';
-import { oauthConsents } from '@debo/db';
-import { and, eq } from 'drizzle-orm';
+import { oauthConsents, oauthTokens } from '@debo/db';
+import { and, eq, isNull } from 'drizzle-orm';
 import { generateRandomToken } from './crypto';
 
 export class OAuthConsentService {
@@ -108,6 +108,21 @@ export class OAuthConsentService {
     clientId: string,
     workspaceId: string,
   ): Promise<boolean> {
+    // Revoke persisted credentials first. If this fails, keep consent in place so
+    // the caller can retry; deleting consent must never leave refreshable tokens.
+    const revokedAt = new Date();
+    await this.db
+      .update(oauthTokens)
+      .set({ revokedAt })
+      .where(and(
+        eq(oauthTokens.userId, userId),
+        eq(oauthTokens.clientId, clientId),
+        eq(oauthTokens.workspaceId, workspaceId),
+        isNull(oauthTokens.revokedAt),
+      ));
+
+    // Token verification also checks current consent, so deletion immediately
+    // invalidates any token that races with this update or remains in an old row.
     await this.db
       .delete(oauthConsents)
       .where(

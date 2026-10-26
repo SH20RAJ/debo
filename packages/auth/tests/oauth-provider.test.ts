@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { oauthTokens, workspaceMembers } from '@debo/db';
+import { oauthConsents, oauthTokens, workspaceMembers } from '@debo/db';
 import {
   base64UrlDecode,
   base64UrlEncode,
@@ -306,6 +306,52 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       );
       expect(hasUnrequestedScope).toBe(false);
     });
+
+    it('revokes active tokens before deleting the matching tenant-scoped consent', async () => {
+      const operations: Array<{ kind: string; table: unknown; patch?: Record<string, unknown> }> = [];
+      const mockDb: any = {
+        update: (table: unknown) => ({
+          set: (patch: Record<string, unknown>) => ({
+            where: async (_predicate: unknown) => {
+              operations.push({ kind: 'update', table, patch });
+              return [];
+            },
+          }),
+        }),
+        delete: (table: unknown) => ({
+          where: async (_predicate: unknown) => {
+            operations.push({ kind: 'delete', table });
+            return [];
+          },
+        }),
+      };
+      await new OAuthConsentService(mockDb).revokeConsent('usr_test', 'client_test', 'wsp_test');
+      expect(operations.map(operation => [operation.kind, operation.table])).toEqual([
+        ['update', oauthTokens],
+        ['delete', oauthConsents],
+      ]);
+      expect(operations[0]?.patch?.revokedAt).toBeInstanceOf(Date);
+    });
+
+    it('does not delete consent when revoking persisted tokens fails', async () => {
+      const operations: unknown[] = [];
+      const mockDb: any = {
+        update: (table: unknown) => ({
+          set: () => ({
+            where: async () => {
+              operations.push(table);
+              throw new Error('database failure');
+            },
+          }),
+        }),
+        delete: (table: unknown) => ({
+          where: async () => { operations.push(table); return []; },
+        }),
+      };
+      await expect(new OAuthConsentService(mockDb).revokeConsent('usr_test', 'client_test', 'wsp_test'))
+        .rejects.toThrow('database failure');
+      expect(operations).toEqual([oauthTokens]);
+    });
   });
 
   describe('OAuth Token Service & Discovery Metadata', () => {
@@ -331,6 +377,7 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         insert: () => ({ values: async (data: any) => { inserted.push(data); return [data]; } }),
         select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
           if (table === workspaceMembers) return [{ role: 'member' }];
+          if (table === oauthConsents) return [{ grantedScopes: ['openid', 'profile', 'email', 'offline_access'] }];
           return [{
             id: 'usr_123', email: 'dev@example.com', name: 'Debo Developer', emailVerified: true,
             image: 'https://cdn.example.com/avatar.png', updatedAt: new Date(),
@@ -363,6 +410,44 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(getJwksMetadata(keys.publicJwk).keys[0]?.alg).toBe('RS256');
       expect(JSON.stringify(getJwksMetadata(keys.publicJwk))).not.toContain('"d"');
     });
+    it('refuses token issuance when the canonical consent row is missing', async () => {
+      const keys = await createSigningKeys();
+      let insertCalls = 0;
+      const mockDb: any = {
+        select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+          if (table === workspaceMembers) return [{ role: 'member' }];
+          if (table === oauthConsents) return [];
+          return [{ id: 'usr_123', email: 'dev@example.com', name: 'Debo Developer', emailVerified: true }];
+        } }) }) }),
+        insert: () => ({ values: async () => { insertCalls += 1; return []; } }),
+      };
+      await expect(new OAuthTokenService(mockDb).issueTokens({
+        clientId: 'client_abc', userId: 'usr_123', workspaceId: 'wsp_main',
+        scope: 'openid profile email', signingPrivateKeyPem: keys.privateKeyPem,
+        signingPublicJwk: keys.publicJwk, issuer: 'https://auth.debo.life',
+      })).rejects.toThrow(/consent is missing/);
+      expect(insertCalls).toBe(0);
+    });
+
+    it('rejects already-issued access tokens immediately after consent is revoked', async () => {
+      const rawToken = 'debo_oat_revoked-consent';
+      const tokenHash = await (await import('../src/hash')).sha256Hex(rawToken);
+      const tokenRecord: any = {
+        id: 'tok_revoked_consent', accessTokenHash: tokenHash, clientId: 'client_abc',
+        userId: 'usr_user', workspaceId: 'wsp_main', scope: 'memory:read',
+        expiresAt: new Date(Date.now() + 60_000), revokedAt: null,
+      };
+      const mockDb: any = {
+        select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+          if (table === oauthTokens) return [tokenRecord];
+          if (table === workspaceMembers) return [{ role: 'member' }];
+          if (table === oauthConsents) return [];
+          return [];
+        } }) }) }),
+      };
+      expect(await new OAuthTokenService(mockDb).verifyAccessToken(rawToken)).toBeNull();
+    });
+
     it('rejects concurrent refresh-token replay and refuses expired refresh tokens', async () => {
       const keys = await createSigningKeys();
       const refreshToken = 'debo_ort_test-refresh-token';
@@ -377,6 +462,7 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
           if (table === workspaceMembers) return [{ role: 'member' }];
           if (table === oauthTokens) return existing.revokedAt ? [] : [{ ...existing }];
+          if (table === oauthConsents) return [{ grantedScopes: ['memory:read'] }];
           return [];
         } }) }) }),
         update: () => ({ set: (patch: any) => ({ where: () => ({ returning: async () => {

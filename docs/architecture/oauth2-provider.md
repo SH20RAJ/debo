@@ -97,3 +97,8 @@ The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS conf
 ## Revocation authorization boundary
 
 The RFC 7009 endpoint authenticates confidential clients with their registered secret and accepts `client_id` alone for public clients. It rejects mixed authentication methods and binds every revocation update to the authenticated client's canonical ID. Unknown or other-client tokens return the same HTTP 200 response; invalid client authentication returns HTTP 401 without changing token state.
+
+
+## Consent revocation and token invalidation
+
+A user's consent is canonical per `(user_id, client_id, workspace_id)`. The browser-session-only `DELETE /api/oauth/consents?clientId=...` endpoint revokes active access and refresh token rows for that tuple before removing the consent record. Token issuance, refresh rotation and access-token verification MUST also check that the current consent row grants every scope embedded in the token. This second check invalidates older or racing token rows immediately after consent removal, rather than relying only on the one-hour access-token expiry. If persisted-token revocation fails, the consent row is retained and the request fails closed.
