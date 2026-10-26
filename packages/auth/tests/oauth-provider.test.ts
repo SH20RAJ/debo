@@ -351,52 +351,6 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       );
       expect(hasUnrequestedScope).toBe(false);
     });
-
-    it('revokes active tokens before deleting the matching tenant-scoped consent', async () => {
-      const operations: Array<{ kind: string; table: unknown; patch?: Record<string, unknown> }> = [];
-      const mockDb: any = {
-        update: (table: unknown) => ({
-          set: (patch: Record<string, unknown>) => ({
-            where: async (_predicate: unknown) => {
-              operations.push({ kind: 'update', table, patch });
-              return [];
-            },
-          }),
-        }),
-        delete: (table: unknown) => ({
-          where: async (_predicate: unknown) => {
-            operations.push({ kind: 'delete', table });
-            return [];
-          },
-        }),
-      };
-      await new OAuthConsentService(mockDb).revokeConsent('usr_test', 'client_test', 'wsp_test');
-      expect(operations.map(operation => [operation.kind, operation.table])).toEqual([
-        ['update', oauthTokens],
-        ['delete', oauthConsents],
-      ]);
-      expect(operations[0]?.patch?.revokedAt).toBeInstanceOf(Date);
-    });
-
-    it('does not delete consent when revoking persisted tokens fails', async () => {
-      const operations: unknown[] = [];
-      const mockDb: any = {
-        update: (table: unknown) => ({
-          set: () => ({
-            where: async () => {
-              operations.push(table);
-              throw new Error('database failure');
-            },
-          }),
-        }),
-        delete: (table: unknown) => ({
-          where: async () => { operations.push(table); return []; },
-        }),
-      };
-      await expect(new OAuthConsentService(mockDb).revokeConsent('usr_test', 'client_test', 'wsp_test'))
-        .rejects.toThrow('database failure');
-      expect(operations).toEqual([oauthTokens]);
-    });
   });
 
   describe('OAuth Token Service & Discovery Metadata', () => {

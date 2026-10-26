@@ -331,7 +331,7 @@ export class DeboMcpServer {
         if (!context) {
           return privateJsonResponse({
             jsonrpc: '2.0', id: null,
-            error: { code: JSON_RPC_ERRORS.UNAUTHORIZED, message: 'Missing, invalid, or unverified Bearer authentication token.' },
+            error: { code: JSON_RPC_ERRORS.UNAUTHORIZED, message: 'Missing, invalid, or unverified Bearer authentication token. Forgeable or unsigned tokens are strictly rejected.' },
           }, 401);
         }
         const rawBearer = authHeader?.trim().replace(/^Bearer\s+/i, '');

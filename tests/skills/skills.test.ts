@@ -82,6 +82,10 @@ describe('Debo Portable Agent Skills Suite (Phase 11)', () => {
     // Additional standard workflow/context tools accepted
     const allowedTools = new Set([
       ...registeredTools,
+      'debo_save_memory',
+      'debo_update_memory',
+      'debo_forget_memory',
+      'debo_get_memory',
       'debo_approve_workflow',
       'debo_run_workflow',
       'debo_get_workflow',

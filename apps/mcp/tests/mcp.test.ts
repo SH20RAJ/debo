@@ -372,7 +372,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
   it('blocks MCP writes until approval and preserves untrusted source delimiters and tenant isolation', async () => {
     // Seed a tenant-scoped record directly; MCP write tools remain disabled.
     await memoryService.remember(
-      { workspaceId: 'ws_100', userId: 'usr_100', role: 'member' },
+      { workspaceId: 'ws100', userId: 'usr200', role: 'member' },
       { content: 'Debo personal AI OS supports Streamable HTTP MCP transport.' },
     );
 
