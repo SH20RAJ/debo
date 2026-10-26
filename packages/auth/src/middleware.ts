@@ -6,6 +6,7 @@ import { userSessions, workspaceMembers } from '@debo/db';
 import { DeboApiKeyService } from './api-keys';
 import { OAuthTokenService } from './oauth/token-service';
 import { getRequiredOAuthScopesForRequest } from './oauth/scope-policy';
+import { apiKeyScopeAllows, getRequiredApiKeyScopeForRequest } from './api-key-scope-policy';
 
 export interface ResolveAuthOptions {
   requiredScope?: string;
@@ -52,7 +53,18 @@ export class DeboAuthMiddleware {
 
     // 1. Authenticate via API Key
     if (rawKey) {
-      const verified = await this.apiKeyService.verifyApiKey(rawKey, options.requiredScope);
+      const routeScope = getRequiredApiKeyScopeForRequest(req);
+      if (!routeScope) {
+        throw new ForbiddenError('API keys are not permitted for this endpoint');
+      }
+
+      const verified = await this.apiKeyService.verifyApiKey(rawKey, routeScope);
+      if (
+        options.requiredScope &&
+        !apiKeyScopeAllows(verified.scopes, options.requiredScope)
+      ) {
+        throw new ForbiddenError(`API key missing required scope '${options.requiredScope}'.`);
+      }
 
       // Validate required role if specified
       if (options.requiredRole && !this.hasMinimumRole(verified.role, options.requiredRole)) {

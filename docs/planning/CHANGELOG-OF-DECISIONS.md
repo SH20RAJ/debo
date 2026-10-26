@@ -1,3 +1,10 @@
+## 2026-10-26 — First-party API-key scope policy (reviewed base `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`)
+
+- Added a closed API-key scope allowlist, read-only default for newly created keys, explicit default-deny HTTP method/path authorization, and additive scope checks.
+- Carried API-key scopes into MCP dispatch, filtered tool discovery and enforced capability checks at execution. Removed write-capable MCP memory tools from discovery/dispatch, disabled destructive journal deletion, and removed unimplemented PATCH/destructive DELETE grants from OAuth route policy until approval/executor verification.
+- Added regression tests and updated security/API/MCP contracts. The implementation commit contains these changes and the current status/audit entry; its exact SHA is available from live GitHub commit metadata after the ref update.
+- Verification remains NOT VERIFIED: Bun is absent, local GitHub DNS fails, and no tests/typecheck/lint/build/integration/deployment result was produced.
+
 ## 2026-10-26 — Atomic first-party API-key rotation (reviewed base `3716b978b4616536a714365cb3922bec00878b93`)
 
 - Reviewed live `main` base `3716b978b4616536a714365cb3922bec00878b93`; the intervening commit since the prior API-key HTTP-boundary audit only isolated test module mocks and did not change rotation behavior.

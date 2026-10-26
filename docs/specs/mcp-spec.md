@@ -18,3 +18,11 @@ This document is normative. The Debo MCP server MUST conform to the pinned MCP s
 - Tool outputs containing user source material MUST be clearly delimited as untrusted source data before entering model context.
 - Tools MUST NOT return OAuth credentials, session tokens, API secrets, or other credential material.
 - Tool responses MUST conform to `docs/contracts/mcp.md`.
+
+## 3. API-key capability enforcement and destructive tools
+
+- An authenticated first-party API key MUST carry a validated, allowlisted scope set into MCP dispatch. Only `debo_search_memory`, `debo_recall`, `debo_get_memory`, and `debo_get_source` are currently enabled and require `memory.read`. Write-capable tools such as `debo_save_memory` and `debo_update_memory` MUST remain unavailable until the server-owned approval/executor lifecycle is verified; when re-enabled, they MUST require `memory.write` plus the applicable approval policy.
+- `read` and `write` are compatibility aliases for the corresponding memory scope only. Write MUST NOT imply read. Wildcards and unknown scope names MUST NOT grant access.
+- The server MUST filter `tools/list` by the caller's API-key scopes and MUST recheck the required scope at `tools/call`; hiding a tool from discovery is not authorization.
+- Tools without a reviewed scope mapping MUST be unavailable. Permanent memory deletion (`debo_forget_memory`) MUST NOT be advertised or executed until a server-owned approval record, atomic one-time consumption, and a safe executor are wired and verified.
+- Signed internal bearer contexts are still subject to canonical membership/role resolution. These API-key scope controls do not substitute for tenant-bound data queries or approval controls.

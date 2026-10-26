@@ -97,9 +97,9 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 
 - Key-list, create, update, rotate and revoke responses MUST use Cache-Control: no-store, Pragma: no-cache, and X-Content-Type-Options: nosniff because creation and rotation may carry one-time bearer credentials.
 - API-key mutation JSON MUST be bounded to 16 KiB of actual streamed bytes; missing or inaccurate Content-Length MUST NOT bypass the ceiling. Non-JSON bodies, malformed JSON, non-object bodies, unknown fields, invalid types, duplicate scopes and invalid expiry ranges MUST fail before database mutation.
-- Key names MUST be non-empty and at most 100 characters. Scope arrays MUST contain no more than 20 unique non-empty strings of at most 64 characters. expiresInDays, when present, MUST be an integer between 1 and 3650.
+- Key names MUST be non-empty and at most 100 characters. Scope arrays MUST contain no more than 20 unique values from the API-key allowlist (`read`, `write`, `memory.read`, `memory.write`); arbitrary scope names and `*` MUST be rejected. New keys default to `memory.read`. expiresInDays, when present, MUST be an integer between 1 and 3650.
 - Rotation MUST NOT execute when supplied JSON is malformed or fails validation. Authentication and required role checks MUST precede body parsing.
-- Unexpected database/service failures MUST return safe generic errors rather than raw internal exception messages. Atomic rotation is specified in section 11; a complete scope allowlist and end-to-end API-key capability verification remain separate audit items.
+- Unexpected database/service failures MUST return safe generic errors rather than raw internal exception messages. Atomic rotation is specified in section 11; the API-key scope allowlist and HTTP/MCP capability policies are specified in section 12 and `docs/specs/mcp-spec.md`.
 
 
 ## 11. First-party API key rotation atomicity
@@ -108,5 +108,16 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - The mutation MUST recheck canonical workspace ownership/current admin membership, the unchanged workspace plan, the active-key quota, and the target key's active/unexpired state. Disabled or expired keys MUST NOT be reactivated by rotation.
 - When expiresInDays is omitted, the replacement MUST retain the original absolute expires_at value. A caller-supplied expiry MUST be an integer between 1 and 3650 days.
 - The old key MUST be deleted only if the replacement can be inserted by the same atomic statement. A failed or ineligible rotation MUST leave the old row unchanged.
-- Rotation MUST preserve only a bounded JSON array of unique, non-empty string scopes. This validation is shape/size protection, not a complete scope allowlist or route-by-route capability policy.
+- Rotation MUST preserve only a bounded JSON array of unique scopes from the API-key allowlist. Unsupported legacy scope entries MUST cause rotation to fail until the key is updated to supported scopes. Route-by-route HTTP and MCP tool capability checks remain mandatory and are enforced separately.
 - Source-level tests do not prove PostgreSQL rollback, locking, quota races or concurrent rotation safety. Those require integration tests against PostgreSQL before production readiness can be claimed.
+
+## 12. First-party API-key resource authorization
+
+- New API-key creation and scope updates MUST use the allowlist `read`, `write`, `memory.read`, `memory.write`; wildcard and unknown scopes MUST be rejected. The default scope for a new key is read-only (`memory.read`).
+- API-key requests MUST pass a separate explicit HTTP method/path capability policy. The currently permitted routes are `POST /api/chat` and `POST /api/agent/ui-actions` with `memory.read`; `GET/HEAD /api/journal[/:id]` with `memory.read`; `POST /api/journal` and `PUT /api/journal/:id` with `memory.write`. `DELETE /api/journal/:id` MUST perform no mutation until an explicit approval path and verified deletion executor exist; after normal authentication, the handler returns HTTP 501. API-key/OAuth scope policies may reject the request earlier.
+- The compatibility alias `read` grants only `memory.read`; `write` grants only `memory.write`. Write MUST NOT imply read, and neither alias authorizes workspace administration, key management, OAuth client management, privacy export/purge, or any unclassified/future route.
+- Unclassified routes MUST reject first-party API keys before credential verification or handler dispatch. Role checks and current canonical membership remain additional requirements, never substitutes for scope checks.
+- MCP API-key sessions MUST use per-tool scope enforcement. Only read tools (search/recall/get/source) are currently enabled and require `memory.read`. Write-capable MCP tools, including save/update and permanent memory deletion, MUST remain unadvertised and undispatched until the server-owned approval lifecycle and a safe executor are wired and verified; when re-enabled, they MUST require `memory.write` plus the applicable approval policy.
+- Unknown legacy scope entries MUST grant no capability; malformed stored scope arrays MUST fail closed. API-key rotation MUST NOT carry unsupported scope names into a replacement key.
+- OAuth scope policy MUST also deny unimplemented `PATCH /api/journal/:id` and destructive `DELETE /api/journal/:id`; the authenticated session handler for deletion MUST return 501 without mutation until approval execution is verified.
+- The HTTP route policy does not establish production readiness by itself. MCP scope behavior, tenant isolation, database integration, and the repository-wide build/test gates require executable verification.

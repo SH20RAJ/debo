@@ -5,7 +5,7 @@ This document defines the primary REST and streaming route handlers implemented 
 ---
 
 ## 1. Authentication & Session Resolution
-All `/api/*` endpoints (except `/api/auth/*` and public health checks) require an active Better Auth session cookie, unforgeable first-party API key (`debo_live_...`), or a scoped OAuth bearer token (`debo_oat_...`) on explicitly allowlisted routes. OAuth tokens are not session-equivalent: a path + HTTP method scope policy is mandatory, and unclassified routes deny OAuth tokens by default. Identity resolution is strictly deterministic via `DeboAuthMiddleware`:
+Protected `/api/*` endpoints require an active Better Auth session cookie, an unforgeable first-party API key (`debo_live_...`) on explicitly allowlisted method/path + capability routes, or a scoped OAuth bearer token (`debo_oat_...`) on explicitly allowlisted resource routes. Public Better Auth/OAuth protocol endpoints and health checks are exceptions; `/api/auth/api-keys` is still protected. Neither OAuth tokens nor first-party API keys are session-equivalent: both use separate default-deny scope policies, and unclassified routes reject them. Identity resolution is strictly deterministic via `DeboAuthMiddleware`:
 - `ctx.userId: string`
 - `ctx.workspaceId: string`
 - `ctx.role: 'owner' | 'admin' | 'member' | 'guest'`
@@ -72,7 +72,8 @@ All `/api/*` endpoints (except `/api/auth/*` and public health checks) require a
 | `/api/chat` | `POST` | `memory:read` | Retrieval-only Ask Debo path; no action execution. |
 | `/api/journal` and `/api/journal/:id` | `GET`, `HEAD` | `memory:read` | Read existing journal records. |
 | `/api/journal` | `POST` | `memory:write` | Create a journal record. |
-| `/api/journal/:id` | `PUT`, `PATCH`, `DELETE` | `memory:write` | Update or delete a journal record. |
+| `/api/journal/:id` | `PUT` | `memory:write` | Update a journal record. |
+| `/api/journal/:id` | `DELETE` | None | OAuth tokens are denied by scope policy; session-authenticated requests return 501 without mutation until approval execution is verified. |
 
 All other routes reject OAuth bearer tokens until an explicit resource-scope mapping is reviewed and tested. The route policy is additive to any route-level `requiredScope` and does not alter session-cookie or first-party API-key authorization.
 
@@ -154,3 +155,19 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Creation and rotation may return the new plaintext key once. Listing, updating and revoking MUST NOT return plaintext key material. Internal service/database errors MUST NOT be exposed in response bodies.
 - Rotation MUST perform deletion of the active key and insertion of its replacement in one atomic SQL statement (or an equivalent proven transaction); if insertion fails, the old key MUST remain valid. The statement MUST recheck current admin/owner membership, workspace plan and active-key quota.
 - If expiresInDays is omitted, rotation MUST preserve the key's existing absolute expiry; it MUST NOT silently convert an expiring key into a non-expiring key. Explicit expiry MUST be an integer from 1 through 3650 days.
+
+## 9. First-party API-key resource scopes
+
+First-party API keys are not session-equivalent. The supported scopes are `read`, `write`, `memory.read`, and `memory.write`; `read` aliases `memory.read`, and `write` aliases `memory.write`. Wildcards and unknown scopes grant no capability. Newly created keys default to `memory.read`.
+
+| Route | Methods | Required API-key scope | API-key access |
+|---|---|---|---|
+| `/api/chat` | `POST` | `memory.read` | Allowed |
+| `/api/agent/ui-actions` | `POST` | `memory.read` | Allowed only for the route's registered safe handlers |
+| `/api/journal` and `/api/journal/:id` | `GET`, `HEAD` | `memory.read` | Allowed |
+| `/api/journal` | `POST` | `memory.write` | Allowed |
+| `/api/journal/:id` | `PUT` | `memory.write` | Allowed |
+| `/api/journal/:id` | `DELETE` | None | API-key requests are denied by scope policy; session-authenticated requests return 501 without mutation until approval execution is verified |
+| All other routes, including API-key management, workspace administration/switching, OAuth client management, privacy export/purge | Any | None | Denied by default |
+
+Role checks and canonical current workspace membership remain required. A write scope never implies read access. Unknown legacy scope entries grant nothing; malformed scope metadata fails closed. This table describes the implemented policy but is not a claim that automated verification has run.

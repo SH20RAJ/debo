@@ -41,7 +41,9 @@ describe('OAuth access-token route scope policy', () => {
     expect(getRequiredOAuthScopesForRequest(new Request('https://debo.test/api/journal/jrn_1', { method: 'PUT' })))
       .toEqual(['memory:write']);
     expect(getRequiredOAuthScopesForRequest(new Request('https://debo.test/api/journal/jrn_1', { method: 'DELETE' })))
-      .toEqual(['memory:write']);
+      .toBeNull();
+    expect(getRequiredOAuthScopesForRequest(new Request('https://debo.test/api/journal/jrn_1', { method: 'PATCH' })))
+      .toBeNull();
   });
 
   it('does not grant implicit OAuth access to unclassified routes or methods', () => {

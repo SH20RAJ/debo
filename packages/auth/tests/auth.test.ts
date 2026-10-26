@@ -232,7 +232,7 @@ describe('@debo/auth engine', () => {
     it('creates API key, returns secret once, and stores only SHA-256 hash', async () => {
       const res = await apiKeyService.createApiKey(
         { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
-        { name: 'CLI Tool Key', scopes: ['memory.read', 'source.upload'] },
+        { name: 'CLI Tool Key', scopes: ['memory.read', 'memory.write'] },
       );
 
       expect(res.secretKey).toMatch(/^debo_live_[0-9a-f]{48}$/);
@@ -240,13 +240,22 @@ describe('@debo/auth engine', () => {
       expect(res.keyRecord.name).toBe('CLI Tool Key');
       expect(res.keyRecord.workspaceId).toBe('wsp_main');
       expect(res.keyRecord.userId).toBe('usr_alice');
-      expect(res.keyRecord.scopes).toEqual(['memory.read', 'source.upload']);
+      expect(res.keyRecord.scopes).toEqual(['memory.read', 'memory.write']);
       expect(res.keyRecord.enabled).toBe(true);
 
       // Verify DB contains hashed key, NOT the plaintext secret
       const stored = apiKeysTable[0];
       expect(stored.key).not.toBe(res.secretKey);
       expect(stored.key).toBe(await sha256Hex(res.secretKey));
+    });
+
+    it('defaults newly created API keys to read-only memory access', async () => {
+      apiKeysTable.length = 0;
+      const res = await apiKeyService.createApiKey(
+        { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
+        { name: 'Read-only default' },
+      );
+      expect(res.keyRecord.scopes).toEqual(['memory.read']);
     });
 
     it('lists API keys for workspace without exposing secret keys', async () => {
@@ -277,7 +286,7 @@ describe('@debo/auth engine', () => {
         key: keyHash,
         referenceId: 'usr_alice',
         workspaceId: 'wsp_main',
-        scopes: ['memory.read', 'tools.execute'],
+        scopes: ['memory.read', 'memory.write'],
         enabled: true,
         rateLimitEnabled: true,
         rateLimitMax: 100,
@@ -387,11 +396,11 @@ describe('@debo/auth engine', () => {
       const updated = await apiKeyService.updateApiKey(
         { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
         'key_to_update',
-        { name: 'Renamed Production Key', scopes: ['memory.read', 'source.upload'] },
+        { name: 'Renamed Production Key', scopes: ['memory.read', 'memory.write'] },
       );
 
       expect(updated.name).toBe('Renamed Production Key');
-      expect(updated.scopes).toEqual(['memory.read', 'source.upload']);
+      expect(updated.scopes).toEqual(['memory.read', 'memory.write']);
     });
 
     it('rotates an active API key atomically and preserves its existing expiry by default', async () => {
@@ -406,7 +415,7 @@ describe('@debo/auth engine', () => {
         key: 'old_hash',
         referenceId: 'usr_alice',
         workspaceId: 'wsp_main',
-        scopes: ['memory.read', 'tools.execute'],
+        scopes: ['memory.read', 'memory.write'],
         enabled: true,
         rateLimitMax: 100,
         rateLimitTimeWindow: 60000,
@@ -437,7 +446,7 @@ describe('@debo/auth engine', () => {
           prefix: 'debo_live_',
           workspaceId: 'wsp_main',
           userId: 'usr_alice',
-          scopes: ['memory.read', 'tools.execute'],
+          scopes: ['memory.read', 'memory.write'],
           enabled: true,
           rateLimitMax: 60,
           rateLimitTimeWindow: 60000,
@@ -456,7 +465,7 @@ describe('@debo/auth engine', () => {
 
       expect(rotated.secretKey).toMatch(/^debo_live_[a-f0-9]{48}$/);
       expect(rotated.keyRecord.name).toBe('Cursor Key');
-      expect(rotated.keyRecord.scopes).toEqual(['memory.read', 'tools.execute']);
+      expect(rotated.keyRecord.scopes).toEqual(['memory.read', 'memory.write']);
       expect(rotated.keyRecord.expiresAt).toBe(existingExpiry.toISOString());
       expect(rotationExecutionCount).toBe(1);
       expect(apiKeysTable.find((key: any) => key.id === 'key_to_rotate')).toBeUndefined();
@@ -518,6 +527,7 @@ describe('@debo/auth engine', () => {
       expect(rotateMethod).toContain('INSERT INTO api_keys');
       expect(rotateMethod).toContain('k.enabled = true');
       expect(rotateMethod).toContain('k.expires_at > now()');
+      expect(rotateMethod).toContain("scope_item.value NOT IN ('read', 'write', 'memory.read', 'memory.write')");
       expect(rotateMethod).toContain('THEN d.expires_at');
       expect(rotateMethod).not.toContain('this.revokeApiKey(');
       expect(rotateMethod).not.toContain('this.createApiKey(');
@@ -636,7 +646,8 @@ describe('@debo/auth engine', () => {
 
       const mw = new DeboAuthMiddleware(mockDb);
 
-      const req = new Request('http://localhost/api/test', {
+      const req = new Request('http://localhost/api/chat', {
+        method: 'POST',
         headers: { 'x-api-key': rawSecret },
       });
 

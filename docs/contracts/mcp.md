@@ -65,3 +65,9 @@ This document defines the formal JSON Schema contracts for Debo's Model Context 
   }
 }
 ```
+
+## 3. Runtime tool capability boundary
+
+The server currently advertises only read-only tools with an explicit scope mapping. API keys need `memory.read` for search/recall/get-memory/get-source. Write-capable tools (save/update-memory) and permanent memory deletion are not advertised and are rejected by dispatch until the server-owned approval/executor lifecycle is verified; when re-enabled, they will require `memory.write` and the applicable approval policy. `read` and `write` are compatibility aliases only for their matching memory capability; wildcard and unknown scopes grant nothing. `tools/list` filters tools by scope, and `tools/call` plus the dispatcher independently enforce the boundary.
+
+The destructive `debo_forget_memory` operation is unavailable and is not advertised until server-owned approval issuance, atomic consumption and safe execution are implemented and verified. This contract records the current fail-closed behavior, not a production-readiness claim.

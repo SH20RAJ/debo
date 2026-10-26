@@ -1,24 +1,24 @@
-import { createMcpAuthResolver } from '@debo/auth';
+import { apiKeyScopeAllows, createMcpAuthResolver, normalizeStoredApiKeyScopes } from '@debo/auth';
+import type { McpAuthContext } from '@debo/auth';
 import { MemoryService } from '@debo/memory';
 import { R2StorageService } from '@debo/storage';
-import type { TenantContext } from '@debo/types';
 import { JSON_RPC_ERRORS, JsonRpcRequest, JsonRpcResponse, MCP_PROTOCOL_VERSION } from './protocol';
 import { MemoryRateLimiter } from './ratelimit';
-import { DEBO_MCP_TOOLS, ToolDispatcher } from './tools';
+import { DEBO_MCP_TOOLS, getRequiredMcpToolScope, ToolDispatcher } from './tools';
 import { DEBO_MCP_RESOURCES, DEBO_MCP_RESOURCE_TEMPLATES, resolveFrameResource } from './frames';
 
 export interface McpServerOptions {
   memoryService: MemoryService;
   storageService?: R2StorageService;
   rateLimiter?: MemoryRateLimiter;
-  authResolver?: (authHeader: string | null) => Promise<TenantContext | null>;
+  authResolver?: (authHeader: string | null) => Promise<McpAuthContext | null>;
   secret?: string;
 }
 
 export class DeboMcpServer {
   public readonly toolDispatcher: ToolDispatcher;
   public readonly rateLimiter: MemoryRateLimiter;
-  private readonly authResolver?: (authHeader: string | null) => Promise<TenantContext | null>;
+  private readonly authResolver?: (authHeader: string | null) => Promise<McpAuthContext | null>;
 
   constructor(options: McpServerOptions) {
     this.toolDispatcher = new ToolDispatcher(options.memoryService, options.storageService);
@@ -37,7 +37,7 @@ export class DeboMcpServer {
     }
   }
 
-  async handleMessage(message: JsonRpcRequest, context: TenantContext): Promise<JsonRpcResponse> {
+  async handleMessage(message: JsonRpcRequest, context: McpAuthContext): Promise<JsonRpcResponse> {
     const { id, method, params } = message;
 
     switch (method) {
@@ -70,19 +70,49 @@ export class DeboMcpServer {
       }
 
       case 'tools/list': {
+        const tools = DEBO_MCP_TOOLS.filter((tool) => {
+          const requiredScope = getRequiredMcpToolScope(tool.name);
+          if (!requiredScope) return false;
+          return (
+            context.apiKeyScopes === undefined ||
+            apiKeyScopeAllows(context.apiKeyScopes, requiredScope)
+          );
+        });
         return {
           jsonrpc: '2.0',
           id,
-          result: {
-            tools: DEBO_MCP_TOOLS,
-          },
+          result: { tools },
         };
       }
 
       case 'tools/call': {
         const toolName = String(params?.name || '');
-        const args = (params?.arguments as Record<string, unknown>) || {};
+        const requiredScope = getRequiredMcpToolScope(toolName);
+        if (!requiredScope) {
+          return {
+            jsonrpc: '2.0',
+            id,
+            error: {
+              code: JSON_RPC_ERRORS.FORBIDDEN,
+              message: 'This tool is unavailable until its capability and approval policy is implemented.',
+            },
+          };
+        }
+        if (
+          context.apiKeyScopes !== undefined &&
+          !apiKeyScopeAllows(context.apiKeyScopes, requiredScope)
+        ) {
+          return {
+            jsonrpc: '2.0',
+            id,
+            error: {
+              code: JSON_RPC_ERRORS.FORBIDDEN,
+              message: 'API key is missing the required tool scope.',
+            },
+          };
+        }
 
+        const args = (params?.arguments as Record<string, unknown>) || {};
         const callResult = await this.toolDispatcher.dispatch(context, toolName, args);
         return {
           jsonrpc: '2.0',
@@ -191,7 +221,7 @@ export class DeboMcpServer {
         if (req.method === 'POST') {
           // Authentication resolution
           const authHeader = req.headers.get('Authorization');
-          let context: TenantContext | null = null;
+          let context: McpAuthContext | null = null;
 
           if (this.authResolver) {
             context = await this.authResolver(authHeader);
@@ -215,6 +245,34 @@ export class DeboMcpServer {
                 headers: { 'Content-Type': 'application/json' },
               },
             );
+          }
+
+          // A custom auth resolver must not silently turn a first-party API key
+          // into an unscoped MCP identity.
+          const rawBearer = authHeader?.trim().replace(/^Bearer\s+/i, '');
+          if (rawBearer?.startsWith('debo_live_')) {
+            const scopes = normalizeStoredApiKeyScopes(context.apiKeyScopes);
+            if (scopes === null) {
+              return new Response(
+                JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: null,
+                  error: {
+                    code: JSON_RPC_ERRORS.FORBIDDEN,
+                    message: 'First-party API keys require a valid scoped MCP auth context.',
+                  },
+                }),
+                {
+                  status: 403,
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-store',
+                    'X-Content-Type-Options': 'nosniff',
+                  },
+                },
+              );
+            }
+            context = { ...context, apiKeyScopes: scopes };
           }
 
           // Rate limiting check

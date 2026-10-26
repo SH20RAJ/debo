@@ -1,6 +1,7 @@
+import { apiKeyScopeAllows } from '@debo/auth';
+import type { McpAuthContext } from '@debo/auth';
 import { MemoryService } from '@debo/memory';
 import { buildSourceStorageKey, R2StorageService } from '@debo/storage';
-import type { TenantContext } from '@debo/types';
 import { McpToolCallResult, McpToolDefinition } from './protocol';
 
 export function wrapUntrustedSource(content: string): string {
@@ -48,43 +49,6 @@ export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
     },
   },
   {
-    name: 'debo_save_memory',
-    description: "Ingests a new atomic fact into the user's private memory graph.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        content: { type: 'string', description: 'Factual assertion to remember.' },
-        source_id: { type: 'string', description: 'Optional associated source ID.' },
-        tags: { type: 'array', items: { type: 'string' }, description: 'Optional tags.' },
-      },
-      required: ['content'],
-    },
-  },
-  {
-    name: 'debo_update_memory',
-    description: 'Updates an existing memory record with new factual assertions or superseding information.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        memory_id: { type: 'string', description: 'The unique ID of the memory to update.' },
-        content: { type: 'string', description: 'The updated factual content.' },
-        tags: { type: 'array', items: { type: 'string' }, description: 'Updated tags.' },
-      },
-      required: ['memory_id', 'content'],
-    },
-  },
-  {
-    name: 'debo_forget_memory',
-    description: 'Permanently purges a memory record from the active and historical graph.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        memory_id: { type: 'string', description: 'Target memory to purge.' },
-      },
-      required: ['memory_id'],
-    },
-  },
-  {
     name: 'debo_get_source',
     description:
       'Retrieves source container metadata and a temporary pre-signed preview URL for an original document.',
@@ -102,6 +66,26 @@ export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
   },
 ];
 
+export type McpToolScope = 'memory.read' | 'memory.write';
+
+/** Closed per-tool capability map. Unclassified tools are unavailable by default. */
+export function getRequiredMcpToolScope(toolName: string): McpToolScope | null {
+  switch (toolName) {
+    case 'debo_search_memory':
+    case 'debo_recall':
+    case 'debo_get_memory':
+    case 'debo_get_source':
+      return 'memory.read';
+    // Write-capable memory mutations remain disabled until server-owned
+    // approval issuance, atomic consumption, and a safe executor are verified.
+    case 'debo_save_memory':
+    case 'debo_update_memory':
+    case 'debo_forget_memory':
+    default:
+      return null;
+  }
+}
+
 export class ToolDispatcher {
   constructor(
     private readonly memoryService: MemoryService,
@@ -109,10 +93,30 @@ export class ToolDispatcher {
   ) {}
 
   async dispatch(
-    context: TenantContext,
+    context: McpAuthContext,
     toolName: string,
     args: Record<string, unknown> = {},
   ): Promise<McpToolCallResult> {
+    const requiredScope = getRequiredMcpToolScope(toolName);
+    if (!requiredScope) {
+      return {
+        isError: true,
+        content: [{
+          type: 'text',
+          text: 'This tool is unavailable until its capability and approval policy is implemented.',
+        }],
+      };
+    }
+    if (
+      context.apiKeyScopes !== undefined &&
+      !apiKeyScopeAllows(context.apiKeyScopes, requiredScope)
+    ) {
+      return {
+        isError: true,
+        content: [{ type: 'text', text: 'API key is missing the required tool scope.' }],
+      };
+    }
+
     switch (toolName) {
       case 'debo_search_memory': {
         const query = String(args.query || '');
@@ -158,57 +162,32 @@ export class ToolDispatcher {
       }
 
       case 'debo_save_memory': {
-        const content = String(args.content || '');
-        const sourceId = args.source_id ? String(args.source_id) : undefined;
-        const tags = Array.isArray(args.tags) ? (args.tags as string[]) : undefined;
-
-        const memory = await this.memoryService.remember(context, {
-          content,
-          sourceId,
-          metadata: tags ? { tags } : undefined,
-        });
-
         return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ status: 'saved', memoryId: memory.id }),
-            },
-          ],
+          isError: true,
+          content: [{
+            type: 'text',
+            text: 'Memory writes are unavailable until the server-owned approval workflow is verified.',
+          }],
         };
       }
 
       case 'debo_update_memory': {
-        const memoryId = String(args.memory_id || '');
-        const content = String(args.content || '');
-        const tags = Array.isArray(args.tags) ? (args.tags as string[]) : undefined;
-
-        const updated = await this.memoryService.update(context, memoryId, {
-          content,
-          metadata: tags ? { tags } : undefined,
-        });
-
         return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ status: 'updated', memoryId: updated.id }),
-            },
-          ],
+          isError: true,
+          content: [{
+            type: 'text',
+            text: 'Memory updates are unavailable until the server-owned approval workflow is verified.',
+          }],
         };
       }
 
       case 'debo_forget_memory': {
-        const memoryId = String(args.memory_id || '');
-        const deleted = await this.memoryService.forget(context, memoryId);
-
         return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({ status: deleted ? 'forgotten' : 'not_found', memoryId }),
-            },
-          ],
+          isError: true,
+          content: [{
+            type: 'text',
+            text: 'Memory deletion is unavailable until the server-owned approval workflow is verified.',
+          }],
         };
       }
 

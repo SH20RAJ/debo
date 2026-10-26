@@ -10,6 +10,12 @@ import type { DeboDatabase } from '@debo/db';
 import { apiKeys, workspaceMembers, workspaces } from '@debo/db';
 import { sha256Hex } from './hash';
 import { assertPlanLimit, getPlanQuotas, type PlanType } from './plans';
+import {
+  apiKeyScopeAllows,
+  normalizeApiKeyScopeList,
+  normalizeStoredApiKeyScopes,
+  API_KEY_SCOPE_ALLOWLIST,
+} from './api-key-scope-policy';
 
 export interface CreateApiKeyInput {
   name: string;
@@ -134,6 +140,14 @@ export class DeboApiKeyService {
       throw new UnauthorizedError('TenantContext must include workspaceId and userId');
     }
 
+    const scopes =
+      input.scopes === undefined ? ['memory.read'] : normalizeApiKeyScopeList(input.scopes);
+    if (!scopes) {
+      throw new ForbiddenError(
+        `API key scopes must be unique supported values: ${API_KEY_SCOPE_ALLOWLIST.join(', ')}.`,
+      );
+    }
+
     // Verify workspace membership and get workspace plan
     const [workspace] = await this.db
       .select()
@@ -184,8 +198,6 @@ export class DeboApiKeyService {
 
     const keyId = createApiKeyId();
     const start = secretKey.substring(0, 16) + '...';
-    const scopes = input.scopes && input.scopes.length > 0 ? input.scopes : ['read', 'write'];
-
     const expiresAt = input.expiresInDays
       ? new Date(Date.now() + input.expiresInDays * 86400000)
       : null;
@@ -288,12 +300,20 @@ export class DeboApiKeyService {
       throw new UnauthorizedError('workspaceId is required');
     }
 
+    const normalizedScopes =
+      updates.scopes === undefined ? undefined : normalizeApiKeyScopeList(updates.scopes, true);
+    if (normalizedScopes === null) {
+      throw new ForbiddenError(
+        `API key scopes must be unique supported values: ${API_KEY_SCOPE_ALLOWLIST.join(', ')}.`,
+      );
+    }
+
     const setValues: any = { updatedAt: new Date() };
     if (updates.name !== undefined) setValues.name = updates.name.trim();
     if (updates.enabled !== undefined) setValues.enabled = updates.enabled;
-    if (updates.scopes !== undefined) {
-      setValues.scopes = updates.scopes;
-      setValues.permissions = JSON.stringify(updates.scopes);
+    if (normalizedScopes !== undefined) {
+      setValues.scopes = normalizedScopes;
+      setValues.permissions = JSON.stringify(normalizedScopes);
     }
 
     const [updated] = await this.db
@@ -441,6 +461,13 @@ export class DeboApiKeyService {
             GROUP BY scope_item.value
             HAVING count(*) > 1
           )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements_text(
+              CASE WHEN jsonb_typeof(k.scopes) = 'array' THEN k.scopes ELSE '[]'::jsonb END
+            ) AS scope_item(value)
+            WHERE scope_item.value NOT IN ('read', 'write', 'memory.read', 'memory.write')
+          )
         RETURNING k.name, k.scopes, k.workspace_id, k.expires_at
       ), inserted AS (
         INSERT INTO api_keys (
@@ -547,6 +574,16 @@ export class DeboApiKeyService {
       throw new UnauthorizedError('API key has expired');
     }
 
+    const scopes = normalizeStoredApiKeyScopes(keyRecord.scopes);
+    if (scopes === null) {
+      throw new ForbiddenError('API key has invalid scope metadata');
+    }
+    if (requiredScope && !apiKeyScopeAllows(scopes, requiredScope)) {
+      throw new ForbiddenError(
+        `API key missing required scope '${requiredScope}'. Granted: [${scopes.join(', ')}]`,
+      );
+    }
+
     // Rate limiting check
     const now = new Date();
     const windowStart = new Date(now.getTime() - keyRecord.rateLimitTimeWindow);
@@ -571,14 +608,6 @@ export class DeboApiKeyService {
         lastUsedAt: now,
       })
       .where(eq(apiKeys.id, keyRecord.id));
-
-    // Scope verification
-    const scopes = (keyRecord.scopes as string[]) || [];
-    if (requiredScope && !scopes.includes(requiredScope) && !scopes.includes('*')) {
-      throw new ForbiddenError(
-        `API key missing required scope '${requiredScope}'. Granted: [${scopes.join(', ')}]`,
-      );
-    }
 
     // Verify user is still an active member of the workspace
     const [member] = await this.db

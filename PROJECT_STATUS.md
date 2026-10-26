@@ -1,3 +1,17 @@
+## Current audit override — API-key capability enforcement across web and MCP (2026-10-26)
+
+- Reviewed live `main` base SHA: `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`; rechecked the branch ref and the latest commit diff before this change. The previous audit explicitly left the first-party API-key scope allowlist and route/tool capability enforcement open.
+- Added a canonical API-key scope allowlist (`read`, `write`, `memory.read`, `memory.write`). New keys default to `memory.read`; unknown/wildcard scopes are rejected for create/update, ignored as grants for legacy stored records, and cannot be carried through atomic rotation. Malformed scope metadata fails closed.
+- Added default-deny HTTP capability mapping for `POST /api/chat`, `POST /api/agent/ui-actions`, and implemented journal read/create/update methods. Unimplemented `PATCH` and destructive `DELETE /api/journal/:id` are denied to API-key/OAuth tokens; session-authenticated deletion returns 501 without mutation until approval execution is verified. API-key management, workspace administration/switching, OAuth client management, privacy export/purge, and unclassified/future HTTP routes now reject API-key credentials before verification/dispatch. Session-cookie and OAuth-token policies remain separate.
+- Carried verified API-key scopes into MCP auth context, filtered `tools/list`, and rechecked scopes at `tools/call` and inside the dispatcher. Only read tools requiring `memory.read` remain advertised; save/update/forget memory tools are removed from discovery and fail closed until approval/executor wiring is verified.
+- Added focused tests for scope allowlisting, legacy-scope filtering, route/method mapping, default-deny administrative routes, read/write separation, additive scopes, MCP per-tool enforcement and disabled destructive memory deletion. Tests are authored, NOT executed.
+- Documentation updated: `docs/specs/security-spec.md`, `docs/specs/mcp-spec.md`, `docs/contracts/http-api.md`, `docs/contracts/mcp.md`, this status ledger, the production audit report and decision changelog.
+- Verification environment rechecked: Node v22.16.0, Python 3.13.5, TypeScript 5.8.3; Bun remains unavailable. Local `git ls-remote` still fails because this environment cannot resolve github.com. The reviewed base SHA has no combined status checks; no current-head CI result can be claimed. Tests, typecheck, lint, build, Python tests, browser smoke tests, MCP integration tests, PostgreSQL integration and deployment remain NOT RUN.
+- Reviewed base SHA: `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`. Implementation and documentation are included in one cohesive main-branch commit; the resulting implementation SHA is available from the live GitHub commit metadata after the ref update.
+- Readiness remains **NOT VERIFIED**. MCP/API-key end-to-end tenant tests and the repository-wide build gates still need executable evidence; approval-ledger wiring, durable Neon checkpointing, model-backed reasoning/citation evaluation, complete cross-store privacy export/purge, quota-policy reconciliation and full auth/tenant audit remain release blockers.
+
+---
+
 ## Current audit override — atomic first-party API-key rotation (2026-10-26)
 
 - Rechecked live `main` at `3716b978b4616536a714365cb3922bec00878b93`. The only commit after the previously audited API-key HTTP boundary was a test-only module-mock isolation change; it did not address service-level rotation atomicity or expiry preservation.

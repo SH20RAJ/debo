@@ -6,6 +6,7 @@ export * from './hash';
 export * from './session';
 export * from './tokens';
 export * from './api-keys';
+export * from './api-key-scope-policy';
 export * from './resolver';
 export * from './plans';
 export * from './workspace';

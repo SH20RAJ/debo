@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/api-error';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
+import { isApiKeyScope } from '@debo/auth';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_NAME_LENGTH = 100;
@@ -123,6 +124,7 @@ function normalizeScopes(value: unknown, allowEmpty: boolean): string[] | undefi
   for (const scope of value) {
     if (
       typeof scope !== 'string' ||
+      !isApiKeyScope(scope) ||
       scope.length === 0 ||
       scope.length > MAX_SCOPE_LENGTH ||
       scope.trim() !== scope ||
@@ -175,7 +177,7 @@ export function parseApiKeyCreateInput(
   if (scopes === null) {
     return {
       ok: false,
-      error: 'scopes must contain 1-20 unique strings of at most 64 characters.',
+      error: 'scopes must contain 1-20 unique supported values: read, write, memory.read, memory.write.',
     };
   }
 
@@ -225,7 +227,7 @@ export function parseApiKeyUpdateInput(
     if (scopes === null || scopes === undefined) {
       return {
         ok: false,
-        error: 'scopes must be an array of at most 20 unique strings, each at most 64 characters.',
+        error: 'scopes must be an array of at most 20 unique supported values: read, write, memory.read, memory.write.',
       };
     }
     value.scopes = scopes;

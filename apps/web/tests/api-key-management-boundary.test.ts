@@ -116,7 +116,7 @@ function jsonRequest(
 function createBody(overrides: Record<string, unknown> = {}) {
   return JSON.stringify({
     name: 'CLI key',
-    scopes: ['memory.read', 'source.upload'],
+    scopes: ['memory.read', 'memory.write'],
     expiresInDays: 30,
     ...overrides,
   });
@@ -201,6 +201,11 @@ describe('first-party API key management boundary', () => {
       'https://web.debo.life/api/auth/api-keys',
       'POST',
       createBody({ scopes: ['memory.read', 'memory.read'] }),
+    ))).status).toBe(400);
+    expect((await createKey(jsonRequest(
+      'https://web.debo.life/api/auth/api-keys',
+      'POST',
+      createBody({ scopes: ['memory.read', 'workspace.delete'] }),
     ))).status).toBe(400);
     expect((await createKey(jsonRequest(
       'https://web.debo.life/api/auth/api-keys', 'POST', createBody({ name: 'x'.repeat(101) }),

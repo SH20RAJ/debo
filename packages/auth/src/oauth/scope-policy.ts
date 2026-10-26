@@ -21,7 +21,7 @@ export function getRequiredOAuthScopesForRequest(
       return method === 'POST' ? ['memory:read'] : null;
     }
 
-    // Journal operations are the only currently exposed CRUD memory resource.
+    // Journal reads, creation, and updates are the only currently exposed OAuth memory resource operations.
     if (/^\/api\/journal(?:\/[^/]+)?$/.test(path)) {
       const isCollection = path === '/api/journal';
 
@@ -31,7 +31,7 @@ export function getRequiredOAuthScopesForRequest(
       if (isCollection && method === 'POST') {
         return ['memory:write'];
       }
-      if (!isCollection && ['PUT', 'PATCH', 'DELETE'].includes(method)) {
+      if (!isCollection && method === 'PUT') {
         return ['memory:write'];
       }
     }

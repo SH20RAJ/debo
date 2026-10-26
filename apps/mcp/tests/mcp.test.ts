@@ -177,6 +177,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
               workspaceId: 'ws_api_key',
               userId: 'usr_api_key',
               role: 'owner',
+              scopes: ['memory.read'],
             },
           ],
           lookupCanonicalIdentity: async (candidate) =>
@@ -205,6 +206,112 @@ describe('Debo MCP Server (apps/mcp)', async () => {
       const body = await res.json();
       expect(body.result).toBeDefined();
     });
+  });
+
+  it('enforces per-tool API-key scopes and keeps unapproved memory deletion disabled', async () => {
+    const rawApiKey = 'debo_live_scope_readonly_123456';
+    const keyHash = await sha256Hex(rawApiKey);
+    const scopedServer = new DeboMcpServer({
+      memoryService,
+      authResolver: createMcpAuthResolver({
+        apiKeys: [{
+          keyHash,
+          workspaceId: 'ws_scoped',
+          userId: 'usr_scoped',
+          role: 'member',
+          scopes: ['memory.read'],
+        }],
+        lookupCanonicalIdentity: async (candidate) =>
+          candidate.workspaceId === 'ws_scoped' && candidate.userId === 'usr_scoped'
+            ? { ...candidate, role: 'member' }
+            : null,
+      }),
+    });
+    const scopedHandler = scopedServer.createHttpHandler();
+    const request = (method: string, params?: Record<string, unknown>) =>
+      new Request('http://localhost:8080/mcp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rawApiKey}`,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: method, method, ...(params ? { params } : {}) }),
+      });
+
+    const listed = await scopedHandler(request('tools/list'));
+    const listBody = await listed.json();
+    const toolNames = listBody.result.tools.map((tool: { name: string }) => tool.name);
+    expect(toolNames).toContain('debo_search_memory');
+    expect(toolNames).not.toContain('debo_save_memory');
+    expect(toolNames).not.toContain('debo_update_memory');
+    expect(toolNames).not.toContain('debo_forget_memory');
+
+    const deniedWrite = await scopedHandler(request('tools/call', {
+      name: 'debo_save_memory',
+      arguments: { content: 'must not be written with a read-only key' },
+    }));
+    expect((await deniedWrite.json()).error?.code).toBe(-32003);
+
+    const deniedPurge = await scopedHandler(request('tools/call', {
+      name: 'debo_forget_memory',
+      arguments: { memory_id: 'mem_sensitive' },
+    }));
+    expect((await deniedPurge.json()).error?.code).toBe(-32003);
+
+    const writeOnlyApiKey = 'debo_live_scope_writeonly_123456';
+    const writeOnlyHash = await sha256Hex(writeOnlyApiKey);
+    const writeOnlyServer = new DeboMcpServer({
+      memoryService,
+      authResolver: createMcpAuthResolver({
+        apiKeys: [{
+          keyHash: writeOnlyHash,
+          workspaceId: 'ws_write_only',
+          userId: 'usr_write_only',
+          role: 'member',
+          scopes: ['memory.write'],
+        }],
+        lookupCanonicalIdentity: async (candidate) =>
+          candidate.workspaceId === 'ws_write_only' && candidate.userId === 'usr_write_only'
+            ? { ...candidate, role: 'member' }
+            : null,
+      }),
+    });
+    const writeOnlyHandler = writeOnlyServer.createHttpHandler();
+    const deniedRead = await writeOnlyHandler(new Request('http://localhost:8080/mcp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${writeOnlyApiKey}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'write-only-read',
+        method: 'tools/call',
+        params: { name: 'debo_search_memory', arguments: { query: 'private data' } },
+      }),
+    }));
+    expect((await deniedRead.json()).error?.code).toBe(-32003);
+
+    const unscopedApiKeyServer = new DeboMcpServer({
+      memoryService,
+      authResolver: async () => ({
+        workspaceId: 'ws_unscoped',
+        userId: 'usr_unscoped',
+        role: 'member',
+      }),
+    });
+    const unscopedResponse = await unscopedApiKeyServer.createHttpHandler()(new Request(
+      'http://localhost:8080/mcp',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer debo_live_unscoped_123456',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 'unscoped', method: 'tools/list' }),
+      },
+    ));
+    expect(unscopedResponse.status).toBe(403);
   });
 
   it('executes official initialize handshake with 2026-07-28 protocol version', async () => {
@@ -255,13 +362,20 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     expect(toolNames).toContain('debo_search_memory');
     expect(toolNames).toContain('debo_recall');
     expect(toolNames).toContain('debo_get_memory');
-    expect(toolNames).toContain('debo_save_memory');
-    expect(toolNames).toContain('debo_forget_memory');
+    expect(toolNames).not.toContain('debo_save_memory');
+    expect(toolNames).not.toContain('debo_update_memory');
+    expect(toolNames).not.toContain('debo_forget_memory');
     expect(toolNames).toContain('debo_get_source');
   });
 
-  it('calls debo_save_memory and debo_search_memory with untrusted source delimiters', async () => {
-    // 1. Save memory
+  it('blocks MCP writes until approval and preserves untrusted source delimiters and tenant isolation', async () => {
+    // Seed a tenant-scoped record directly; MCP write tools remain disabled.
+    await memoryService.remember(
+      { workspaceId: 'ws_100', userId: 'usr_100', role: 'member' },
+      { content: 'Debo personal AI OS supports Streamable HTTP MCP transport.' },
+    );
+
+    // 1. Write attempts are rejected before dispatch
     const saveReq = new Request('http://localhost:8080/mcp', {
       method: 'POST',
       headers: {
@@ -284,7 +398,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     const saveRes = await handler(saveReq);
     expect(saveRes.status).toBe(200);
     const saveBody = await saveRes.json();
-    expect(saveBody.result.content[0]?.text).toContain('saved');
+    expect(saveBody.error?.code).toBe(-32003);
 
     // 2. Search memory
     const searchReq = new Request('http://localhost:8080/mcp', {

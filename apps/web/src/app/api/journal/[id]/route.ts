@@ -63,19 +63,29 @@ export async function PUT(request: Request, context: RouteContext) {
   }
 }
 
-export async function DELETE(request: Request, context: RouteContext) {
+export async function DELETE(request: Request) {
   try {
-    const tenantCtx = await resolveTenantContext(request);
-    const { id } = await context.params;
-    const repo = getJournalRepository();
-    const success = await repo.deleteEntry(tenantCtx, id);
-
-    if (!success) {
-      return NextResponse.json({ error: 'Entry not found or already deleted' }, { status: 404 });
-    }
-
-    return NextResponse.json({ success: true, id });
+    // Authenticate before revealing that destructive deletion is disabled.
+    await resolveTenantContext(request);
+    return NextResponse.json(
+      {
+        success: false,
+        status: 'unavailable',
+        code: 'JOURNAL_DELETE_UNAVAILABLE',
+        error: 'Journal deletion is disabled until explicit approval and a verified deletion executor are available.',
+      },
+      {
+        status: 501,
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      },
+    );
   } catch (error) {
-    return apiErrorResponse(error, 'Failed to delete journal entry');
+    const response = apiErrorResponse(error, 'Failed to delete journal entry');
+    response.headers.set('Cache-Control', 'no-store');
+    response.headers.set('X-Content-Type-Options', 'nosniff');
+    return response;
   }
 }

@@ -3,11 +3,18 @@ import { and, eq } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { workspaceMembers } from '@debo/db';
 import { DeboApiKeyService } from './api-keys';
+import { normalizeStoredApiKeyScopes } from './api-key-scope-policy';
 import { sha256Hex, timingSafeEqualStrings } from './hash';
 import { verifySignedToken } from './tokens';
 
+export interface McpAuthContext extends TenantContext {
+  /** Present only for first-party API-key credentials; undefined means a non-API-key credential. */
+  apiKeyScopes?: string[];
+}
+
 export interface McpAuthApiKeyRecord {
   keyHash: string;
+  scopes?: string[];
   workspaceId: string;
   userId: string;
   role?: string;
@@ -103,7 +110,7 @@ export function createMcpAuthResolver(options: McpAuthResolverOptions) {
     return null;
   };
 
-  return async (authHeader: string | null): Promise<TenantContext | null> => {
+  return async (authHeader: string | null): Promise<McpAuthContext | null> => {
     if (!authHeader) {
       return null;
     }
@@ -129,10 +136,13 @@ export function createMcpAuthResolver(options: McpAuthResolverOptions) {
     if (apiKeyService && rawToken.startsWith('debo_live_')) {
       try {
         const verified = await apiKeyService.verifyApiKey(rawToken);
+        const scopes = normalizeStoredApiKeyScopes(verified.scopes);
+        if (!scopes) return null;
         return {
           workspaceId: verified.workspaceId,
           userId: verified.userId,
           role: verified.role,
+          apiKeyScopes: scopes,
         };
       } catch {
         return null;
@@ -150,8 +160,9 @@ export function createMcpAuthResolver(options: McpAuthResolverOptions) {
           role: isTenantRole(match.role) ? match.role : 'member',
         };
         const canonical = await resolveCanonicalIdentity(candidate);
-        if (canonical) {
-          return canonical;
+        const scopes = normalizeStoredApiKeyScopes(match.scopes ?? []);
+        if (canonical && scopes) {
+          return { ...canonical, apiKeyScopes: scopes };
         }
       }
     }
@@ -162,7 +173,7 @@ export function createMcpAuthResolver(options: McpAuthResolverOptions) {
       if (candidate) {
         const canonical = await resolveCanonicalIdentity(candidate);
         if (canonical) {
-          return canonical;
+          return { ...canonical, apiKeyScopes: [] };
         }
       }
     }
@@ -172,7 +183,9 @@ export function createMcpAuthResolver(options: McpAuthResolverOptions) {
       if (candidate) {
         const canonical = await resolveCanonicalIdentity(candidate);
         if (canonical) {
-          return canonical;
+          return rawToken.startsWith('debo_live_')
+            ? { ...canonical, apiKeyScopes: [] }
+            : canonical;
         }
       }
     }

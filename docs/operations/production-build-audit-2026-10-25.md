@@ -1,3 +1,16 @@
+## Current audit override — API-key capability enforcement across web and MCP (2026-10-26)
+
+- Reviewed live `main` base SHA `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`; inspected its latest diff and rechecked the branch ref before preparing this change.
+- Finding: first-party API-key scopes were accepted as arbitrary strings, `*` acted as a universal wildcard in service-level verification, and the web auth middleware verified a scope only when a caller explicitly supplied one. Consequently, API keys could authenticate to unclassified routes, including API-key management, workspace administration, OAuth client management and privacy endpoints. MCP authenticated API keys without carrying scopes into tool dispatch; the destructive memory-forget tool executed without its required server-owned approval path.
+- Change: added a closed scope allowlist; read-only default for new keys; default-deny method/path policy for first-party API-key HTTP requests; additive route-level scope checks; unsupported legacy scope filtering; rotation rejection for unsupported scope names; MCP scope propagation, tool-list filtering and call-time capability checks; removed all write-capable MCP memory tools from discovery/dispatch pending approval wiring; disabled journal deletion; and removed unimplemented PATCH/destructive DELETE grants from the OAuth route policy.
+- Compatibility: `read` and `write` remain aliases for `memory.read` and `memory.write` only. Write never implies read. All session-cookie and OAuth-token handling remains on its existing separate paths. No tenant or role checks were weakened.
+- Focused regression tests were added/updated for HTTP scope mapping, administrative-route denial, scope validation, legacy-scope behavior, MCP per-tool read/write separation, and disabled memory deletion. They have NOT been executed.
+- Reviewed base SHA: `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`. The code, tests, normative contracts, status ledger and this audit entry are included in the same cohesive main-branch commit; its exact resulting SHA is available from GitHub commit metadata after the ref update.
+- Verification evidence: Node v22.16.0, Python 3.13.5, global TypeScript 5.8.3; Bun absent. Local GitHub DNS resolution fails. The reviewed base commit reports zero combined status checks. Tests, typecheck, lint, build, Python tests, browser/MCP smoke tests, PostgreSQL integration and deployment were NOT run. No CI success or runtime correctness is inferred from source edits.
+- Readiness remains **NOT VERIFIED**. Outstanding release blockers include live PostgreSQL tests and migration evidence, server-owned approval/executor wiring, durable tenant-bound Neon LangGraph checkpointing, model-backed reasoning/citation evaluations, complete cross-store privacy export/purge, billing quota/ADR reconciliation and end-to-end auth/tenant verification.
+
+---
+
 ## Current audit override — atomic first-party API-key rotation (2026-10-26)
 
 - Reviewed live `main` base `3716b978b4616536a714365cb3922bec00878b93`; the intervening commit since the prior API-key HTTP-boundary audit only isolated test module mocks and did not change rotation behavior.
