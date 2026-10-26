@@ -359,3 +359,4 @@ export class DeboMcpServer {
       return privateJsonResponse({ error: 'Not found' }, 404);
     };
   }
+}

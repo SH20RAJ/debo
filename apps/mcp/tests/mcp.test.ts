@@ -560,7 +560,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     expect(citationRes.status).toBe(200);
     const citationBody = await citationRes.json();
     const citationHtml = citationBody.result.contents[0]?.text;
-    expect(citationHtml).toContain('Source Grounding Inspector');
+    expect(citationHtml).toContain('Source Excerpt Preview');
     expect(citationHtml).toContain('Unverified preview');
     expect(citationHtml).toContain('Report.pdf');
 
@@ -609,7 +609,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     expect(approvalRes.status).toBe(200);
     const approvalBody = await approvalRes.json();
     const approvalHtml = approvalBody.result.contents[0]?.text;
-    expect(approvalHtml).toContain('Action Approval Required');
+    expect(approvalHtml).toContain('Approval preview');
     expect(approvalHtml).toContain('TIER_3_DESTRUCTIVE');
     expect(approvalHtml).toContain('act_123');
     expect(approvalHtml).toContain('disabled');
