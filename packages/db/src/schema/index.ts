@@ -7,3 +7,4 @@ export * from './audit';
 export * from './auth';
 export * from './journal';
 export * from './oauth';
+export * from './agent-checkpoints';
