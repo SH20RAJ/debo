@@ -31,7 +31,7 @@ As of **26 October 2026**, the project is in **Production Build / Post-Phase-16 
 | Monorepo, apps, shared packages | Source present; current build not verified |
 | Authentication and workspace scoping | Implemented paths exist; end-to-end security evidence incomplete |
 | Journal, source, and memory workflows | Partial implementation; provider and lifecycle behavior needs end-to-end verification |
-| Agent graph and chat streaming | Source present; production reasoning and checkpoint durability incomplete |
+| Agent graph and chat streaming | Source present; model-backed reasoning and verified durable checkpoint release gates remain open |
 | MCP and integrations | Architecture and code present; deployment and real-provider behavior must be verified |
 | Human approval and action execution | Fail-closed safeguards exist; complete durable approval-to-execution path is not ready |
 | Generated UI | Debo-owned renderer is opt-in; official OpenUI integration is not accepted |
@@ -44,9 +44,14 @@ See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the latest audit record and [the 
 
 **My current planning estimate is about 65% of the intended implementation scope, but only about 35–40% of production readiness.** These are reasoned estimates, not measured test coverage or an objectively calculated project metric.
 
-The implementation estimate reflects that the monorepo, core application paths, architecture, integrations, and multiple security controls already exist. The lower production-readiness estimate reflects missing or unverified critical paths: durable tenant-bound LangGraph checkpointing, complete approval issuance/consumption and idempotent real executors, model-backed reasoning and citation evaluations, cross-store privacy export/purge, and reproducible CI/build/deployment evidence.
+The implementation estimate reflects that the monorepo, core application paths, architecture, integrations, and multiple security controls already exist. A tenant-scoped Neon state-snapshot adapter and migration have now been authored and wired to chat, but they have not been applied or integration-tested against Neon and do not yet establish native LangGraph saver or atomic whole-graph semantics. The remaining production-readiness gaps include verified durable checkpointing, complete approval issuance/consumption and idempotent real executors, model-backed reasoning and citation evaluations, cross-store privacy export/purge, and reproducible CI/build/deployment evidence.
 
 A feature should count as complete for release only when its behavior is implemented, authorized, tested, and verified in the target environment—not merely documented or committed.
+
+
+### Checkpoint persistence status
+
+Debo now contains a tenant-scoped Neon state-snapshot adapter, schema, and migration, and `POST /api/chat` selects it when `DATABASE_URL` points to Neon. Production fails closed rather than falling back to in-memory checkpoints. This is a meaningful implementation step, but the migration has not been applied and restart, concurrency, cross-tenant, and end-to-end behavior remain unverified; it is not yet a claim of native LangGraph checkpoint-saver support or atomic whole-graph transactions. See [the audit record](PROJECT_STATUS.md) and [release checklist](docs/operations/production-completion-checklist.md).
 
 ## Architecture at a glance
 

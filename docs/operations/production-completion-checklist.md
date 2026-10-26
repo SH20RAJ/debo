@@ -1,3 +1,12 @@
+## Current audit override — Neon checkpoint persistence (2026-10-27)
+
+- Source implementation and migration were committed in [`f5b8e42`](https://github.com/SH20RAJ/debo/commit/f5b8e42c83b90eaf232666a71235d29e29aa9e90), [`1a75d0d`](https://github.com/SH20RAJ/debo/commit/1a75d0d0db877db3c1b9a591c220878be33ecfcd) and [`8ccd37b`](https://github.com/SH20RAJ/debo/commit/8ccd37b5e6fbd043b684604083849cecf11e1a20).
+- A tenant-scoped append-only Neon snapshot adapter now exists and the chat route selects it when `DATABASE_URL` is a valid Neon connection. Production fails closed if it is not configured.
+- This is Debo's own per-node state snapshot adapter, **not yet a verified native LangGraph saver or atomic whole-graph transaction**.
+- Migration application, persistence/restart/concurrency/cross-tenant integration tests, Bun test suites, typecheck, lint, full build, Python tests, browser tests, CI, and deployment remain **NOT RUN**. The P0 durable-checkpoint verification gate stays unchecked.
+
+---
+
 ## Current audit override — API-key service boundary and source offset correction (2026-10-27)
 
 - Implementation commits: [`07ee6280411229723ba0a907be8157b119a0f3b9`](https://github.com/SH20RAJ/debo/commit/07ee6280411229723ba0a907be8157b119a0f3b9), [`14e4fde93a8d2c0fdfa99ebebafd65b51157026d`](https://github.com/SH20RAJ/debo/commit/14e4fde93a8d2c0fdfa99ebebafd65b51157026d).

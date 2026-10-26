@@ -1,3 +1,13 @@
+## Current audit override — durable tenant-scoped agent snapshots added (2026-10-27)
+
+- Schema/migration commit: [`f5b8e42c83b90eaf232666a71235d29e29aa9e90`](https://github.com/SH20RAJ/debo/commit/f5b8e42c83b90eaf232666a71235d29e29aa9e90). Adapter commit: [`1a75d0d0db877db3c1b9a591c220878be33ecfcd`](https://github.com/SH20RAJ/debo/commit/1a75d0d0db877db3c1b9a591c220878be33ecfcd). Chat wiring and configuration test commit: [`8ccd37b5e6fbd043b684604083849cecf11e1a20`](https://github.com/SH20RAJ/debo/commit/8ccd37b5e6fbd043b684604083849cecf11e1a20).
+- Added `agent_threads` and `agent_checkpoints` schema/migration with immutable thread-to-workspace/user binding, scoped indexes and composite foreign-key enforcement; added a Neon-backed append-only state-snapshot adapter that rechecks membership and scopes reads to workspace/user/thread.
+- `POST /api/chat` selects the Neon adapter only when `DATABASE_URL` is a valid Neon-hosted PostgreSQL URL. Production now fails closed instead of using the process-local memory checkpointer when that durable adapter is not configured. The adapter is Debo's per-node state snapshot store; **this is not a claim that a native LangGraph `BaseCheckpointSaver` or transactionally atomic whole-graph checkpointing has been completed**.
+- **Not yet verified:** migration has not been applied to a real Neon database; adapter membership, concurrency, restart/recovery and cross-tenant integration tests have not been run. Bun tests, typecheck, lint, all-workspace build, Python tests, authenticated browser tests, full CI, and deployment smoke tests remain **NOT RUN**. No live database was contacted and nothing was deployed.
+- Production readiness remains **NOT VERIFIED**. Keep the release checklist gate open until migrations and test gates pass against a controlled database and deployed environment.
+
+---
+
 ## Current audit override — API-key mutation authorization and Unicode citation spans (2026-10-27)
 
 - Reviewed live `main` base `c4f8170d17f9fd15306aaca23bf01101fd8d3374`; implementation commit: [`07ee6280411229723ba0a907be8157b119a0f3b9`](https://github.com/SH20RAJ/debo/commit/07ee6280411229723ba0a907be8157b119a0f3b9).
