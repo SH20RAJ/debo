@@ -44,6 +44,33 @@ describe('agent citation gate fails closed when a claim is not the quoted source
     expect(result.citations[0]?.verified).toBe(true);
   });
 
+  it('withholds free-form uncited prose instead of treating it as verified', async () => {
+    const state = {
+      ...createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'When was it?' }),
+      retrievedChunks: [],
+      citations: [],
+      finalResponse: 'The meeting happened on Friday.',
+    };
+
+    const result = await validateNode(state);
+    expect(result.finalResponse).toContain('withholding it');
+    expect(result.citations).toEqual([]);
+  });
+
+  it('preserves an allowlisted no-result response without citations', async () => {
+    const state = {
+      ...createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'What happened?' }),
+      retrievedChunks: [],
+      citations: [],
+      finalResponse: 'No relevant saved memories found.',
+    };
+
+    const result = await validateNode(state);
+    expect(result.finalResponse).toBe('No relevant saved memories found.');
+    expect(result.citations).toEqual([]);
+    expect(result.disclaimerAppended).toBe(false);
+  });
+
   it('withholds a response with a citation marker that does not resolve to a retrieved chunk', async () => {
     const state = {
       ...createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'What happened?' }),

@@ -12,6 +12,15 @@ const ALLOWED_SOURCE_INTROS = [
   "Looking back at what you've saved:",
 ] as const;
 
+const ALLOWED_UNCITED_RESPONSES = new Set([
+  "I couldn't find a relevant memory for this yet. Try another phrasing or save a note first.",
+  'No relevant saved memories found.',
+  'No matching records were retrieved from your saved context.',
+  "I couldn't find anything matching in your notes yet.",
+  "I don't see a matching memory in what you've saved so far.",
+  'This action is unavailable until Debo has durable server-owned approval records, atomic one-time consumption, and a real idempotent executor. No action was executed.',
+]);
+
 function isCanonicalExcerptResponse(
   response: string,
   chunkIds: string[],
@@ -57,14 +66,27 @@ export async function validateNode(state: AgentState): Promise<Partial<AgentStat
     foundChunkIds.push(match[1]!);
   }
 
-  if (
-    foundChunkIds.length === 0 &&
-    (state.citations.length > 0 || state.finalResponse.includes('[^'))
-  ) {
+  if (foundChunkIds.length === 0) {
+    const response = state.finalResponse.trim();
+    if (
+      state.citations.length > 0 ||
+      response.includes('[^') ||
+      !ALLOWED_UNCITED_RESPONSES.has(response)
+    ) {
+      return {
+        finalResponse: UNVERIFIED_ANSWER,
+        citations: [],
+        disclaimerAppended: true,
+        stepCount: state.stepCount + 1,
+      };
+    }
+
+    // No-citation responses are limited to reviewed no-result/action-unavailable
+    // templates. Free-form uncited prose is not treated as verified fact.
     return {
-      finalResponse: UNVERIFIED_ANSWER,
+      finalResponse: response,
       citations: [],
-      disclaimerAppended: true,
+      disclaimerAppended: state.disclaimerAppended,
       stepCount: state.stepCount + 1,
     };
   }
