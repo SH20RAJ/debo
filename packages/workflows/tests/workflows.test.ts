@@ -368,6 +368,76 @@ describe('@debo/workflows engine', () => {
     expect(executions).toBe(0);
   });
 
+  it('rejects array getters in workflow inputs without invoking them', async () => {
+    const executor = new TaskExecutor();
+    let executions = 0;
+    let getterCalls = 0;
+    executor.registerTask({
+      id: 'input.array-accessor',
+      run: async () => {
+        executions += 1;
+        return 'must not run';
+      },
+    });
+
+    const hostile: unknown[] = [];
+    Object.defineProperty(hostile, '0', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterCalls += 1;
+        return 'unexpected';
+      },
+    });
+    hostile.length = 1;
+
+    await expect(executor.execute({
+      taskId: 'input.array-accessor',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'array_accessor_key',
+      input: hostile,
+    })).rejects.toThrow(ValidationError);
+    expect(getterCalls).toBe(0);
+    expect(executions).toBe(0);
+  });
+
+  it('detaches task inputs and cached outputs from caller-owned object references', async () => {
+    const executor = new TaskExecutor();
+    let executions = 0;
+    executor.registerTask({
+      id: 'snapshot.detachment',
+      run: async (_ctx: TaskContext, input: { nested: { value: number } }) => {
+        executions += 1;
+        input.nested.value += 1;
+        return { nested: { value: input.nested.value } };
+      },
+    });
+
+    const callerInput = { nested: { value: 1 } };
+    const first = await executor.execute({
+      taskId: 'snapshot.detachment',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'snapshot_detachment_key',
+      input: callerInput,
+    });
+    expect(callerInput.nested.value).toBe(1);
+    expect(first.nested.value).toBe(2);
+
+    first.nested.value = 99;
+    const record = executor.getRunRecord('snapshot_detachment_key');
+    expect((record?.output as { nested: { value: number } }).nested.value).toBe(2);
+    (record?.output as { nested: { value: number } }).nested.value = 88;
+
+    const replay = await executor.execute({
+      taskId: 'snapshot.detachment',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'snapshot_detachment_key',
+      input: { nested: { value: 1 } },
+    });
+    expect(replay.nested.value).toBe(2);
+    expect(executions).toBe(1);
+  });
+
   it('does not replay a terminal failed run with stale process-local step results', async () => {
     const executor = new TaskExecutor();
     let executions = 0;

@@ -93,8 +93,12 @@ function canonicalizeWorkflowInput(
       if (!Object.prototype.hasOwnProperty.call(value, index)) {
         throw new ValidationError('Sparse workflow input arrays are not supported.');
       }
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+        throw new ValidationError('Workflow input array accessors are not supported.');
+      }
       if (index > 0) items.push(accountCanonicalFragment(',', budget));
-      items.push(canonicalizeWorkflowInput(value[index], ancestors, budget, depth + 1));
+      items.push(canonicalizeWorkflowInput(descriptor.value, ancestors, budget, depth + 1));
     }
     items.push(accountCanonicalFragment(']', budget));
     ancestors.delete(value);
@@ -175,6 +179,31 @@ export function cloneBoundedJsonRecord(value: unknown): Record<string, unknown> 
   return cloned as Record<string, unknown>;
 }
 
+/**
+ * Clone any strict JSON-compatible workflow value without invoking getters or
+ * toJSON hooks. A top-level undefined is allowed for void tasks; undefined
+ * nested inside arrays/objects is rejected because it cannot be persisted as JSON.
+ */
+export function cloneBoundedJsonValue<T>(value: T): T {
+  if (value === undefined) return value;
+  const canonical = canonicalizeWorkflowInput(value, new Set<object>(), { nodes: 0, bytes: 0 });
+  let cloned: unknown;
+  try {
+    cloned = JSON.parse(canonical) as unknown;
+  } catch {
+    throw new ValidationError('Workflow value must contain only strict JSON-compatible values.');
+  }
+  return cloned as T;
+}
+
+function cloneStepResults(value: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    result[key] = cloneBoundedJsonValue(entry);
+  }
+  return result;
+}
+
 export interface TaskRunRecord<TOutput = unknown> {
   runId: string;
   taskId: string;
@@ -250,7 +279,10 @@ export class TaskExecutor {
       );
     }
 
-    const inputHash = hashWorkflowInput(params.input);
+    // Hash and execute the same detached snapshot so caller mutation cannot
+    // change the effective task input after the idempotency key is bound.
+    const inputSnapshot = cloneBoundedJsonValue(params.input) as TInput;
+    const inputHash = hashWorkflowInput(inputSnapshot);
     const existing = this.runs.get(params.idempotencyKey);
     if (existing) {
       if (existing.workspaceId !== params.workspaceId) {
@@ -266,7 +298,7 @@ export class TaskExecutor {
         );
       }
       if (existing.status === 'COMPLETED') {
-        return existing.output as TOutput;
+        return cloneBoundedJsonValue(existing.output) as TOutput;
       }
       if (existing.status === 'RUNNING') {
         throw new TaskExecutionError(
@@ -314,11 +346,12 @@ export class TaskExecutor {
       idempotencyKey: params.idempotencyKey,
       runStep: async <R>(stepName: string, fn: () => Promise<R>): Promise<R> => {
         if (stepName in runRecord.stepResults) {
-          return runRecord.stepResults[stepName] as R;
+          return cloneBoundedJsonValue(runRecord.stepResults[stepName]) as R;
         }
         const res = await fn();
-        runRecord.stepResults[stepName] = res;
-        return res;
+        const snapshot = cloneBoundedJsonValue(res);
+        runRecord.stepResults[stepName] = snapshot;
+        return cloneBoundedJsonValue(snapshot) as R;
       },
       registerCompensation: (fn: CompensationFunction) => {
         compensations.push(fn);
@@ -336,13 +369,17 @@ export class TaskExecutor {
       compensations.length = 0; // Clear per-attempt compensations before retry
 
       try {
-        const result = (await task.run(ctx, params.input)) as TOutput;
+        const result = (await task.run(ctx, inputSnapshot)) as TOutput;
+        const snapshot = cloneBoundedJsonValue(result);
         runRecord.status = 'COMPLETED';
-        runRecord.output = result;
+        runRecord.output = snapshot;
         runRecord.updatedAt = new Date().toISOString();
-        return result;
+        return cloneBoundedJsonValue(snapshot) as TOutput;
       } catch (err) {
         lastError = err;
+        // Serialization/validation failures are deterministic, not transient.
+        // Retrying after a step side effect failed to snapshot could duplicate it.
+        if (err instanceof ValidationError) break;
         if (attempt < policy.maxAttempts) {
           const delay = Math.min(
             policy.initialIntervalMs * Math.pow(policy.backoffFactor, attempt - 1),
@@ -379,6 +416,12 @@ export class TaskExecutor {
   }
 
   getRunRecord(idempotencyKey: string): TaskRunRecord | undefined {
-    return this.runs.get(idempotencyKey);
+    const record = this.runs.get(idempotencyKey);
+    if (!record) return undefined;
+    return {
+      ...record,
+      output: cloneBoundedJsonValue(record.output),
+      stepResults: cloneStepResults(record.stepResults),
+    };
   }
 }
