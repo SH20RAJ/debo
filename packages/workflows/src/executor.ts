@@ -146,6 +146,35 @@ function hashWorkflowInput(input: unknown): string {
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
+/**
+ * Make a defensive clone of a plain JSON record without invoking accessors or
+ * toJSON hooks. The same canonicalization bounds used for idempotency fingerprints
+ * apply here so long-lived scheduler state cannot retain caller-owned references.
+ */
+export function cloneBoundedJsonRecord(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ValidationError('Workflow payload must be a plain JSON object.');
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new ValidationError('Workflow payload must be a plain JSON object.');
+  }
+
+  const canonical = canonicalizeWorkflowInput(value, new Set<object>(), { nodes: 0, bytes: 0 });
+  let cloned: unknown;
+  try {
+    cloned = JSON.parse(canonical) as unknown;
+  } catch {
+    throw new ValidationError('Workflow payload must contain only strict JSON-compatible values.');
+  }
+
+  if (cloned === null || typeof cloned !== 'object' || Array.isArray(cloned)) {
+    throw new ValidationError('Workflow payload must be a plain JSON object.');
+  }
+  return cloned as Record<string, unknown>;
+}
+
 export interface TaskRunRecord<TOutput = unknown> {
   runId: string;
   taskId: string;

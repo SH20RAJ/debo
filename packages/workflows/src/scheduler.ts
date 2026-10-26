@@ -1,10 +1,13 @@
 import { schedules } from '@trigger.dev/sdk';
 import {
+  DeboError,
   ForbiddenError,
   TenantContext,
   TenantMismatchError,
   UnauthorizedError,
+  ValidationError,
 } from '@debo/types';
+import { cloneBoundedJsonRecord } from './executor';
 
 export type ScheduleStatus = 'active' | 'paused' | 'cancelled';
 
@@ -30,6 +33,13 @@ export interface CreateScheduleParams {
   maxRecursionDepth?: number;
 }
 
+function copySchedule(schedule: DeboSchedule): DeboSchedule {
+  return {
+    ...schedule,
+    payload: cloneBoundedJsonRecord(schedule.payload),
+  };
+}
+
 export const MAX_ALLOWED_RECURSION_DEPTH = 5;
 export const DEFAULT_MAX_RECURSION_DEPTH = 3;
 
@@ -52,18 +62,22 @@ export function validateCronExpression(cron: string): void {
 }
 
 export class WorkflowScheduler {
+  readonly durability = 'ephemeral' as const;
   private schedules = new Map<string, DeboSchedule>();
+
+  constructor(private readonly runtimeEnvironment = process.env.NODE_ENV ?? 'production') {}
 
   /**
    * Lists all schedules strictly belonging to the caller's workspace
    */
   async listSchedules(tenantCtx: TenantContext): Promise<DeboSchedule[]> {
+    this.assertEphemeralRuntime();
     this.assertTenantContext(tenantCtx);
     const results: DeboSchedule[] = [];
 
     for (const schedule of this.schedules.values()) {
       if (schedule.workspaceId === tenantCtx.workspaceId) {
-        results.push({ ...schedule });
+        results.push(copySchedule(schedule));
       }
     }
 
@@ -77,17 +91,23 @@ export class WorkflowScheduler {
     tenantCtx: TenantContext,
     params: CreateScheduleParams,
   ): Promise<DeboSchedule> {
+    this.assertEphemeralRuntime();
     this.assertTenantContext(tenantCtx);
     validateCronExpression(params.cron);
 
-    // Recursion loop defense: enforce hard ceiling on max recursion depth
-    const maxRecursionDepth = Math.min(
-      params.maxRecursionDepth ?? DEFAULT_MAX_RECURSION_DEPTH,
-      MAX_ALLOWED_RECURSION_DEPTH,
-    );
+    const requestedMaxRecursionDepth = params.maxRecursionDepth ?? DEFAULT_MAX_RECURSION_DEPTH;
+    if (!Number.isSafeInteger(requestedMaxRecursionDepth) || requestedMaxRecursionDepth < 1) {
+      throw new ValidationError('maxRecursionDepth must be a positive safe integer.');
+    }
+    const maxRecursionDepth = Math.min(requestedMaxRecursionDepth, MAX_ALLOWED_RECURSION_DEPTH);
 
-    const payload = params.payload ?? {};
-    const initialDepth = Number(payload['__recursionDepth'] ?? 0);
+    // Clone and bound untrusted payloads before reading any fields from them.
+    const payload = cloneBoundedJsonRecord(params.payload ?? {});
+    const requestedInitialDepth = payload['__recursionDepth'];
+    const initialDepth = requestedInitialDepth === undefined ? 0 : requestedInitialDepth;
+    if (typeof initialDepth !== 'number' || !Number.isSafeInteger(initialDepth) || initialDepth < 0) {
+      throw new ValidationError('__recursionDepth must be a non-negative safe integer.');
+    }
 
     if (initialDepth >= maxRecursionDepth) {
       throw new ForbiddenError(
@@ -95,7 +115,6 @@ export class WorkflowScheduler {
       );
     }
 
-    // Check for self-referential unbounded task scheduling
     if (payload['parentScheduleTaskId'] === params.taskId && !payload['terminationConditionMet']) {
       throw new ForbiddenError(
         `Unbounded recursive loop rejected: task '${params.taskId}' attempts to self-schedule recursively without a termination condition.`,
@@ -121,13 +140,14 @@ export class WorkflowScheduler {
     };
 
     this.schedules.set(scheduleId, schedule);
-    return { ...schedule };
+    return copySchedule(schedule);
   }
 
   /**
    * Pauses an active schedule
    */
   async pauseSchedule(tenantCtx: TenantContext, id: string): Promise<DeboSchedule> {
+    this.assertEphemeralRuntime();
     this.assertTenantContext(tenantCtx);
     const schedule = this.getScheduleOrThrow(id, tenantCtx.workspaceId);
 
@@ -139,13 +159,14 @@ export class WorkflowScheduler {
     schedule.updatedAt = new Date().toISOString();
     this.schedules.set(id, schedule);
 
-    return { ...schedule };
+    return copySchedule(schedule);
   }
 
   /**
    * Resumes a paused schedule
    */
   async resumeSchedule(tenantCtx: TenantContext, id: string): Promise<DeboSchedule> {
+    this.assertEphemeralRuntime();
     this.assertTenantContext(tenantCtx);
     const schedule = this.getScheduleOrThrow(id, tenantCtx.workspaceId);
 
@@ -157,13 +178,14 @@ export class WorkflowScheduler {
     schedule.updatedAt = new Date().toISOString();
     this.schedules.set(id, schedule);
 
-    return { ...schedule };
+    return copySchedule(schedule);
   }
 
   /**
    * Cancels a schedule permanently
    */
   async cancelSchedule(tenantCtx: TenantContext, id: string): Promise<DeboSchedule> {
+    this.assertEphemeralRuntime();
     this.assertTenantContext(tenantCtx);
     const schedule = this.getScheduleOrThrow(id, tenantCtx.workspaceId);
 
@@ -171,7 +193,7 @@ export class WorkflowScheduler {
     schedule.updatedAt = new Date().toISOString();
     this.schedules.set(id, schedule);
 
-    return { ...schedule };
+    return copySchedule(schedule);
   }
 
   /**
@@ -181,6 +203,7 @@ export class WorkflowScheduler {
     scheduleId: string,
     executor: (ctx: { workspaceId: string; userId: string; depth: number }, payload: Record<string, unknown>) => Promise<unknown>,
   ): Promise<unknown> {
+    this.assertEphemeralRuntime();
     const schedule = this.schedules.get(scheduleId);
     if (!schedule) {
       throw new Error(`Schedule '${scheduleId}' not found`);
@@ -196,6 +219,7 @@ export class WorkflowScheduler {
       );
     }
 
+    const payload = cloneBoundedJsonRecord(schedule.payload);
     const nextDepth = schedule.currentRecursionDepth + 1;
     schedule.currentRecursionDepth = nextDepth;
     this.schedules.set(scheduleId, schedule);
@@ -206,7 +230,7 @@ export class WorkflowScheduler {
         userId: schedule.userId,
         depth: nextDepth,
       },
-      schedule.payload,
+      payload,
     );
   }
 
@@ -231,6 +255,7 @@ export class WorkflowScheduler {
    * Syncs this schedule state to Trigger.dev schedules SDK if available
    */
   async syncTriggerDevState(schedule: DeboSchedule): Promise<void> {
+    this.assertEphemeralRuntime();
     // References Trigger.dev schedules API for integration
     if (typeof schedules?.retrieve === 'function') {
       try {
@@ -259,6 +284,21 @@ export class WorkflowScheduler {
     }
 
     return schedule;
+  }
+
+  private assertEphemeralRuntime(): void {
+    if (this.runtimeEnvironment === 'development' || this.runtimeEnvironment === 'test') {
+      return;
+    }
+
+    throw new DeboError({
+      code: 'DEGRADED_MODE',
+      message:
+        'The in-memory WorkflowScheduler is not supported outside development/test; ' +
+        'use durable Trigger.dev scheduling.',
+      statusCode: 503,
+      meta: { capability: 'durable-workflows' },
+    });
   }
 
   private assertTenantContext(ctx: TenantContext): void {
