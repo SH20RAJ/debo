@@ -5,6 +5,7 @@ import {
   ValidationError,
 } from '@debo/types';
 import type { AgentState } from './state';
+import { NeonAgentCheckpointer } from './neon-checkpointer';
 
 export type CheckpointDurability = 'durable' | 'ephemeral';
 
@@ -48,7 +49,10 @@ export function resolveAgentCheckpointer(
   runtimeEnvironment = process.env.NODE_ENV,
 ): AgentCheckpointer {
   if (runtimeEnvironment === 'production') {
-    throw new DurableCheckpointRequiredError();
+    if (!(checkpointer instanceof NeonAgentCheckpointer)) {
+      throw new DurableCheckpointRequiredError();
+    }
+    return checkpointer;
   }
   return checkpointer ?? new MemoryCheckpointer();
 }
@@ -172,7 +176,7 @@ function canonicalizeCheckpointValue(
   return fragments.join('');
 }
 
-function cloneState(state: AgentState): AgentState {
+export function cloneAgentState(state: AgentState): AgentState {
   const serialized = canonicalizeCheckpointValue(state, new Set<object>(), { bytes: 0, nodes: 0 });
   let clone: unknown;
   try {
@@ -264,8 +268,8 @@ function cloneState(state: AgentState): AgentState {
   return clone as AgentState;
 }
 
-function cloneCheckpointRecord(record: CheckpointRecord): CheckpointRecord {
-  return { ...record, state: cloneState(record.state) };
+export function cloneCheckpointRecordrecord: CheckpointRecord): CheckpointRecord {
+  return { ...record, state: cloneAgentStaterecord.state) };
 }
 
 function isBoundedIdentity(value: string): boolean {
@@ -280,7 +284,7 @@ export class MemoryCheckpointer implements AgentCheckpointer {
   async save(state: AgentState): Promise<CheckpointRecord> {
     // Clone and validate before reading caller-owned fields: a getter must never
     // execute ahead of the descriptor-safe serialization boundary.
-    const safeState = cloneState(state);
+    const safeState = cloneAgentStatestate);
     if (
       !isBoundedIdentity(safeState.workspaceId) ||
       !isBoundedIdentity(safeState.userId) ||
@@ -301,7 +305,7 @@ export class MemoryCheckpointer implements AgentCheckpointer {
     };
     history.push(record);
     this.checkpoints.set(safeState.threadId, history);
-    return cloneCheckpointRecord(record);
+    return cloneCheckpointRecordrecord);
   }
 
   async getLatest(
@@ -311,7 +315,7 @@ export class MemoryCheckpointer implements AgentCheckpointer {
   ): Promise<AgentState | undefined> {
     const history = this.getWorkspaceHistory(workspaceId, userId, threadId);
     if (history.length === 0) return undefined;
-    return cloneState(history[history.length - 1]!.state);
+    return cloneAgentStatehistory[history.length - 1]!.state);
   }
 
   async getHistory(

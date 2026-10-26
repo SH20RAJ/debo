@@ -12,3 +12,4 @@ export * from './safety';
 export * from './planner';
 export * from './skills';
 export * from './specialists';
+export * from './neon-checkpointer';
