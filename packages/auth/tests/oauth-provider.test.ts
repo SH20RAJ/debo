@@ -403,6 +403,8 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(decoded?.iss).toBe('https://auth.debo.life');
       expect(decoded?.aud).toBe('client_abc');
       expect(decoded?.nonce).toBe('nonce-123');
+      // Do not claim a fresh authentication time until a canonical auth-time source is persisted.
+      expect(decoded?.auth_time).toBeUndefined();
       expect(await validateRs256KeyPair(keys.privateKeyPem, keys.publicJwk)).toBe(true);
       const mismatchedJwk = { ...keys.publicJwk, n: keys.publicJwk.n.slice(0, -1) + (keys.publicJwk.n.endsWith('A') ? 'B' : 'A') };
       expect(await validateRs256KeyPair(keys.privateKeyPem, mismatchedJwk)).toBe(false);
@@ -571,6 +573,47 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
 
     await expect(service.revokeToken('debo_oac_not-a-token', 'client_expected')).resolves.toBe(false);
     expect(updateCalls).toBe(1);
+  });
+
+  describe('OIDC UserInfo profile claim scope', () => {
+    const updatedAt = new Date('2026-10-01T12:34:56.000Z');
+    const user = {
+      id: 'usr_123',
+      email: 'dev@example.com',
+      name: 'Debo Developer',
+      emailVerified: true,
+      image: 'https://cdn.example.com/avatar.png',
+      updatedAt,
+    };
+    const mockDb: any = {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: async () => [user],
+          }),
+        }),
+      }),
+    };
+
+    it('does not disclose profile updated_at without the profile scope', async () => {
+      const response = await new OAuthTokenService(mockDb).getUserInfo(
+        'usr_123', 'wsp_main', 'openid email',
+      );
+
+      expect(response.sub).toBe('usr_123');
+      expect(response.email).toBe('dev@example.com');
+      expect(response.name).toBeUndefined();
+      expect(response.updated_at).toBeUndefined();
+    });
+
+    it('returns updated_at when the profile scope is granted', async () => {
+      const response = await new OAuthTokenService(mockDb).getUserInfo(
+        'usr_123', 'wsp_main', 'openid profile',
+      );
+
+      expect(response.name).toBe('Debo Developer');
+      expect(response.updated_at).toBe(Math.floor(updatedAt.getTime() / 1000));
+    });
   });
 
 });

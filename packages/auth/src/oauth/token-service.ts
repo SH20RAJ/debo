@@ -119,7 +119,6 @@ export class OAuthTokenService {
         aud: params.clientId,
         exp: Math.floor(expiresAt.getTime() / 1000),
         iat: Math.floor(now.getTime() / 1000),
-        auth_time: Math.floor(now.getTime() / 1000),
         workspace_id: params.workspaceId,
       };
       if (params.nonce) idPayload.nonce = params.nonce;
@@ -285,7 +284,9 @@ export class OAuthTokenService {
         response.name = user.name || undefined;
         response.picture = user.image || undefined;
       }
-      if (user.updatedAt) response.updated_at = Math.floor(user.updatedAt.getTime() / 1000);
+      if (scopes.includes('profile') && user.updatedAt) {
+        response.updated_at = Math.floor(user.updatedAt.getTime() / 1000);
+      }
     }
     return response;
   }
