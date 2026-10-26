@@ -1,4 +1,5 @@
-import { describe, expect, it, mock } from 'bun:test';
+import { afterAll, describe, expect, it, mock } from 'bun:test';
+import * as actualAuth from '@/lib/auth';
 
 const counters = { createdCodes: 0, grantedConsents: 0, hasConsent: false };
 const testClient = {
@@ -25,18 +26,23 @@ const consentService = {
 };
 
 mock.module('@/lib/auth', () => ({
+  ...actualAuth,
   getOAuthClientService: () => clientService,
   getOAuthCodeService: () => codeService,
   getOAuthConsentService: () => consentService,
   resolveBrowserSessionTenantContext: async (request: Request) => {
     const cookie = request.headers.get('cookie') || '';
-    if (!/(?:^|;\\s*)(?:(?:__Secure-|__Host-))?better-auth\\.session_token=[^;]+/.test(cookie) ||
+    if (!/(?:^|;\s*)(?:(?:__Secure-|__Host-))?better-auth\.session_token=[^;]+/.test(cookie) ||
         request.headers.has('authorization') || request.headers.has('x-api-key')) {
       throw new Error('Interactive browser session required');
     }
     return { workspaceId: 'wsp_test', userId: 'usr_test', role: 'owner' as const };
   },
 }));
+
+afterAll(() => {
+  mock.module('@/lib/auth', () => actualAuth);
+});
 
 const { GET, POST } = await import('../src/app/api/auth/oauth2/authorize/route');
 

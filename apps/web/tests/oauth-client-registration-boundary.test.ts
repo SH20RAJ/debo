@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test';
+import * as actualAuth from '@/lib/auth';
 
 const state = {
   serviceAvailable: true,
@@ -55,6 +56,7 @@ const mockClientService = {
 };
 
 mock.module('@/lib/auth', () => ({
+  ...actualAuth,
   getOAuthClientService: () => state.serviceAvailable ? mockClientService : null,
   resolveTenantContext: async (_request: Request, _options?: unknown) => {
     if (state.authStatus) {
@@ -63,6 +65,10 @@ mock.module('@/lib/auth', () => ({
     return { workspaceId: 'wsp_test', userId: 'usr_test', role: 'owner' as const };
   },
 }));
+
+afterAll(() => {
+  mock.module('@/lib/auth', () => actualAuth);
+});
 
 const { DELETE, GET, POST } = await import('../src/app/api/oauth/clients/route');
 

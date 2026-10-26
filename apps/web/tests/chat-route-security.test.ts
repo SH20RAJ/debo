@@ -1,7 +1,9 @@
-import { describe, expect, it, mock } from 'bun:test';
+import { afterAll, describe, expect, it, mock } from 'bun:test';
 import { DeboError } from '@debo/types';
+import * as actualAuth from '@/lib/auth';
 
 mock.module('@/lib/auth', () => ({
+  ...actualAuth,
   resolveTenantContext: async (request: Request) => {
     if (!request.headers.get('authorization') && !request.headers.get('cookie')) {
       throw new DeboError({
@@ -14,19 +16,9 @@ mock.module('@/lib/auth', () => ({
   },
 }));
 
-mock.module('@/lib/memory', () => ({ getMemoryService: () => ({}) }));
-mock.module('@debo/agent', () => ({
-  createDeboAgentGraph: () => ({
-    invoke: async () => ({
-      isInterrupted: false,
-      pendingApproval: null,
-      citations: [],
-      stepCount: 3,
-      finalResponse: 'Bounded chat response',
-    }),
-  }),
-  createInitialAgentState: (input: unknown) => input,
-}));
+afterAll(() => {
+  mock.module('@/lib/auth', () => actualAuth);
+});
 
 const { POST } = await import('../src/app/api/chat/route');
 

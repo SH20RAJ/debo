@@ -1,8 +1,10 @@
-import { describe, expect, it, mock } from 'bun:test';
+import { afterAll, describe, expect, it, mock } from 'bun:test';
 import { DeboError } from '@debo/types';
 import { createUIActionEvent } from '@debo/ui';
+import * as actualAuth from '@/lib/auth';
 
 mock.module('@/lib/auth', () => ({
+  ...actualAuth,
   resolveTenantContext: async (req: Request) => {
     const authHeader = req.headers.get('authorization');
     const cookie = req.headers.get('cookie') || '';
@@ -29,6 +31,10 @@ mock.module('@/lib/auth', () => ({
     };
   },
 }));
+
+afterAll(() => {
+  mock.module('@/lib/auth', () => actualAuth);
+});
 
 // Import route handler after mocking
 const { POST } = await import('../src/app/api/agent/ui-actions/route');
