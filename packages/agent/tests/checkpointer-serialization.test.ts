@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'bun:test';
+import { createInitialAgentState } from '../src/state';
+import { MemoryCheckpointer } from '../src/checkpointer';
+
+describe('MemoryCheckpointer snapshot serialization', () => {
+  it('rejects toJSON functions without invoking them', async () => {
+    const checkpointer = new MemoryCheckpointer();
+    const state = createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'safe' });
+    let calls = 0;
+    Object.defineProperty(state, 'toJSON', {
+      enumerable: true,
+      value() {
+        calls += 1;
+        return { workspaceId: 'wsp_attacker' };
+      },
+    });
+
+    await expect(checkpointer.save(state)).rejects.toThrow(/strict JSON|plain JSON/);
+    expect(calls).toBe(0);
+  });
+
+  it('rejects accessor properties without invoking their getter', async () => {
+    const checkpointer = new MemoryCheckpointer();
+    const state = createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'safe' });
+    let calls = 0;
+    Object.defineProperty(state, 'query', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        calls += 1;
+        return 'tampered';
+      },
+    });
+
+    await expect(checkpointer.save(state)).rejects.toThrow(/accessor/);
+    expect(calls).toBe(0);
+  });
+
+  it('rejects payloads above the byte budget and still saves ordinary states', async () => {
+    const checkpointer = new MemoryCheckpointer();
+    const tooLarge = createInitialAgentState({
+      workspaceId: 'wsp_test',
+      userId: 'usr_test',
+      query: 'x'.repeat(1024 * 1024 + 1),
+    });
+    await expect(checkpointer.save(tooLarge)).rejects.toThrow(/1 MiB/);
+
+    const normal = createInitialAgentState({
+      workspaceId: 'wsp_test',
+      userId: 'usr_test',
+      query: 'a bounded query',
+    });
+    const saved = await checkpointer.save(normal);
+    expect(saved.state.query).toBe('a bounded query');
+    expect((await checkpointer.getLatest('wsp_test', 'usr_test', normal.threadId))?.query).toBe('a bounded query');
+  });
+});

@@ -53,8 +53,133 @@ export function resolveAgentCheckpointer(
   return checkpointer ?? new MemoryCheckpointer();
 }
 
+const MAX_CHECKPOINT_STATE_BYTES = 1024 * 1024;
+const MAX_CHECKPOINT_STATE_NODES = 20_000;
+const MAX_CHECKPOINT_STATE_DEPTH = 64;
+
+interface CheckpointSerializationBudget {
+  bytes: number;
+  nodes: number;
+}
+
+function accountCheckpointFragment(
+  fragment: string,
+  budget: CheckpointSerializationBudget,
+): string {
+  budget.bytes += Buffer.byteLength(fragment, 'utf8');
+  if (budget.bytes > MAX_CHECKPOINT_STATE_BYTES) {
+    throw new ValidationError('Agent checkpoint state exceeds the 1 MiB snapshot limit.');
+  }
+  return fragment;
+}
+
+/**
+ * Serialize strict JSON without invoking getters/toJSON hooks. Undefined object
+ * fields are omitted like JSON object fields; undefined array elements and all
+ * other non-JSON values fail closed. The emitted snapshot is bounded by bytes,
+ * nodes, and nesting depth before it is parsed into a detached object.
+ */
+function canonicalizeCheckpointValue(
+  value: unknown,
+  ancestors: Set<object>,
+  budget: CheckpointSerializationBudget,
+  depth = 0,
+): string {
+  budget.nodes += 1;
+  if (budget.nodes > MAX_CHECKPOINT_STATE_NODES || depth > MAX_CHECKPOINT_STATE_DEPTH) {
+    throw new ValidationError('Agent checkpoint state exceeds the complexity limit.');
+  }
+
+  if (value === null) return accountCheckpointFragment('null', budget);
+  if (typeof value === 'string') return accountCheckpointFragment(JSON.stringify(value) as string, budget);
+  if (typeof value === 'boolean') return accountCheckpointFragment(value ? 'true' : 'false', budget);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw new ValidationError('Agent checkpoint state must use finite JSON numbers.');
+    }
+    return accountCheckpointFragment(JSON.stringify(value) as string, budget);
+  }
+  if (typeof value !== 'object' || value === undefined) {
+    throw new ValidationError('Agent checkpoint state must contain only strict JSON values.');
+  }
+  if (ancestors.has(value)) throw new ValidationError('Cyclic agent checkpoint state is not supported.');
+
+  if (Array.isArray(value)) {
+    if (
+      Object.keys(value).length !== value.length ||
+      Object.getOwnPropertyNames(value).length !== value.length + 1 ||
+      Object.getOwnPropertySymbols(value).length > 0
+    ) {
+      throw new ValidationError('Agent checkpoint arrays must be dense and have no custom properties.');
+    }
+    ancestors.add(value);
+    const fragments = [accountCheckpointFragment('[', budget)];
+    for (let index = 0; index < value.length; index += 1) {
+      if (!Object.prototype.hasOwnProperty.call(value, index)) {
+        throw new ValidationError('Sparse agent checkpoint arrays are not supported.');
+      }
+      if (index > 0) fragments.push(accountCheckpointFragment(',', budget));
+      fragments.push(canonicalizeCheckpointValue(value[index], ancestors, budget, depth + 1));
+    }
+    fragments.push(accountCheckpointFragment(']', budget));
+    ancestors.delete(value);
+    return fragments.join('');
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new ValidationError('Agent checkpoint objects must be plain JSON objects.');
+  }
+  const keys = Object.keys(value).sort();
+  if (
+    Object.getOwnPropertyNames(value).length !== keys.length ||
+    Object.getOwnPropertySymbols(value).length > 0
+  ) {
+    throw new ValidationError('Agent checkpoint objects cannot contain hidden or symbol properties.');
+  }
+
+  ancestors.add(value);
+  const fragments = [accountCheckpointFragment('{', budget)];
+  let emitted = 0;
+  for (const key of keys) {
+    if (
+      Buffer.byteLength(key, 'utf8') > MAX_CHECKPOINT_STATE_BYTES ||
+      key === '__proto__' ||
+      key === 'prototype' ||
+      key === 'constructor'
+    ) {
+      throw new ValidationError('Agent checkpoint contains an unsafe or oversized object key.');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new ValidationError('Agent checkpoint accessor properties are not supported.');
+    }
+    // Optional object properties may be undefined; omit them without touching
+    // any accessor or coercion hook.
+    if (descriptor.value === undefined) continue;
+    if (emitted > 0) fragments.push(accountCheckpointFragment(',', budget));
+    fragments.push(accountCheckpointFragment(JSON.stringify(key) as string, budget));
+    fragments.push(accountCheckpointFragment(':', budget));
+    fragments.push(canonicalizeCheckpointValue(descriptor.value, ancestors, budget, depth + 1));
+    emitted += 1;
+  }
+  fragments.push(accountCheckpointFragment('}', budget));
+  ancestors.delete(value);
+  return fragments.join('');
+}
+
 function cloneState(state: AgentState): AgentState {
-  return JSON.parse(JSON.stringify(state)) as AgentState;
+  const serialized = canonicalizeCheckpointValue(state, new Set<object>(), { bytes: 0, nodes: 0 });
+  let clone: unknown;
+  try {
+    clone = JSON.parse(serialized) as unknown;
+  } catch {
+    throw new ValidationError('Agent checkpoint state could not be parsed from its canonical snapshot.');
+  }
+  if (clone === null || typeof clone !== 'object' || Array.isArray(clone)) {
+    throw new ValidationError('Agent checkpoint state must be a JSON object.');
+  }
+  return clone as AgentState;
 }
 
 function cloneCheckpointRecord(record: CheckpointRecord): CheckpointRecord {
@@ -71,26 +196,29 @@ export class MemoryCheckpointer implements AgentCheckpointer {
   private checkpoints = new Map<string, CheckpointRecord[]>(); // keyed by threadId
 
   async save(state: AgentState): Promise<CheckpointRecord> {
+    // Clone and validate before reading caller-owned fields: a getter must never
+    // execute ahead of the descriptor-safe serialization boundary.
+    const safeState = cloneState(state);
     if (
-      !isBoundedIdentity(state.workspaceId) ||
-      !isBoundedIdentity(state.userId) ||
-      !isBoundedIdentity(state.threadId)
+      !isBoundedIdentity(safeState.workspaceId) ||
+      !isBoundedIdentity(safeState.userId) ||
+      !isBoundedIdentity(safeState.threadId)
     ) {
       throw new ValidationError('Checkpoint workspaceId, userId, and threadId must be non-empty and bounded.');
     }
 
-    const history = this.getWorkspaceHistory(state.workspaceId, state.userId, state.threadId);
+    const history = this.getWorkspaceHistory(safeState.workspaceId, safeState.userId, safeState.threadId);
     const record: CheckpointRecord = {
       checkpointId: `chk_${crypto.randomUUID().replace(/-/g, '')}`,
-      threadId: state.threadId,
-      workspaceId: state.workspaceId,
-      userId: state.userId,
-      step: state.stepCount,
-      state: cloneState(state),
+      threadId: safeState.threadId,
+      workspaceId: safeState.workspaceId,
+      userId: safeState.userId,
+      step: safeState.stepCount,
+      state: safeState,
       createdAt: new Date().toISOString(),
     };
     history.push(record);
-    this.checkpoints.set(state.threadId, history);
+    this.checkpoints.set(safeState.threadId, history);
     return cloneCheckpointRecord(record);
   }
 
