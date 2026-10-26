@@ -1,6 +1,6 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { MemoryService } from '@debo/memory';
-import { AgentCheckpointer, MemoryCheckpointer } from '../checkpointer';
+import { AgentCheckpointer, resolveAgentCheckpointer } from '../checkpointer';
 import { ExecutionBudgetTracker } from '../planner/budget';
 import {
   createDefaultExecutionBudget,
@@ -95,7 +95,9 @@ export class DeboSupervisorGraph {
   private readonly compiledGraph: ReturnType<typeof this.buildGraph>;
 
   constructor(options: SupervisorGraphOptions) {
-    this.checkpointer = options.checkpointer ?? new MemoryCheckpointer();
+    // Match the primary graph's fail-closed production gate; this supervisor has
+    // no verified Neon-backed LangGraph saver and must not persist only in memory.
+    this.checkpointer = resolveAgentCheckpointer(options.checkpointer);
     this.defaultBudget = createDefaultExecutionBudget(options.budget);
 
     this.researchSpecialist = new ResearchSpecialist({

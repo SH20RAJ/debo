@@ -30,7 +30,7 @@ export class DurableCheckpointRequiredError extends DeboError {
   constructor() {
     super({
       code: 'DEGRADED_MODE',
-      message: 'Durable agent checkpointing is not configured',
+      message: 'A verified Neon-backed LangGraph checkpointer is not implemented for production',
       statusCode: 503,
       meta: { capability: 'durable-agent-checkpointing' },
     });
@@ -38,12 +38,16 @@ export class DurableCheckpointRequiredError extends DeboError {
   }
 }
 
-/** Production must never silently fall back to process-local snapshots. */
+/**
+ * Production remains unavailable until a real Neon-backed LangGraph saver is
+ * implemented and verified. The public durability marker is only a wiring hint:
+ * arbitrary adapters must not be able to opt production into ephemeral snapshots.
+ */
 export function resolveAgentCheckpointer(
   checkpointer?: AgentCheckpointer,
   runtimeEnvironment = process.env.NODE_ENV,
 ): AgentCheckpointer {
-  if (runtimeEnvironment === 'production' && checkpointer?.durability !== 'durable') {
+  if (runtimeEnvironment === 'production') {
     throw new DurableCheckpointRequiredError();
   }
   return checkpointer ?? new MemoryCheckpointer();

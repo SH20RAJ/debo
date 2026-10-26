@@ -7,9 +7,13 @@ import { validateNode } from '../src/nodes/validate';
 import { AgentState } from '../src/state';
 
 describe('@debo/agent StateGraph runtime', () => {
-  it('rejects missing or ephemeral checkpointing in production', () => {
+  it('rejects missing, ephemeral, or self-declared durable checkpointing in production', () => {
     expect(() => resolveAgentCheckpointer(undefined, 'production')).toThrow(DurableCheckpointRequiredError);
     expect(() => resolveAgentCheckpointer(new MemoryCheckpointer(), 'production')).toThrow(DurableCheckpointRequiredError);
+    expect(() => resolveAgentCheckpointer(
+      { durability: 'durable' } as unknown as import('../src/checkpointer').AgentCheckpointer,
+      'production',
+    )).toThrow(DurableCheckpointRequiredError);
     expect(resolveAgentCheckpointer(undefined, 'test')).toBeInstanceOf(MemoryCheckpointer);
   });
 
