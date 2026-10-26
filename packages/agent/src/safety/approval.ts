@@ -75,11 +75,12 @@ function assertSigningSecret(secretKey: string): void {
 interface CanonicalizationBudget {
   bytes: number;
   nodes: number;
+  maxBytes: number;
 }
 
 function chargeCanonicalFragment(fragment: string, budget: CanonicalizationBudget): string {
   const fragmentBytes = Buffer.byteLength(fragment, 'utf8');
-  if (budget.bytes + fragmentBytes > MAX_APPROVAL_PARAMETERS_BYTES) {
+  if (budget.bytes + fragmentBytes > budget.maxBytes) {
     throw new Error('Approval parameters exceed the canonical JSON byte budget');
   }
   budget.bytes += fragmentBytes;
@@ -89,7 +90,7 @@ function chargeCanonicalFragment(fragment: string, budget: CanonicalizationBudge
 function canonicalizeJson(
   value: unknown,
   ancestors: Set<object> = new Set(),
-  budget: CanonicalizationBudget = { bytes: 0, nodes: 0 },
+  budget: CanonicalizationBudget = { bytes: 0, nodes: 0, maxBytes: MAX_APPROVAL_PARAMETERS_BYTES },
   depth = 0,
 ): string {
   if (depth > MAX_APPROVAL_PARAMETER_DEPTH) {
@@ -196,18 +197,31 @@ function canonicalizeJson(
 }
 
 /**
- * Hashes a plain JSON parameter object using recursive, key-sorted canonical JSON.
- * Invalid values fail closed rather than being silently omitted by JSON.stringify.
+ * Produces bounded, key-sorted JSON without invoking caller-owned accessors or toJSON hooks.
+ * The same descriptor-aware canonicalizer is used before action-executor inputs are cloned,
+ * so oversized or non-JSON values are rejected before an unbounded serialization pass.
  */
-export function hashParameters(parameters: Record<string, unknown>): string {
+export function canonicalizeApprovalParameters(parameters: Record<string, unknown>): string {
   try {
     if (!isPlainRecord(parameters)) {
       throw new Error('Approval parameters must be a plain JSON object');
     }
-    return createHash('sha256').update(canonicalizeJson(parameters)).digest('hex');
+    return canonicalizeJson(parameters, new Set(), {
+      bytes: 0,
+      nodes: 0,
+      maxBytes: MAX_APPROVAL_PARAMETERS_BYTES,
+    });
   } catch {
     throw new Error('Approval parameters must be a safe, acyclic JSON object with no unsafe keys');
   }
+}
+
+/**
+ * Hashes a plain JSON parameter object using the same bounded canonical representation
+ * that action execution uses to isolate caller-owned values.
+ */
+export function hashParameters(parameters: Record<string, unknown>): string {
+  return createHash('sha256').update(canonicalizeApprovalParameters(parameters)).digest('hex');
 }
 
 function isApprovalTokenPayload(value: unknown): value is ApprovalTokenPayload {

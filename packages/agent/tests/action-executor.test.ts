@@ -149,6 +149,58 @@ describe('ActionExecutor production safety', () => {
     expect(handlerCalls).toBe(1);
   });
 
+  it('rejects accessors, toJSON hooks, and over-budget values before authorization or execution', async () => {
+    let getterCalls = 0;
+    let toJSONCalls = 0;
+    let handlerCalls = 0;
+    let authorizationCalls = 0;
+    const safeExecutor = executor({
+      toolHandlers: { lookup: async () => { handlerCalls += 1; return ['private']; } },
+      toolRiskTiers: { lookup: 'read' },
+      authorizeAction: async () => { authorizationCalls += 1; return true; },
+    });
+
+    const accessorParameters: Record<string, unknown> = {};
+    Object.defineProperty(accessorParameters, 'query', {
+      enumerable: true,
+      get() {
+        getterCalls += 1;
+        return 'must-not-be-read';
+      },
+    });
+    const accessorResult = await safeExecutor.execute(
+      request({ toolName: 'lookup', parameters: accessorParameters }),
+    );
+
+    const hookParameters = {
+      query: 'hello',
+      toJSON() {
+        toJSONCalls += 1;
+        return { query: 'must-not-run' };
+      },
+    };
+    const hookResult = await safeExecutor.execute(
+      request({ toolName: 'lookup', parameters: hookParameters }),
+    );
+    const oversizedResult = await safeExecutor.execute(
+      request({ toolName: 'lookup', parameters: { query: 'x'.repeat(256 * 1024 + 1) } }),
+    );
+    const cyclic: Record<string, unknown> = {};
+    cyclic['self'] = cyclic;
+    const cyclicResult = await safeExecutor.execute(
+      request({ toolName: 'lookup', parameters: cyclic }),
+    );
+
+    for (const result of [accessorResult, hookResult, oversizedResult, cyclicResult]) {
+      expect(result.success).toBe(false);
+      expect(result.output).toBeNull();
+    }
+    expect(getterCalls).toBe(0);
+    expect(toJSONCalls).toBe(0);
+    expect(authorizationCalls).toBe(0);
+    expect(handlerCalls).toBe(0);
+  });
+
   it('keeps supervisor copy truthful when an action cannot execute', async () => {
     const graph = createSupervisorGraph({
       memoryService: new MemoryService(new DegradedMemoryProvider()),

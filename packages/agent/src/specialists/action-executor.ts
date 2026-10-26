@@ -1,4 +1,4 @@
-import type { RiskTier } from '../safety/approval';
+import { canonicalizeApprovalParameters, type RiskTier } from '../safety/approval';
 import {
   ActionExecutionResult,
   HandoffRequest,
@@ -32,7 +32,7 @@ export interface ActionExecutorOptions {
   authorizeAction?: (request: ActionAuthorizationRequest) => boolean | Promise<boolean>;
 }
 
-const MAX_PARAMETERS_JSON_LENGTH = 256_000;
+const MAX_PARAMETERS_JSON_BYTES = 256 * 1024;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -65,10 +65,10 @@ function isRiskTier(value: unknown): value is RiskTier {
 
 function cloneJsonRecord(value: Record<string, unknown>): Record<string, unknown> | null {
   try {
-    const serialized = JSON.stringify(value);
-    if (typeof serialized !== 'string' || serialized.length > MAX_PARAMETERS_JSON_LENGTH) {
-      return null;
-    }
+    // Validate and bound the original object before materializing JSON. JSON.stringify
+    // first can invoke getters/toJSON hooks and allocate large copies before a size check.
+    const serialized = canonicalizeApprovalParameters(value);
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_PARAMETERS_JSON_BYTES) return null;
 
     const clone: unknown = JSON.parse(serialized);
     return isPlainRecord(clone) && !containsUnsafeKeys(clone) ? clone : null;

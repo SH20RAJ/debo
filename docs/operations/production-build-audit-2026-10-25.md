@@ -1,3 +1,13 @@
+## Current audit override — bounded action-executor parameter canonicalization (2026-10-26)
+
+- Reviewed live main at base SHA `33036a2444867b4493a78b31c2414a2fe9a627df`; re-read AGENTS.md, architecture documents, ADRs 0001–0019, specs/contracts, roadmap, PROJECT_STATUS.md, and the production audit report before editing.
+- Finding: ActionExecutor.cloneJsonRecord() called JSON.stringify() on raw parameters before checking serialized length. Unlike the approval-token/ledger canonicalizer, this path could invoke accessor or toJSON code and materialize a large/deep/cyclic object before rejecting it, contrary to the normative bounded-serialization requirement.
+- Change: exported the descriptor-aware bounded approval-parameter canonicalizer and reused it at the action-executor boundary. Parameters are now validated for JSON-only values, safe keys, cycles, accessors, UTF-8 byte budget, node count and depth before JSON parsing, authorization, or handler dispatch. The executor remains read-only for enabled actions; write/destructive actions remain disabled pending the complete approval/executor lifecycle.
+- Regression coverage authored: accessor and toJSON hooks are not invoked; oversized and cyclic values fail before authorization or handler execution.
+- Verification: source changes and assertions reviewed. Node v22.16.0 and Python 3.13.5 are available; Bun is absent and no local checkout exists in this runtime. Local GitHub DNS resolution fails. Tests, typecheck, lint, build, Python suite, PostgreSQL integration, browser smoke and deployment remain NOT RUN. The reviewed base had no status entries and zero workflow runs; this is absence of evidence, not a pass.
+- Readiness remains NOT VERIFIED. No checklist item is promoted to verified.
+
+---
 ## Current audit override — Supermemory tenant/source metadata and search-filter enforcement (2026-10-26)
 
 - Reviewed live `main` base SHA: `a13f242a6821c8710cd4ee2a55744ac9c0a763b8`. Read the repository operating rules, system/agent architecture, ADR index plus accepted memory/security/multi-tenancy decisions, proposed ADR-0018, memory/security/privacy specifications, provider/API contracts, roadmap/checklist, status ledger, and the prior audit report before modifying source.
