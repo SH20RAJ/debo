@@ -1,3 +1,15 @@
+## Current audit override — privacy export proxy/accessor hardening (2026-10-27)
+
+- Rechecked live `main` at base SHA [`3e1f5b78fff197157557c2a96c48bcef6289ca78`](https://github.com/SH20RAJ/debo/commit/3e1f5b78fff197157557c2a96c48bcef6289ca78). Implementation, regression tests, and normative contract update: [`fd8b2dc7e384c53f2efd7e871402c4d978f0cea5`](https://github.com/SH20RAJ/debo/commit/fd8b2dc7e384c53f2efd7e871402c4d978f0cea5).
+- Finding: the bounded journal-export serializer reflected over repository-returned values and iterated page arrays without rejecting Proxy values first. A hostile repository adapter value could therefore execute `getPrototypeOf`, `ownKeys`, property-descriptor, getter, or custom iterator code during a privacy export before the record was rejected.
+- Fix: page arrays are rejected if proxied, custom-prototype, sparse, accessor-backed, symbol-bearing, or decorated with extra properties; the accepted page is copied using own data descriptors before iteration. Row and nested JSON validation rejects Proxy objects/arrays with Node's non-trapping `util.types.isProxy` check before reflection. Added adversarial regression cases for proxied pages, proxied rows/nested values, custom page iterators, and privacy response headers.
+- Also fixed privacy-purge response hardening: both the deliberate HTTP 501 fail-closed response and authentication/service errors now receive `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. The purge endpoint remains owner-only and performs no deletion.
+- Documentation now explicitly requires proxy/iterator-safe privacy export handling. Export remains a bounded journal-only **partial** export with best-effort keyset consistency; purge remains HTTP 501 until a complete, retryable PostgreSQL/R2/Supermemory/connected-provider erasure workflow exists.
+- Verification: reviewed the live main ref and implementation diff after push. Source checks confirm the proxy guards, descriptor-based page snapshot, regression-test presence, and purge error-header wrapper. Bun is unavailable; local GitHub DNS resolution fails. The implementation commit currently has zero reported combined status entries and zero associated workflow runs. The new tests, full test suite, typecheck, lint, build, Python suite, PostgreSQL/provider integration, browser smoke tests, and deployment checks are **NOT RUN**.
+- No live database or external provider was contacted; nothing was deployed. **Production readiness remains NOT VERIFIED.**
+
+---
+
 ## Current audit override — proxy/accessor execution at action boundaries (2026-10-27)
 
 - Rechecked live `main` at base SHA [`023df699667b8564d0a9a5699482f21c65c87469`](https://github.com/SH20RAJ/debo/commit/023df699667b8564d0a9a5699482f21c65c87469). Implementation and adversarial regression-test commit: [`9477d9941b7914df557369149e4cb446610bb19b`](https://github.com/SH20RAJ/debo/commit/9477d9941b7914df557369149e4cb446610bb19b).
