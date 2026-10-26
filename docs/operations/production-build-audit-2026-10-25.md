@@ -6,7 +6,7 @@
 - **Regression coverage authored:** declared oversize, inaccurate Content-Length with oversized actual bytes, unsupported media type, client-supplied system role, overlong message/query, malformed UTF-8, and successful SSE response headers/event. Existing UI-action tests retain coverage of the shared 64 KiB parser.
 - **Implementation commit:** [`26aca4eab813246cd2f90084522b5322deaf0edd`](https://github.com/SH20RAJ/debo/commit/26aca4eab813246cd2f90084522b5322deaf0edd).
 - **Post-write correction:** source re-read found over-escaped Content-Length digit matching and SSE newline delimiters in the first commit. Both are corrected here; message-property narrowing is explicit. This is source correction only, not runtime test evidence.
-- **Follow-up correction:** current commit in `main` history corrects the parser regex and SSE delimiters before runtime verification.
+- **Follow-up correction:** [`70abc8ef9c3eeb2311aea5a2a13f703afc6a83f3`](https://github.com/SH20RAJ/debo/commit/70abc8ef9c3eeb2311aea5a2a13f703afc6a83f3) corrects the parser regex and SSE delimiters before runtime verification.
 - **Verification:** Node `v22.16.0`, Python `3.13.5`, global TypeScript `5.8.3`; Bun absent and local GitHub DNS resolution fails. Tests, typecheck, lint, build, browser smoke tests and deployment were NOT run. GitHub Actions/status for the reviewed base showed zero runs/status entries; branch protection is disabled.
 - **Readiness: NOT VERIFIED.** No checklist item is promoted to verified.
 - **Safety:** no secrets, provider calls, external writes, notifications, or deployments.
