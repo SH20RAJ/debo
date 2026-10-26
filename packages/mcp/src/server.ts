@@ -5,6 +5,7 @@ import { R2StorageService } from '@debo/storage';
 import { JSON_RPC_ERRORS, JsonRpcRequest, JsonRpcResponse, MCP_PROTOCOL_VERSION } from './protocol';
 import { MemoryRateLimiter } from './ratelimit';
 import { DEBO_MCP_TOOLS, getRequiredMcpToolScope, ToolDispatcher } from './tools';
+import type { CanonicalSourceLookup } from './tools';
 import { DEBO_MCP_RESOURCES, DEBO_MCP_RESOURCE_TEMPLATES, resolveFrameResource } from './frames';
 
 const MAX_MCP_REQUEST_BYTES = 1024 * 1024;
@@ -106,6 +107,7 @@ async function readBoundedMcpRequest(request: Request): Promise<ParsedMcpRequest
 export interface McpServerOptions {
   memoryService: MemoryService;
   storageService?: R2StorageService;
+  sourceLookup?: CanonicalSourceLookup;
   rateLimiter?: MemoryRateLimiter;
   authResolver?: (authHeader: string | null) => Promise<McpAuthContext | null>;
   secret?: string;
@@ -116,10 +118,12 @@ export class DeboMcpServer {
   public readonly rateLimiter: MemoryRateLimiter;
   private readonly authResolver?: (authHeader: string | null) => Promise<McpAuthContext | null>;
   private readonly hasStorageService: boolean;
+  private readonly hasSourceLookup: boolean;
 
   constructor(options: McpServerOptions) {
-    this.toolDispatcher = new ToolDispatcher(options.memoryService, options.storageService);
+    this.toolDispatcher = new ToolDispatcher(options.memoryService, options.storageService, options.sourceLookup);
     this.hasStorageService = Boolean(options.storageService);
+    this.hasSourceLookup = Boolean(options.sourceLookup);
     this.rateLimiter = options.rateLimiter ?? new MemoryRateLimiter();
 
     if (options.authResolver) {
@@ -171,7 +175,7 @@ export class DeboMcpServer {
         const tools = DEBO_MCP_TOOLS.filter((tool) => {
           const requiredScope = getRequiredMcpToolScope(tool.name);
           if (!requiredScope) return false;
-          if (tool.name === 'debo_get_source' && !this.hasStorageService) return false;
+          if (tool.name === 'debo_get_source' && (!this.hasStorageService || !this.hasSourceLookup)) return false;
           return (
             context.apiKeyScopes === undefined ||
             apiKeyScopeAllows(context.apiKeyScopes, requiredScope)
@@ -198,6 +202,16 @@ export class DeboMcpServer {
             error: {
               code: JSON_RPC_ERRORS.FORBIDDEN,
               message: 'This tool is unavailable until its capability and approval policy is implemented.',
+            },
+          };
+        }
+        if (toolName === 'debo_get_source' && (!this.hasStorageService || !this.hasSourceLookup)) {
+          return {
+            jsonrpc: '2.0',
+            id,
+            error: {
+              code: JSON_RPC_ERRORS.FORBIDDEN,
+              message: 'Source previews are unavailable in this runtime.',
             },
           };
         }

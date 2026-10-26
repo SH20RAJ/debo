@@ -1,3 +1,16 @@
+## Current audit override — canonical MCP source-preview authorization (2026-10-26)
+
+- **Reviewed live `main` base:** `612ae895407bfa1e360bea4cf25e2ee8c1ff9d94`. Read `AGENTS.md`, architecture docs, ADRs 0001–0019, specs/contracts, roadmap/backlog/definition of done, `PROJECT_STATUS.md` and the current audit report before editing. Rechecked the current branch ref, diff and CI status; the base has no reported status entries or workflow runs, which is not a pass.
+- **Finding:** MCP built a storage key from caller-supplied source ID and filename, then signed it without checking a canonical source row. A guessed ID could produce a signature for an object even if no source record existed.
+- **Change:** the production MCP app now resolves source rows from Neon by both source ID and authenticated workspace ID; only ready rows with a stored raw key can be previewed. The dispatcher independently verifies source ID, workspace, status and exact key namespace, rejects caller-supplied filenames, and signs only the stored key. R2 is optional when wholly unconfigured, but partial credentials fail startup. The tool is undiscoverable and uncallable unless both storage and lookup are configured.
+- Regression tests were authored for exact key boundaries, canonical-key signing, missing lookup, filename injection and cross-tenant rows. **Tests are NOT RUN.**
+- Files changed: storage key helper/tests; MCP dispatcher/server and app wiring/tests; MCP contract/spec; status, audit report and decision changelog.
+- Environment: Node `v22.16.0`, Python `3.13.5`, global TypeScript `5.8.3`; Bun absent, local GitHub DNS fails. Frozen install, tests, typecheck, lint, build, browser/MCP smoke, PostgreSQL integration and deployment were **NOT RUN**. Readiness remains **NOT VERIFIED**.
+- Reviewed base SHA: `612ae895407bfa1e360bea4cf25e2ee8c1ff9d94`. This implementation and its documentation are intended for one cohesive commit directly on `main`; the resulting SHA is available from the live ref after update.
+- Remaining blockers: approval/executor wiring, durable tenant-bound Neon checkpoints, model-backed reasoning/citation evaluation, complete cross-store privacy export/purge, quota reconciliation, end-to-end tenant audit and reproducible build gates.
+
+---
+
 ## Current audit override — MCP HTML/resource and HTTP boundary hardening (2026-10-26)
 - Exact implementation refs: MCP hardening source/docs commit `6c5f6487729db62d826069830f523bfea8764ba0`; follow-up syntax/test-assertion correction `c4013d826227af39514b5b98604c14ce0c398423`. Both were pushed directly to main without force-push or candidate branches. Main at this audit-note update began at `c4013d826227af39514b5b98604c14ce0c398423`.
 - CI evidence after the correction: GitHub combined status returned no status entries and the workflow-run query returned no runs for `c4013d826227af39514b5b98604c14ce0c398423`. This is absence of verification, not a pass. Tests, typecheck, lint, build, browser/MCP smoke, PostgreSQL integration and deployment remain NOT RUN; readiness remains NOT VERIFIED.

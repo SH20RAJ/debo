@@ -1,3 +1,9 @@
+## 2026-10-26 — Canonical MCP source-preview authorization (reviewed base `612ae895407bfa1e360bea4cf25e2ee8c1ff9d94`)
+
+- Replaced caller-derived object-key signing with a canonical Neon source lookup scoped by source ID and authenticated workspace. Only ready rows with a validated stored key may be signed; caller filenames are rejected.
+- Wired optional R2 config into the MCP app; partial credentials fail startup and source preview remains disabled unless both storage and lookup exist.
+- Regression tests were authored but not run because Bun is absent and local GitHub DNS fails. Readiness remains NOT VERIFIED.
+
 ## 2026-10-26 — First-party API-key scope policy (reviewed base `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`)
 
 - Added a closed API-key scope allowlist, read-only default for newly created keys, explicit default-deny HTTP method/path authorization, and additive scope checks.

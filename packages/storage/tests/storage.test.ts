@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { R2StorageService, buildSourceStorageKey, sanitizeFilename } from '../src/index';
+import { R2StorageService, buildSourceStorageKey, isSourceStorageKeyFor, sanitizeFilename } from '../src/index';
 
 describe('@debo/storage', () => {
   it('sanitizes dangerous filenames against path traversal', () => {
@@ -21,6 +21,16 @@ describe('@debo/storage', () => {
     expect(() => {
       buildSourceStorageKey('wsp_valid', 'bad_src', 'doc.txt');
     }).toThrow('Invalid sourceId prefix');
+  });
+
+  it('validates source key tenant and path boundaries', () => {
+    const key = 'workspaces/wsp_test/sources/src_file999/report.pdf';
+    expect(isSourceStorageKeyFor('wsp_test', 'src_file999', key)).toBe(true);
+    expect(isSourceStorageKeyFor('wsp_other', 'src_file999', key)).toBe(false);
+    expect(isSourceStorageKeyFor('wsp_test', 'src_other', key)).toBe(false);
+    expect(isSourceStorageKeyFor('wsp_test', 'src_file999', 'workspaces/wsp_test/sources/src_file999/../other.pdf')).toBe(false);
+    expect(isSourceStorageKeyFor('wsp_test', 'src_file999', 'workspaces/wsp_test/sources/src_file999/subdir/report.pdf')).toBe(false);
+    expect(isSourceStorageKeyFor('wsp_test', 'src_file999', 'workspaces/wsp_test/sources/src_file999/.')).toBe(false);
   });
 
   it('instantiates R2StorageService cleanly', () => {

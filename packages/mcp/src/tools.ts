@@ -1,7 +1,7 @@
 import { apiKeyScopeAllows } from '@debo/auth';
 import type { McpAuthContext } from '@debo/auth';
 import { MemoryService } from '@debo/memory';
-import { buildSourceStorageKey, R2StorageService } from '@debo/storage';
+import { isSourceStorageKeyFor, R2StorageService } from '@debo/storage';
 import { McpToolCallResult, McpToolDefinition } from './protocol';
 
 export function wrapUntrustedSource(content: string): string {
@@ -18,6 +18,18 @@ function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[])
 function invalidToolArguments(message: string): McpToolCallResult {
   return { isError: true, content: [{ type: 'text', text: message }] };
 }
+
+export interface CanonicalSourcePreviewRecord {
+  id: string;
+  workspaceId: string;
+  title: string;
+  rawStorageKey: string | null;
+  status: 'pending' | 'processing' | 'ready' | 'failed';
+}
+export type CanonicalSourceLookup = (
+  context: McpAuthContext,
+  sourceId: string,
+) => Promise<CanonicalSourcePreviewRecord | null>;
 
 export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -57,7 +69,6 @@ export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
           type: 'string',
           description: 'The unique ULID of the source container (src_...).',
         },
-        filename: { type: 'string', description: 'Optional original filename.' },
       },
       required: ['source_id'],
     },
@@ -87,6 +98,7 @@ export class ToolDispatcher {
   constructor(
     private readonly memoryService: MemoryService,
     private readonly storageService?: R2StorageService,
+    private readonly sourceLookup?: CanonicalSourceLookup,
   ) {}
 
   async dispatch(
@@ -194,19 +206,28 @@ export class ToolDispatcher {
       }
 
       case 'debo_get_source': {
-        if (!hasOnlyKeys(args, ['source_id', 'filename'])) return invalidToolArguments('Source lookup accepts only source_id and filename.');
+        if (!hasOnlyKeys(args, ['source_id'])) return invalidToolArguments('Source lookup accepts only source_id.');
         const sourceId = args.source_id;
-        const filename = args.filename === undefined ? 'document.bin' : args.filename;
         if (typeof sourceId !== 'string' || !/^src_[A-Za-z0-9_-]{1,120}$/.test(sourceId)) {
           return invalidToolArguments('source_id must be a bounded source identifier.');
         }
-        if (typeof filename !== 'string' || filename.length < 1 || filename.length > 255 || filename.trim() !== filename) {
-          return invalidToolArguments('filename must be a non-empty string of at most 255 characters.');
+        if (!this.storageService || !this.sourceLookup) {
+          return invalidToolArguments('Source previews are unavailable in this runtime.');
         }
-        if (!this.storageService) return invalidToolArguments('Source previews are unavailable in this runtime.');
-        const key = buildSourceStorageKey(context.workspaceId, sourceId, filename);
-        const downloadUrl = await this.storageService.getSignedDownloadUrl(key, 900);
-        return { content: [{ type: 'text', text: JSON.stringify({ sourceId, previewUrl: downloadUrl, expiresInSeconds: 900 }) }] };
+        const source = await this.sourceLookup(context, sourceId);
+        if (!source || source.id !== sourceId || source.workspaceId !== context.workspaceId ||
+            source.status !== 'ready' || typeof source.rawStorageKey !== 'string' ||
+            !isSourceStorageKeyFor(context.workspaceId, sourceId, source.rawStorageKey)) {
+          return invalidToolArguments('Source not found or unavailable in this workspace.');
+        }
+        const downloadUrl = await this.storageService.getSignedDownloadUrl(source.rawStorageKey, 900);
+        const title = typeof source.title === 'string' ? source.title.slice(0, 300) : 'Source';
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({ sourceId, title, previewUrl: downloadUrl, expiresInSeconds: 900 }),
+          }],
+        };
       }
 
       default:

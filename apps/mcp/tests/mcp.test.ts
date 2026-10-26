@@ -737,18 +737,20 @@ describe('Debo MCP Server (apps/mcp)', async () => {
       method: 'POST', headers: { Authorization: authHeaderWs100, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0', id: 'source', method: 'tools/call',
-        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC', filename: 'report.pdf' } },
+        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC' } },
       }),
     }));
     const unavailableBody = await unavailable.json();
-    expect(unavailableBody.result.isError).toBe(true);
-    expect(unavailableBody.result.content[0].text).not.toContain('mock-storage');
+    expect(unavailableBody.error?.code).toBe(-32003);
+    expect(JSON.stringify(unavailableBody)).not.toContain('mock-storage');
   });
 
-  it('limits signed source previews to 15 minutes and advertises the source tool only when configured', async () => {
+  it('limits signed source previews to 15 minutes and uses the canonical tenant-scoped source key', async () => {
     let requestedTtl = 0;
+    let requestedKey = '';
     const fakeStorage = {
-      getSignedDownloadUrl: async (_key: string, expiresInSeconds: number) => {
+      getSignedDownloadUrl: async (key: string, expiresInSeconds: number) => {
+        requestedKey = key;
         requestedTtl = expiresInSeconds;
         return 'https://storage.example.invalid/signed-preview';
       },
@@ -756,6 +758,10 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     const sourceServer = new DeboMcpServer({
       memoryService, storageService: fakeStorage,
       authResolver: async () => ({ workspaceId: 'wsp_test', userId: 'usr_test', role: 'member' }),
+      sourceLookup: async (context, sourceId) => ({
+        id: sourceId, workspaceId: context.workspaceId, title: 'Report.pdf',
+        status: 'ready', rawStorageKey: `workspaces/${context.workspaceId}/sources/${sourceId}/report.pdf`,
+      }),
     });
     const sourceHandler = sourceServer.createHttpHandler();
     const listed = await sourceHandler(new Request('http://localhost:8080/mcp', {
@@ -768,13 +774,68 @@ describe('Debo MCP Server (apps/mcp)', async () => {
       method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({
         jsonrpc: '2.0', id: 'source-preview', method: 'tools/call',
-        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC', filename: 'report.pdf' } },
+        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC' } },
       }),
     }));
     const body = await response.json();
-    const result = JSON.parse(body.result.content[0].text) as { expiresInSeconds: number };
+    const result = JSON.parse(body.result.content[0].text) as { sourceId: string; title: string; expiresInSeconds: number };
+    expect(requestedKey).toBe('workspaces/wsp_test/sources/src_01ABC/report.pdf');
     expect(requestedTtl).toBe(900);
+    expect(result.sourceId).toBe('src_01ABC');
+    expect(result.title).toBe('Report.pdf');
     expect(result.expiresInSeconds).toBe(900);
+
+    const callerFilename = await sourceHandler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'source-filename', method: 'tools/call',
+        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC', filename: 'attacker.pdf' } } }),
+    }));
+    expect((await callerFilename.json()).result.isError).toBe(true);
+    expect(requestedKey).toBe('workspaces/wsp_test/sources/src_01ABC/report.pdf');
+  });
+
+  it('does not advertise source previews when storage exists but canonical lookup is missing', async () => {
+    let signingAttempts = 0;
+    const fakeStorage = { getSignedDownloadUrl: async () => { signingAttempts += 1; return 'https://storage.example.invalid/signed-preview'; } } as unknown as R2StorageService;
+    const storageOnlyServer = new DeboMcpServer({
+      memoryService, storageService: fakeStorage,
+      authResolver: async () => ({ workspaceId: 'wsp_test', userId: 'usr_test', role: 'member' }),
+    });
+    const handler = storageOnlyServer.createHttpHandler();
+    const list = await handler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'source-list', method: 'tools/list' }),
+    }));
+    expect((await list.json()).result.tools.map((tool: { name: string }) => tool.name)).not.toContain('debo_get_source');
+    const call = await handler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'source-call', method: 'tools/call',
+        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC' } } }),
+    }));
+    expect((await call.json()).error?.code).toBe(-32003);
+    expect(signingAttempts).toBe(0);
+  });
+
+  it('rejects cross-tenant source rows before signing', async () => {
+    let signingAttempts = 0;
+    const fakeStorage = { getSignedDownloadUrl: async () => { signingAttempts += 1; return 'https://storage.example.invalid/signed-preview'; } } as unknown as R2StorageService;
+    const unsafeServer = new DeboMcpServer({
+      memoryService, storageService: fakeStorage,
+      authResolver: async () => ({ workspaceId: 'wsp_test', userId: 'usr_test', role: 'member' }),
+      sourceLookup: async (_context, sourceId) => ({
+        id: sourceId, workspaceId: 'wsp_other', title: 'Other tenant document',
+        status: 'ready', rawStorageKey: `workspaces/wsp_other/sources/${sourceId}/report.pdf`,
+      }),
+    });
+    const response = await unsafeServer.createHttpHandler()(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'cross-tenant-source', method: 'tools/call',
+        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC' } } }),
+    }));
+    const body = await response.json();
+    expect(body.result.isError).toBe(true);
+    expect(body.result.content[0].text).toContain('Source not found or unavailable');
+    expect(signingAttempts).toBe(0);
   });
 
 });
