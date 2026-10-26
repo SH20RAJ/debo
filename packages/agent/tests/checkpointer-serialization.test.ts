@@ -55,7 +55,7 @@ describe('MemoryCheckpointer snapshot serialization', () => {
       expect(getterCalls).toBe(0);
     } finally {
       if (prior) Object.defineProperty(Object.prototype, 'workspaceId', prior);
-      else delete (Object.prototype as Record<string, unknown>)['workspaceId'];
+      else Reflect.deleteProperty(Object.prototype, 'workspaceId');
     }
   });
 
