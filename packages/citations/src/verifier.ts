@@ -59,7 +59,7 @@ export function findExactSpan(
 export function claimsMatchQuotedText(claim: unknown, quote: unknown): boolean {
   if (typeof claim !== 'string' || typeof quote !== 'string') return false;
   const normalize = (value: string) =>
-    value.normalize('NFKC').replace(/\\s+/gu, ' ').trim().toLowerCase();
+    value.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
   const normalizedClaim = normalize(claim);
   const normalizedQuote = normalize(quote);
   return normalizedClaim.length > 0 && normalizedClaim === normalizedQuote;

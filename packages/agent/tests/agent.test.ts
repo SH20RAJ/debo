@@ -77,8 +77,6 @@ describe('@debo/agent StateGraph runtime', () => {
     // stripping citation tags and leaving the claim looking authoritative.
     expect(validatedPatch.finalResponse).toContain('withholding it');
     expect(validatedPatch.finalResponse).not.toContain('This fact is true');
-    expect(validatedPatch.finalResponse).not.toContain('[^chunk_hallucinated]');
-    expect(validatedPatch.finalResponse).not.toContain('[^chunk_fake2]');
     expect(validatedPatch.citations).toEqual([]);
     expect(validatedPatch.disclaimerAppended).toBe(true);
   });

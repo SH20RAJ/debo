@@ -35,7 +35,7 @@ describe('agent citation gate fails closed when a claim is not the quoted source
         verified: false,
         confidence: 0,
       }],
-      finalResponse: 'The meeting was held on Monday. [^chunk_1]',
+      finalResponse: 'Relevant saved context:\n\nThe meeting was held on Monday. [^chunk_1]',
     };
 
     const result = await validateNode(state);
