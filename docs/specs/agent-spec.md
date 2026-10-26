@@ -19,3 +19,8 @@ This document is a normative specification using RFC 2119 language.
 - The validation node MUST extract all inline citation tags (`[^chunkId]`).
 - If a citation tag references a chunk ID that was not present in the graph's `retrievedChunks` channel, the node MUST strip the invalid reference.
 - If more than 50% of asserted factual claims lack valid citations, the node MUST append an uncertainty disclaimer.
+
+
+## Current production gate — 2026-10-26
+
+The repository does not yet contain a verified Neon-backed LangGraph saver. All production graph constructors MUST fail closed with HTTP 503 until one is implemented and proven. A self-declared `durability: "durable"` marker is not sufficient. The supervisor constructor previously bypassed the shared resolver; this is corrected in implementation commit [`c8462b6316745b160c6999e074e457572f849787`](https://github.com/SH20RAJ/debo/commit/c8462b6316745b160c6999e074e457572f849787). Source-level checks do not replace restart, concurrent-write, replay, and tenant-isolation integration tests.

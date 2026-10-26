@@ -1,3 +1,14 @@
+## Supervisor checkpoint bypass correction — 2026-10-26
+
+- **Reviewed live main base:** `22429e296c3a17bdc6eb5e2d8ce28b56ba900fb9`. Compared the current head with its parent: the only intervening commit (`22429e296c3a17bdc6eb5e2d8ce28b56ba900fb9`) was a documentation-only approval-audit SHA pin; no checkpointing work had been completed since the prior code audit.
+- **Finding:** `DeboAgentGraph` used the shared production checkpoint resolver, but `DeboSupervisorGraph` bypassed it and defaulted directly to `MemoryCheckpointer`. Production supervisor construction could proceed with process-local-only snapshots. The resolver also treated a caller-provided `durability: "durable"` string as sufficient, despite the contract stating that marker is not proof of persistence.
+- **Implementation commit:** [`c8462b6316745b160c6999e074e457572f849787`](https://github.com/SH20RAJ/debo/commit/c8462b6316745b160c6999e074e457572f849787). Both graph paths now share a fail-closed resolver; it rejects all production construction until a verified Neon-backed native LangGraph saver exists. Regression tests cover default supervisor construction and self-declared durable adapters.
+- **Boundary:** this is a fail-closed correction, not durable checkpointing. Supervisor still only saves a final manual snapshot; no native saver, migration, restart/concurrency integration test, or production thread registry is implemented.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`; Bun absent; local GitHub DNS resolution fails. GitHub Actions/status for reviewed base: zero runs and zero status entries; main branch protection disabled. Tests, typecheck, lint, build, PostgreSQL integration and deployment were NOT run. Static source consistency checks only.
+- **Readiness: NOT VERIFIED.** No checklist item is promoted to verified.
+
+---
+
 ## Approval audit mutation guard and expiry authorization — 2026-10-26
 
 - **Reviewed live main base:** `896c22e40193b74a8b67db333b30d3038a8901a8`. The only commit since the previous approval-ledger audit checkpoint was `896c22e40193b74a8b67db333b30d3038a8901a8`; its source and diff were reviewed before this round. Re-read AGENTS.md, architecture/system and agent-harness docs, accepted database/security/multi-tenancy/workflow ADRs, relevant specs/contracts, roadmap/backlog/DoD, completion schedule/checklist and current status.

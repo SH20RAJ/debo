@@ -1,3 +1,10 @@
+## 2026-10-26 — Supervisor checkpoint bypass correction (reviewed base `22429e296c3a17bdc6eb5e2d8ce28b56ba900fb9`)
+
+- The supervisor graph bypassed the shared production checkpoint resolver and constructed an in-memory checkpointer directly. The shared resolver also accepted an arbitrary adapter based only on its public durability marker.
+- Implementation commit: [`c8462b6316745b160c6999e074e457572f849787`](https://github.com/SH20RAJ/debo/commit/c8462b6316745b160c6999e074e457572f849787).
+- Both graph constructors now use the resolver; production construction remains disabled until a real Neon-backed native LangGraph saver and restart/concurrency/tenant-isolation evidence exist.
+- Regression tests were added but not executed. No readiness score changed; see `PROJECT_STATUS.md` and the production audit report for environment and CI evidence.
+
 ## 2026-10-26 — Approval audit append-only guard and expiry authorization (reviewed base `896c22e40193b74a8b67db333b30d3038a8901a8`)
 
 - Implementation commit: [`ea3f8224011fedae65e836436ab515188f02e73f`](https://github.com/SH20RAJ/debo/commit/ea3f8224011fedae65e836436ab515188f02e73f).

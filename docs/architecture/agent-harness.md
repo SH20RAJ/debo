@@ -224,3 +224,11 @@ Existing tests currently cover deterministic retrieval/citation filtering, refus
 The target architecture describes Neon-backed LangGraph checkpointing, but the implementation previously defaulted to `MemoryCheckpointer`, saved snapshots manually around graph nodes, and did not attach a native persistent LangGraph saver to the compiled graph. The web chat route supplies no durable adapter.
 
 The current hardening binds checkpoint identity to both user and workspace and rejects a missing/ephemeral adapter when `NODE_ENV=production`. This deliberately fails closed with HTTP 503 through the existing API error mapper until a durable adapter is implemented and injected. It is an availability blocker, not a completed persistence implementation: no Neon-backed LangGraph saver, migration, restart/concurrency integration test, or production thread registry is claimed by this change. The durability marker is a wiring guard only and must not substitute for executable evidence.
+
+
+## Audit correction — supervisor checkpoint bypass closed (2026-10-26)
+
+- The primary `DeboAgentGraph` used the shared checkpoint resolver, but `DeboSupervisorGraph` directly defaulted to `MemoryCheckpointer`. This allowed supervisor construction in production without passing through the fail-closed guard.
+- The supervisor now uses the same resolver. The resolver rejects **all** production construction until a real Neon-backed LangGraph saver is implemented and verified; a caller-supplied `durability: "durable"` string is not evidence of persistence.
+- Implementation: [`c8462b6316745b160c6999e074e457572f849787`](https://github.com/SH20RAJ/debo/commit/c8462b6316745b160c6999e074e457572f849787).
+- This closes the constructor bypass only. The supervisor still records a final snapshot manually, does not attach a native persistent saver to LangGraph, and is not production-ready. Restart, concurrency, replay and tenant-isolation integration tests against PostgreSQL remain mandatory.
