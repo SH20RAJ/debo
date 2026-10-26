@@ -1,3 +1,4 @@
+import { types as utilTypes } from 'node:util';
 import type { JournalEntry, TenantContext } from '@debo/types';
 
 export interface JournalEntryCursor {
@@ -38,7 +39,12 @@ const MAX_EXPORT_JSON_DEPTH = 64;
 const MAX_EXPORT_JSON_NODES = 20_000;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    utilTypes.isProxy(value) ||
+    Array.isArray(value)
+  ) return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -53,6 +59,45 @@ function readOwnDataProperty(record: object, key: string): unknown {
     throw new Error('Journal export entry contains a missing or accessor-backed field.');
   }
   return descriptor.value;
+}
+
+function snapshotRepositoryPage(value: unknown, pageSize: number): unknown[] {
+  // Array.isArray is non-trapping, but a Proxy array can still trap every later
+  // reflective operation. Reject it before reading length, descriptors, or iteration.
+  if (!Array.isArray(value) || utilTypes.isProxy(value)) {
+    throw new Error('Journal export repository returned an invalid page.');
+  }
+  if (Object.getPrototypeOf(value) !== Array.prototype) {
+    throw new Error('Journal export repository returned a custom-prototype page.');
+  }
+
+  const keys = Reflect.ownKeys(value);
+  if (keys.some(key => typeof key !== 'string')) {
+    throw new Error('Journal export repository returned a page with symbol properties.');
+  }
+  const length = Object.getOwnPropertyDescriptor(value, 'length')?.value;
+  if (
+    !Number.isSafeInteger(length) ||
+    length < 0 ||
+    length > pageSize ||
+    keys.length !== length + 1
+  ) {
+    throw new Error('Journal export repository returned an invalid page.');
+  }
+
+  const snapshot: unknown[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (
+      !descriptor ||
+      !descriptor.enumerable ||
+      !Object.prototype.hasOwnProperty.call(descriptor, 'value')
+    ) {
+      throw new Error('Journal export repository returned a sparse or accessor-backed page.');
+    }
+    snapshot.push(descriptor.value);
+  }
+  return snapshot;
 }
 
 function snapshotJournalEntry(entry: JournalEntry): JournalEntry {
@@ -197,6 +242,10 @@ function estimateBoundedJsonBytes(
     if (typeof current !== 'object') {
       throw new Error('Journal export contains a non-JSON value.');
     }
+    // Node's isProxy check does not invoke traps; run it before Reflect/descriptor access.
+    if (utilTypes.isProxy(current)) {
+      throw new Error('Journal export contains a Proxy value.');
+    }
     if (ancestors.has(current)) throw new Error('Journal export contains a cyclic value.');
     ancestors.add(current);
 
@@ -318,15 +367,13 @@ export async function collectAllJournalEntries(
   let cursor: JournalEntryCursor | undefined;
 
   for (;;) {
-    const page = await repository.listEntries(context, {
+    const rawPage = await repository.listEntries(context, {
       limit: pageSize,
       createdBefore,
       cursor,
     });
+    const page = snapshotRepositoryPage(rawPage, pageSize);
 
-    if (!Array.isArray(page) || page.length > pageSize) {
-      throw new Error('Journal export repository returned an invalid page.');
-    }
     if (page.length === 0) {
       if (serializedBytes + 2_048 + 2 > maxSerializedBytes) {
         throw new PrivacyExportLimitError(maxEntries, maxSerializedBytes);
@@ -464,6 +511,18 @@ export function buildJournalExportData(
   };
 }
 
+export function withPrivacyResponseHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'no-store');
+  headers.set('Pragma', 'no-cache');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export function createPrivacyExportLimitResponse(error: PrivacyExportLimitError): Response {
   return Response.json(
     {
@@ -501,7 +560,11 @@ export function createPrivacyPurgeUnavailableResponse(): Response {
     },
     {
       status: 501,
-      headers: { 'Cache-Control': 'no-store' },
+      headers: {
+        'Cache-Control': 'no-store',
+        Pragma: 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+      },
     },
   );
 }

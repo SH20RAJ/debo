@@ -7,6 +7,7 @@ import {
   createPrivacyExportLimitResponse,
   createPrivacyPurgeUnavailableResponse,
   PrivacyExportLimitError,
+  withPrivacyResponseHeaders,
 } from '../src/lib/privacy-capabilities';
 
 const context: TenantContext = {
@@ -321,6 +322,119 @@ describe('privacy lifecycle safety', () => {
 
     expect(exportedFirst?.workspaceId).toBe(context.workspaceId);
     expect(exportedFirst?.contentText).toBe('content 2');
+  });
+
+
+  it('rejects a proxied repository page before invoking traps or iterators', async () => {
+    let trapCalls = 0;
+    const page = new Proxy([makeEntry(1)], {
+      get() {
+        trapCalls += 1;
+        throw new Error('unexpected proxy get trap');
+      },
+      ownKeys() {
+        trapCalls += 1;
+        throw new Error('unexpected proxy ownKeys trap');
+      },
+      getOwnPropertyDescriptor() {
+        trapCalls += 1;
+        throw new Error('unexpected proxy descriptor trap');
+      },
+    });
+    const repository = {
+      async listEntries() {
+        return page as unknown as JournalEntry[];
+      },
+    };
+
+    await expect(
+      collectAllJournalEntries(repository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow('invalid page');
+    expect(trapCalls).toBe(0);
+  });
+
+  it('rejects proxied rows and nested JSON before reflective traps execute', async () => {
+    let trapCalls = 0;
+    const proxiedRow = new Proxy(makeEntry(1), {
+      getPrototypeOf() {
+        trapCalls += 1;
+        throw new Error('unexpected row prototype trap');
+      },
+      ownKeys() {
+        trapCalls += 1;
+        throw new Error('unexpected row ownKeys trap');
+      },
+    });
+    const rowRepository = {
+      async listEntries() {
+        return [proxiedRow] as unknown as JournalEntry[];
+      },
+    };
+
+    await expect(
+      collectAllJournalEntries(rowRepository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow('non-record entry');
+    expect(trapCalls).toBe(0);
+
+    const nestedProxy = new Proxy({ secret: 'unexpected' }, {
+      ownKeys() {
+        trapCalls += 1;
+        throw new Error('unexpected nested ownKeys trap');
+      },
+      getPrototypeOf() {
+        trapCalls += 1;
+        throw new Error('unexpected nested prototype trap');
+      },
+    });
+    const nestedRepository = makeCursorRepository([
+      { ...makeEntry(2), contentJson: [nestedProxy] },
+    ]);
+
+    await expect(
+      collectAllJournalEntries(nestedRepository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow('Proxy value');
+    expect(trapCalls).toBe(0);
+  });
+
+  it('rejects a custom page iterator without invoking its getter', async () => {
+    let iteratorGetterCalls = 0;
+    const page = [makeEntry(1)];
+    Object.defineProperty(page, Symbol.iterator, {
+      configurable: true,
+      get() {
+        iteratorGetterCalls += 1;
+        throw new Error('unexpected iterator getter');
+      },
+    });
+    const repository = {
+      async listEntries() {
+        return page;
+      },
+    };
+
+    await expect(
+      collectAllJournalEntries(repository, context, 25, {
+        createdBefore: '2026-10-26T00:00:00.000Z',
+      }),
+    ).rejects.toThrow('symbol properties');
+    expect(iteratorGetterCalls).toBe(0);
+  });
+
+  it('applies non-cacheable security headers to privacy error responses', async () => {
+    const response = withPrivacyResponseHeaders(
+      Response.json({ error: 'Authentication required' }, { status: 401 }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Pragma')).toBe('no-cache');
+    expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
   });
 
 });

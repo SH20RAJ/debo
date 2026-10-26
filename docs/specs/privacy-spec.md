@@ -10,6 +10,7 @@ This document is a normative specification using RFC 2119 language.
 2. **Right to Erasure (GDPR Art. 17)**: When a user requests workspace or account deletion, the system MUST permanently purge all associated raw files in Cloudflare R2, relational records in Neon PostgreSQL, and vector records in Supermemory within 30 days.
 3. **Data Export Portability (GDPR Art. 20)**: The system MUST provide an automated export mechanism allowing workspace owners to download all stored files in their original format, accompanied by JSON metadata and memory graphs.
 4. **Private Ephemeral Mode**: When a user activates Private Mode, conversation threads and model responses MUST NOT be committed to long-term memory or database tables.
+5. **Export Boundary Safety**: Exporters MUST reject proxied pages, records, and nested JSON values before reflection or iteration. Row fields MUST be read from own data descriptors, and hostile getters, iterators, symbols, custom prototypes, and Proxy traps MUST NOT execute during validation or serialization.
 
 
 ## Current implementation status note — 2026-10-25
