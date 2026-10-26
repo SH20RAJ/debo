@@ -24,32 +24,17 @@ export function findExactSpan(
     return { found: false };
   }
 
-  // Search the original source so returned offsets are always valid for slicing
-  // the caller's original UTF-16 string. Lowercasing the whole source first can
-  // change its length (for example, U+0130 expands to two code units in lowercase).
+  // Search the original source so returned offsets always slice the original
+  // string. Whole-source lowercasing can expand certain Unicode characters.
   let idx: number;
   if (options.caseSensitive) {
     idx = sourceText.indexOf(cleanQuote);
   } else {
-    const escapedQuote = cleanQuote.replace(/[.*+?^${}()|[\]\\]/g, '\\  const minLen = options.minQuoteLength || 5;
-  if (!quote || quote.trim().length < minLen) {
-    return { found: false };
-  }
-
-  const cleanQuote = quote.trim();
-  const searchSource = options.caseSensitive ? sourceText : sourceText.toLowerCase();
-  const searchQuote = options.caseSensitive ? cleanQuote : cleanQuote.toLowerCase();
-
-  const idx = searchSource.indexOf(searchQuote);
-  if (idx === -1) {
-    return { found: false };
-  }
-
-  return {
-    found: true,
-    startChar: idx,
-    endChar: idx + cleanQuote.length,
-  };');
+    const slash = String.fromCharCode(92);
+    const regexSpecial = new Set(['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', slash]);
+    const escapedQuote = Array.from(cleanQuote, character =>
+      regexSpecial.has(character) ? slash + character : character
+    ).join('');
     const match = new RegExp(escapedQuote, 'iu').exec(sourceText);
     idx = match?.index ?? -1;
   }
