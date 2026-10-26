@@ -170,7 +170,9 @@ export class NeonAgentCheckpointer implements AgentCheckpointer {
         eq(agentCheckpoints.threadId, threadId),
         currentMembershipPredicate(workspaceId, userId),
       ))
-      .orderBy(desc(agentCheckpoints.step), desc(agentCheckpoints.createdAt), desc(agentCheckpoints.checkpointId))
+      // stepCount restarts at zero on each chat request; persisted creation time
+      // defines the latest snapshot across reused conversation threads.
+      .orderBy(desc(agentCheckpoints.createdAt), desc(agentCheckpoints.checkpointId))
       .limit(1);
 
     return row ? this.toCheckpointRecord(row).state : undefined;
@@ -189,7 +191,8 @@ export class NeonAgentCheckpointer implements AgentCheckpointer {
         eq(agentCheckpoints.threadId, threadId),
         currentMembershipPredicate(workspaceId, userId),
       ))
-      .orderBy(asc(agentCheckpoints.step), asc(agentCheckpoints.createdAt), asc(agentCheckpoints.checkpointId))
+      // Return snapshots in write order; step is local to one graph invocation.
+      .orderBy(asc(agentCheckpoints.createdAt), asc(agentCheckpoints.checkpointId))
       .limit(MAX_DURABLE_CHECKPOINT_HISTORY + 1);
 
     if (rows.length > MAX_DURABLE_CHECKPOINT_HISTORY) {
