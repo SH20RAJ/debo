@@ -6,6 +6,12 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
+const MAX_PRESIGNED_URL_TTL_SECONDS = 900;
+function assertPresignedUrlExpiry(expiresInSeconds: number): void {
+  if (!Number.isSafeInteger(expiresInSeconds) || expiresInSeconds < 1 || expiresInSeconds > MAX_PRESIGNED_URL_TTL_SECONDS) {
+    throw new Error('Pre-signed URL expiry must be an integer between 1 and 900 seconds.');
+  }
+}
 export interface R2ClientConfig {
   accountId: string;
   accessKeyId: string;
@@ -30,6 +36,7 @@ export class R2StorageService {
   }
 
   async getSignedDownloadUrl(key: string, expiresInSeconds = 900): Promise<string> {
+    assertPresignedUrlExpiry(expiresInSeconds);
     const command = new GetObjectCommand({
       Bucket: this.bucketName,
       Key: key,
@@ -42,6 +49,7 @@ export class R2StorageService {
     contentType: string,
     expiresInSeconds = 900,
   ): Promise<string> {
+    assertPresignedUrlExpiry(expiresInSeconds);
     const command = new PutObjectCommand({
       Bucket: this.bucketName,
       Key: key,

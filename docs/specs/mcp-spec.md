@@ -26,3 +26,13 @@ This document is normative. The Debo MCP server MUST conform to the pinned MCP s
 - The server MUST filter `tools/list` by the caller's API-key scopes and MUST recheck the required scope at `tools/call`; hiding a tool from discovery is not authorization.
 - Tools without a reviewed scope mapping MUST be unavailable. Permanent memory deletion (`debo_forget_memory`) MUST NOT be advertised or executed until a server-owned approval record, atomic one-time consumption, and a safe executor are wired and verified.
 - Signed internal bearer contexts are still subject to canonical membership/role resolution. These API-key scope controls do not substitute for tenant-bound data queries or approval controls.
+
+
+## 4. MCP HTTP request and response hardening
+
+- The remote POST handler MUST accept application/json only and MUST enforce a 1 MiB actual streamed-byte ceiling. Content-Length is an early-rejection hint, never the sole limit. Invalid UTF-8, malformed JSON, and invalid JSON-RPC envelopes MUST fail before dispatch.
+- The handler MUST validate the JSON-RPC version, bounded method name, ID shape, and object-shaped params. Tool names and arguments MUST be validated by the dispatcher; search/recall text is limited to 2,048 characters and result limits to integers from 1 through 25.
+- Auth resolver and tool execution exceptions MUST return generic errors and MUST NOT disclose raw provider/database exception text. All POST success/error responses MUST set Cache-Control: no-store and X-Content-Type-Options: nosniff.
+- Dynamic resource paths MUST be exact allowlisted paths; repeated/unknown query parameters MUST be rejected. Untrusted HTML/SVG text MUST be escaped. Caller-supplied confidence values MUST NOT be displayed as verified citations, and approval preview buttons MUST remain inert until a real approval workflow is wired.
+- R2 upload/download pre-signed URLs MUST never exceed 900 seconds. The storage service MUST reject invalid or overlong TTL values regardless of caller.
+- debo_get_memory is not advertised until a canonical tenant-scoped implementation exists. debo_get_source is advertised only when storage is configured; missing storage MUST never be replaced with a mock URL.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { createMcpAuthResolver, createSignedToken, sha256Hex } from '@debo/auth';
 import { DeboMcpServer, MCP_PROTOCOL_VERSION, MemoryRateLimiter } from '@debo/mcp';
 import { DegradedMemoryProvider, MemoryService } from '@debo/memory';
+import type { R2StorageService } from '@debo/storage';
 import type { TenantContext } from '@debo/types';
 
 describe('Debo MCP Server (apps/mcp)', async () => {
@@ -361,11 +362,11 @@ describe('Debo MCP Server (apps/mcp)', async () => {
 
     expect(toolNames).toContain('debo_search_memory');
     expect(toolNames).toContain('debo_recall');
-    expect(toolNames).toContain('debo_get_memory');
+    expect(toolNames).not.toContain('debo_get_memory');
     expect(toolNames).not.toContain('debo_save_memory');
     expect(toolNames).not.toContain('debo_update_memory');
     expect(toolNames).not.toContain('debo_forget_memory');
-    expect(toolNames).toContain('debo_get_source');
+    expect(toolNames).not.toContain('debo_get_source');
   });
 
   it('blocks MCP writes until approval and preserves untrusted source delimiters and tenant isolation', async () => {
@@ -560,7 +561,7 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     const citationBody = await citationRes.json();
     const citationHtml = citationBody.result.contents[0]?.text;
     expect(citationHtml).toContain('Source Grounding Inspector');
-    expect(citationHtml).toContain('95% Verified');
+    expect(citationHtml).toContain('Unverified preview');
     expect(citationHtml).toContain('Report.pdf');
 
     // 2. Memory Graph Frame
@@ -611,6 +612,9 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     expect(approvalHtml).toContain('Action Approval Required');
     expect(approvalHtml).toContain('TIER_3_DESTRUCTIVE');
     expect(approvalHtml).toContain('act_123');
+    expect(approvalHtml).toContain('disabled');
+    expect(approvalHtml).not.toContain('onclick=');
+    expect(approvalHtml).toContain('no action executed');
 
     // 4. Invalid Resource URI returns error
     const notFoundReq = new Request('http://localhost:8080/mcp', {
@@ -634,4 +638,143 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     const notFoundBody = await notFoundRes.json();
     expect(notFoundBody.error?.code).toBe(-32602);
   });
+  it('bounds actual streamed request bytes and rejects non-JSON content types', async () => {
+    const boundedServer = new DeboMcpServer({
+      memoryService,
+      authResolver: async () => ({ workspaceId: 'ws100', userId: 'usr200', role: 'member' }),
+    });
+    const boundedHandler = boundedServer.createHttpHandler();
+    const oversized = JSON.stringify({ jsonrpc: '2.0', id: 'oversized', method: 'ping', params: { padding: 'x'.repeat(1024 * 1024) } });
+    const tooLarge = await boundedHandler(new Request('http://localhost:8080/mcp', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json', 'Content-Length': '1' },
+      body: oversized,
+    }));
+    expect(tooLarge.status).toBe(413);
+    expect(tooLarge.headers.get('cache-control')).toBe('no-store');
+    expect(tooLarge.headers.get('x-content-type-options')).toBe('nosniff');
+    const wrongType = await boundedHandler(new Request('http://localhost:8080/mcp', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'text/plain' },
+      body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
+    }));
+    expect(wrongType.status).toBe(415);
+    expect(wrongType.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('sanitizes dispatch failures instead of exposing provider exception details', async () => {
+    const failingMemoryService = {
+      name: 'test-provider',
+      search: async () => { throw new Error('provider token=secret-value'); },
+      recall: async () => [],
+      remember: async () => { throw new Error('provider token=secret-value'); },
+      profile: async () => { throw new Error('provider token=secret-value'); },
+      forget: async () => false,
+      update: async () => { throw new Error('provider token=secret-value'); },
+    } as unknown as MemoryService;
+    const failingServer = new DeboMcpServer({
+      memoryService: failingMemoryService,
+      authResolver: async () => ({ workspaceId: 'ws100', userId: 'usr200', role: 'member' }),
+    });
+    const response = await failingServer.createHttpHandler()(new Request('http://localhost:8080/mcp', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 'provider-failure', method: 'tools/call',
+        params: { name: 'debo_search_memory', arguments: { query: 'test' } },
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const body = await response.json();
+    expect(body.error?.code).toBe(-32603);
+    expect(body.error?.message).toBe('Internal server error.');
+    expect(JSON.stringify(body)).not.toContain('secret-value');
+  });
+
+  it('escapes hostile MCP frame content and never renders caller confidence as verification', async () => {
+    const citationUri = 'ui://debo/frames/citation?quote=' + encodeURIComponent('<img src=x onerror=alert(1)>') +
+      '&sourceTitle=' + encodeURIComponent('<script>alert(1)</script>') + '&confidence=1';
+    const citationResponse = await handler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: authHeaderWs100, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'hostile-citation', method: 'resources/read', params: { uri: citationUri } }),
+    }));
+    const citationBody = await citationResponse.json();
+    const citationHtml = citationBody.result.contents[0].text as string;
+    expect(citationHtml).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(citationHtml).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(citationHtml).not.toContain('<img src=x');
+    expect(citationHtml).not.toContain('100% Verified');
+    expect(citationHtml).toContain('Unverified preview');
+
+    const maliciousNodes = encodeURIComponent(JSON.stringify([{
+      id: 'node-1', label: '</text><script>alert(1)</script>',
+      relation: '<img src=x onerror=alert(1)>', strength: 0.5,
+    }]));
+    const graphResponse = await handler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: authHeaderWs100, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 'hostile-graph', method: 'resources/read',
+        params: { uri: 'ui://debo/frames/graph?nodes=' + maliciousNodes },
+      }),
+    }));
+    const graphBody = await graphResponse.json();
+    const graphHtml = graphBody.result.contents[0].text as string;
+    expect(graphHtml).toContain('&lt;/text&gt;&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(graphHtml).not.toContain('<script>alert(1)</script>');
+  });
+
+  it('does not advertise unsupported memory lookup or return mock source URLs', async () => {
+    const listed = await handler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: authHeaderWs100, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'tools', method: 'tools/list' }),
+    }));
+    const listBody = await listed.json();
+    const names = listBody.result.tools.map((tool: { name: string }) => tool.name);
+    expect(names).not.toContain('debo_get_memory');
+    expect(names).not.toContain('debo_get_source');
+    const unavailable = await handler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: authHeaderWs100, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 'source', method: 'tools/call',
+        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC', filename: 'report.pdf' } },
+      }),
+    }));
+    const unavailableBody = await unavailable.json();
+    expect(unavailableBody.result.isError).toBe(true);
+    expect(unavailableBody.result.content[0].text).not.toContain('mock-storage');
+  });
+
+  it('limits signed source previews to 15 minutes and advertises the source tool only when configured', async () => {
+    let requestedTtl = 0;
+    const fakeStorage = {
+      getSignedDownloadUrl: async (_key: string, expiresInSeconds: number) => {
+        requestedTtl = expiresInSeconds;
+        return 'https://storage.example.invalid/signed-preview';
+      },
+    } as unknown as R2StorageService;
+    const sourceServer = new DeboMcpServer({
+      memoryService, storageService: fakeStorage,
+      authResolver: async () => ({ workspaceId: 'wsp_test', userId: 'usr_test', role: 'member' }),
+    });
+    const sourceHandler = sourceServer.createHttpHandler();
+    const listed = await sourceHandler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 'tools', method: 'tools/list' }),
+    }));
+    const listBody = await listed.json();
+    expect(listBody.result.tools.map((tool: { name: string }) => tool.name)).toContain('debo_get_source');
+    const response = await sourceHandler(new Request('http://localhost:8080/mcp', {
+      method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0', id: 'source-preview', method: 'tools/call',
+        params: { name: 'debo_get_source', arguments: { source_id: 'src_01ABC', filename: 'report.pdf' } },
+      }),
+    }));
+    const body = await response.json();
+    const result = JSON.parse(body.result.content[0].text) as { expiresInSeconds: number };
+    expect(requestedTtl).toBe(900);
+    expect(result.expiresInSeconds).toBe(900);
+  });
+
 });

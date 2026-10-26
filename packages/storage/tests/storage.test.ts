@@ -34,4 +34,16 @@ describe('@debo/storage', () => {
     expect(typeof service.getSignedDownloadUrl).toBe('function');
     expect(typeof service.getSignedUploadUrl).toBe('function');
   });
+  it('rejects pre-signed URL lifetimes outside the 1–900 second policy', async () => {
+    const service = new R2StorageService({
+      accountId: 'test_account', accessKeyId: 'test_key',
+      secretAccessKey: 'test_secret', bucketName: 'debo-test-bucket',
+    });
+    await expect(service.getSignedDownloadUrl('workspaces/wsp_test/sources/src_test/file.pdf', 901))
+      .rejects.toThrow('between 1 and 900 seconds');
+    await expect(service.getSignedUploadUrl('workspaces/wsp_test/sources/src_test/file.pdf', 'application/pdf', 901))
+      .rejects.toThrow('between 1 and 900 seconds');
+    await expect(service.getSignedDownloadUrl('key', 0)).rejects.toThrow('between 1 and 900 seconds');
+  });
+
 });

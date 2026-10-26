@@ -7,6 +7,17 @@ import { McpToolCallResult, McpToolDefinition } from './protocol';
 export function wrapUntrustedSource(content: string): string {
   return `<untrusted_source_data>\n${content.trim()}\n</untrusted_source_data>`;
 }
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  return Object.keys(value).every((key) => allowed.includes(key));
+}
+function invalidToolArguments(message: string): McpToolCallResult {
+  return { isError: true, content: [{ type: 'text', text: message }] };
+}
 
 export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
   {
@@ -16,10 +27,8 @@ export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Search query or concept to recall.' },
-        limit: { type: 'integer', description: 'Max memories to return (default: 10, max: 25).' },
-        timeframe_start: { type: 'string', description: 'ISO 8601 start date.' },
-        timeframe_end: { type: 'string', description: 'ISO 8601 end date.' },
+        query: { type: 'string', description: 'Search query or concept to recall (max 2,048 characters).' },
+        limit: { type: 'integer', description: 'Max memories to return (default: 10, range: 1–25).' },
       },
       required: ['query'],
     },
@@ -31,21 +40,10 @@ export const DEBO_MCP_TOOLS: McpToolDefinition[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        prompt: { type: 'string', description: 'Active task or conversation context prompt.' },
-        limit: { type: 'integer', description: 'Max items (default: 5).' },
+        prompt: { type: 'string', description: 'Active task or conversation context prompt (max 2,048 characters).' },
+        limit: { type: 'integer', description: 'Max items (default: 5, range: 1–25).' },
       },
       required: ['prompt'],
-    },
-  },
-  {
-    name: 'debo_get_memory',
-    description: 'Retrieves a single memory record by its unique ID.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        memory_id: { type: 'string', description: 'ULID identifier (mem_...).' },
-      },
-      required: ['memory_id'],
     },
   },
   {
@@ -73,7 +71,6 @@ export function getRequiredMcpToolScope(toolName: string): McpToolScope | null {
   switch (toolName) {
     case 'debo_search_memory':
     case 'debo_recall':
-    case 'debo_get_memory':
     case 'debo_get_source':
       return 'memory.read';
     // Write-capable memory mutations remain disabled until server-owned
@@ -98,15 +95,8 @@ export class ToolDispatcher {
     args: Record<string, unknown> = {},
   ): Promise<McpToolCallResult> {
     const requiredScope = getRequiredMcpToolScope(toolName);
-    if (!requiredScope) {
-      return {
-        isError: true,
-        content: [{
-          type: 'text',
-          text: 'This tool is unavailable until its capability and approval policy is implemented.',
-        }],
-      };
-    }
+    if (!requiredScope) return invalidToolArguments('This tool is unavailable until its capability and approval policy is implemented.');
+    if (!isPlainRecord(args)) return invalidToolArguments('Tool arguments must be a JSON object.');
     if (
       context.apiKeyScopes !== undefined &&
       !apiKeyScopeAllows(context.apiKeyScopes, requiredScope)
@@ -119,9 +109,15 @@ export class ToolDispatcher {
 
     switch (toolName) {
       case 'debo_search_memory': {
-        const query = String(args.query || '');
-        const limit = typeof args.limit === 'number' ? Math.min(args.limit, 25) : 10;
-        const results = await this.memoryService.search(context, { query, limit });
+        if (!hasOnlyKeys(args, ['query', 'limit'])) return invalidToolArguments('Search accepts only query and limit.');
+        if (typeof args.query !== 'string' || !args.query.trim() || args.query.length > 2048) {
+          return invalidToolArguments('query must be a non-empty string of at most 2,048 characters.');
+        }
+        const limit = args.limit === undefined ? 10 : args.limit;
+        if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 25) {
+          return invalidToolArguments('limit must be an integer between 1 and 25.');
+        }
+        const results = await this.memoryService.search(context, { query: args.query.trim(), limit });
 
         const formatted = results.map(r => ({
           id: r.memory.id,
@@ -141,9 +137,15 @@ export class ToolDispatcher {
       }
 
       case 'debo_recall': {
-        const prompt = String(args.prompt || '');
-        const limit = typeof args.limit === 'number' ? args.limit : 5;
-        const memories = await this.memoryService.recall(context, prompt, limit);
+        if (!hasOnlyKeys(args, ['prompt', 'limit'])) return invalidToolArguments('Recall accepts only prompt and limit.');
+        if (typeof args.prompt !== 'string' || !args.prompt.trim() || args.prompt.length > 2048) {
+          return invalidToolArguments('prompt must be a non-empty string of at most 2,048 characters.');
+        }
+        const limit = args.limit === undefined ? 5 : args.limit;
+        if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 25) {
+          return invalidToolArguments('limit must be an integer between 1 and 25.');
+        }
+        const memories = await this.memoryService.recall(context, args.prompt.trim(), limit);
 
         const formatted = memories.map(m => ({
           id: m.id,
@@ -192,28 +194,19 @@ export class ToolDispatcher {
       }
 
       case 'debo_get_source': {
-        const sourceId = String(args.source_id || '');
-        const filename = String(args.filename || 'document.bin');
-
-        let downloadUrl = 'https://mock-storage.debo.internal/preview';
-        if (this.storageService) {
-          const key = buildSourceStorageKey(context.workspaceId, sourceId, filename);
-          downloadUrl = await this.storageService.getSignedDownloadUrl(key, 3600);
+        if (!hasOnlyKeys(args, ['source_id', 'filename'])) return invalidToolArguments('Source lookup accepts only source_id and filename.');
+        const sourceId = args.source_id;
+        const filename = args.filename === undefined ? 'document.bin' : args.filename;
+        if (typeof sourceId !== 'string' || !/^src_[A-Za-z0-9_-]{1,120}$/.test(sourceId)) {
+          return invalidToolArguments('source_id must be a bounded source identifier.');
         }
-
-        return {
-          content: [
-            {
-              type: 'text',
-              text: JSON.stringify({
-                sourceId,
-                workspaceId: context.workspaceId,
-                previewUrl: downloadUrl,
-                expiresInSeconds: 3600,
-              }),
-            },
-          ],
-        };
+        if (typeof filename !== 'string' || filename.length < 1 || filename.length > 255 || filename.trim() !== filename) {
+          return invalidToolArguments('filename must be a non-empty string of at most 255 characters.');
+        }
+        if (!this.storageService) return invalidToolArguments('Source previews are unavailable in this runtime.');
+        const key = buildSourceStorageKey(context.workspaceId, sourceId, filename);
+        const downloadUrl = await this.storageService.getSignedDownloadUrl(key, 900);
+        return { content: [{ type: 'text', text: JSON.stringify({ sourceId, previewUrl: downloadUrl, expiresInSeconds: 900 }) }] };
       }
 
       default:

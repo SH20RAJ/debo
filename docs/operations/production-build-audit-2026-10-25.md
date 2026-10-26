@@ -1,3 +1,16 @@
+## Current audit override — MCP HTML/resource and HTTP boundary hardening (2026-10-26)
+
+- Reviewed live main base SHA: 868118d071f2e9312180f5758a539c05a45c394f; rechecked the branch ref and latest code/docs diff before preparing this round. This audit moved to a different subsystem rather than repeating the API-key scope changes.
+- Finding: MCP UI frames interpolated URI query values into HTML/SVG without escaping; caller-controlled confidence was rendered as “Verified”; approval buttons contained inline JavaScript despite having no server-owned approval lifecycle; the MCP POST handler buffered unbounded JSON and returned raw dispatch exception text as a parse error; the source tool signed previews for 3,600 seconds despite the 900-second storage policy; debo_get_memory was advertised without a dispatcher implementation; and missing storage returned a mock preview URL.
+- Change: escape all dynamic frame text, strictly allowlist frame paths/query keys and bound graph nodes, label citation cards as unverified previews, disable approval controls, enforce a 1 MiB actual streamed JSON ceiling and JSON-RPC validation, sanitize auth/dispatch errors, add private response headers, bound tool arguments, stop advertising the unsupported memory getter, require configured storage for source previews, and cap signed URL lifetimes at 900 seconds in both the MCP caller and storage service.
+- Added regression tests for hostile HTML/SVG content, forged confidence values, inert approval controls, oversized/misdeclared bodies, safe dispatch errors, tool discovery/runtime availability, source preview TTL, and storage TTL rejection. Tests are authored, NOT EXECUTED.
+- Related contracts updated: docs/contracts/mcp.md, docs/specs/mcp-spec.md, and the production audit report. The source-preview path still needs a canonical source-row authorization lookup; the approval lifecycle/executor, Neon checkpointing, privacy export/purge, quota reconciliation and full tenant audit remain open.
+- Environment rechecked: Node v22.16.0, Python 3.13.5, TypeScript 5.8.3; Bun remains unavailable and local git ls-remote cannot resolve github.com. Tests, typecheck, lint, build, browser/MCP integration, PostgreSQL integration and deployment remain NOT RUN. Current readiness remains NOT VERIFIED.
+
+---
+
+Verification note: current-head CI must be rechecked after the main ref update; an empty status response is not evidence of a successful build. The reviewed base commit has no reported combined checks.
+
 ## Current audit override — API-key capability enforcement across web and MCP (2026-10-26)
 
 - Reviewed live `main` base SHA `6e3583d191cf2403cd3ac78e4a084fe0eed77c56`; inspected its latest diff and rechecked the branch ref before preparing this change.

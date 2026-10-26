@@ -7,6 +7,102 @@ import { MemoryRateLimiter } from './ratelimit';
 import { DEBO_MCP_TOOLS, getRequiredMcpToolScope, ToolDispatcher } from './tools';
 import { DEBO_MCP_RESOURCES, DEBO_MCP_RESOURCE_TEMPLATES, resolveFrameResource } from './frames';
 
+const MAX_MCP_REQUEST_BYTES = 1024 * 1024;
+type ParsedMcpRequest =
+  | { ok: true; message: JsonRpcRequest }
+  | { ok: false; status: number; code: number; message: string; id?: string | number | null };
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function privateJsonResponse(payload: unknown, status = 200, extraHeaders?: HeadersInit): Response {
+  const headers = new Headers(extraHeaders);
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  headers.set('Cache-Control', 'no-store');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  return new Response(JSON.stringify(payload), { status, headers });
+}
+
+async function readBoundedMcpRequest(request: Request): Promise<ParsedMcpRequest> {
+  const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+  if (mediaType !== 'application/json') {
+    return { ok: false, status: 415, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'Content-Type must be application/json.', id: null };
+  }
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength !== null) {
+    if (!/^\d+$/.test(declaredLength) || !Number.isSafeInteger(Number(declaredLength))) {
+      return { ok: false, status: 400, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'Invalid Content-Length.', id: null };
+    }
+    if (Number(declaredLength) > MAX_MCP_REQUEST_BYTES) {
+      return { ok: false, status: 413, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'Request body exceeds the 1 MiB limit.', id: null };
+    }
+  }
+  if (!request.body) {
+    return { ok: false, status: 400, code: JSON_RPC_ERRORS.PARSE_ERROR, message: 'Malformed JSON-RPC request.', id: null };
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_MCP_REQUEST_BYTES) {
+        try { await reader.cancel(); } catch { /* best-effort cancellation */ }
+        return { ok: false, status: 413, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'Request body exceeds the 1 MiB limit.', id: null };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, status: 400, code: JSON_RPC_ERRORS.PARSE_ERROR, message: 'Malformed JSON-RPC request.', id: null };
+  } finally {
+    try { reader.releaseLock(); } catch { /* reader may already be released */ }
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  let decoded: string;
+  try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch {
+    return { ok: false, status: 400, code: JSON_RPC_ERRORS.PARSE_ERROR, message: 'Malformed JSON-RPC request.', id: null };
+  }
+  let parsed: unknown;
+  try { parsed = JSON.parse(decoded) as unknown; } catch {
+    return { ok: false, status: 400, code: JSON_RPC_ERRORS.PARSE_ERROR, message: 'Malformed JSON-RPC request.', id: null };
+  }
+  if (!isPlainRecord(parsed)) {
+    return { ok: false, status: 400, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'JSON-RPC request must be an object.', id: null };
+  }
+  const allowedFields = new Set(['jsonrpc', 'id', 'method', 'params']);
+  if (
+    Object.keys(parsed).some((key) => !allowedFields.has(key)) ||
+    parsed.jsonrpc !== '2.0' ||
+    typeof parsed.method !== 'string' ||
+    parsed.method.length < 1 ||
+    parsed.method.length > 128 ||
+    /[\u0000-\u001f\u007f]/.test(parsed.method) ||
+    (parsed.params !== undefined && !isPlainRecord(parsed.params))
+  ) {
+    return { ok: false, status: 400, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'Invalid JSON-RPC request.', id: null };
+  }
+  const hasId = Object.prototype.hasOwnProperty.call(parsed, 'id');
+  if (hasId) {
+    const id = parsed.id;
+    if (!(
+      (typeof id === 'string' && id.length > 0 && id.length <= 128 && !/[\u0000-\u001f\u007f]/.test(id)) ||
+      (typeof id === 'number' && Number.isSafeInteger(id))
+    )) {
+      return { ok: false, status: 400, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'Invalid JSON-RPC request ID.', id: null };
+    }
+  } else if (!parsed.method.startsWith('notifications/')) {
+    return { ok: false, status: 400, code: JSON_RPC_ERRORS.INVALID_REQUEST, message: 'A JSON-RPC request ID is required.', id: null };
+  }
+  return { ok: true, message: parsed as unknown as JsonRpcRequest };
+}
+
 export interface McpServerOptions {
   memoryService: MemoryService;
   storageService?: R2StorageService;
@@ -19,9 +115,11 @@ export class DeboMcpServer {
   public readonly toolDispatcher: ToolDispatcher;
   public readonly rateLimiter: MemoryRateLimiter;
   private readonly authResolver?: (authHeader: string | null) => Promise<McpAuthContext | null>;
+  private readonly hasStorageService: boolean;
 
   constructor(options: McpServerOptions) {
     this.toolDispatcher = new ToolDispatcher(options.memoryService, options.storageService);
+    this.hasStorageService = Boolean(options.storageService);
     this.rateLimiter = options.rateLimiter ?? new MemoryRateLimiter();
 
     if (options.authResolver) {
@@ -73,6 +171,7 @@ export class DeboMcpServer {
         const tools = DEBO_MCP_TOOLS.filter((tool) => {
           const requiredScope = getRequiredMcpToolScope(tool.name);
           if (!requiredScope) return false;
+          if (tool.name === 'debo_get_source' && !this.hasStorageService) return false;
           return (
             context.apiKeyScopes === undefined ||
             apiKeyScopeAllows(context.apiKeyScopes, requiredScope)
@@ -86,7 +185,11 @@ export class DeboMcpServer {
       }
 
       case 'tools/call': {
-        const toolName = String(params?.name || '');
+        const toolName = typeof params?.name === 'string' && params.name.length <= 128 ? params.name : '';
+        const rawArguments = params?.arguments ?? {};
+        if (!toolName || !isPlainRecord(rawArguments)) {
+          return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.INVALID_PARAMS, message: 'Tool name and arguments must be valid.' } };
+        }
         const requiredScope = getRequiredMcpToolScope(toolName);
         if (!requiredScope) {
           return {
@@ -112,8 +215,7 @@ export class DeboMcpServer {
           };
         }
 
-        const args = (params?.arguments as Record<string, unknown>) || {};
-        const callResult = await this.toolDispatcher.dispatch(context, toolName, args);
+        const callResult = await this.toolDispatcher.dispatch(context, toolName, rawArguments);
         return {
           jsonrpc: '2.0',
           id,
@@ -142,8 +244,8 @@ export class DeboMcpServer {
       }
 
       case 'resources/read': {
-        const uri = String(params?.uri || '');
-        const resolved = resolveFrameResource(uri);
+        const uri = typeof params?.uri === 'string' && params.uri.length <= 8192 ? params.uri : '';
+        const resolved = uri ? resolveFrameResource(uri) : null;
 
         if (!resolved) {
           return {
@@ -151,7 +253,7 @@ export class DeboMcpServer {
             id,
             error: {
               code: JSON_RPC_ERRORS.INVALID_PARAMS,
-              message: `Resource not found: ${uri}`,
+              message: 'Resource not found or invalid.',
             },
           };
         }
@@ -187,150 +289,73 @@ export class DeboMcpServer {
   createHttpHandler(): (req: Request) => Promise<Response> {
     return async (req: Request): Promise<Response> => {
       const url = new URL(req.url);
-
       if (req.method === 'GET' && url.pathname === '/health') {
-        return new Response(
-          JSON.stringify({
-            status: 'healthy',
-            service: 'debo-mcp',
-            protocolVersion: MCP_PROTOCOL_VERSION,
-            timestamp: new Date().toISOString(),
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        );
+        return privateJsonResponse({
+          status: 'healthy', service: 'debo-mcp',
+          protocolVersion: MCP_PROTOCOL_VERSION, timestamp: new Date().toISOString(),
+        });
       }
-
-      if (url.pathname === '/mcp') {
-        if (req.method === 'GET') {
-          return new Response(
-            JSON.stringify({
-              protocolVersion: MCP_PROTOCOL_VERSION,
-              server: 'debo-mcp',
-              transport: 'streamable-http',
-            }),
-            {
-              status: 200,
-              headers: { 'Content-Type': 'application/json' },
-            },
-          );
-        }
-
-        if (req.method === 'POST') {
-          // Authentication resolution
-          const authHeader = req.headers.get('Authorization');
-          let context: McpAuthContext | null = null;
-
-          if (this.authResolver) {
-            context = await this.authResolver(authHeader);
-          }
-
-          // STRICT SECURITY INVARIANT (AGENTS.md Section 5 & 8):
-          // Never accept an unsigned or structurally forgeable bearer token as proof of identity.
-          // Caller-chosen identity fields (e.g. key_<workspaceId>_<userId>) without cryptographic verification are strictly rejected.
-          if (!context) {
-            return new Response(
-              JSON.stringify({
-                jsonrpc: '2.0',
-                id: null,
-                error: {
-                  code: JSON_RPC_ERRORS.UNAUTHORIZED,
-                  message: 'Missing, invalid, or unverified Bearer authentication token. Forgeable or unsigned tokens are strictly rejected.',
-                },
-              }),
-              {
-                status: 401,
-                headers: { 'Content-Type': 'application/json' },
-              },
-            );
-          }
-
-          // A custom auth resolver must not silently turn a first-party API key
-          // into an unscoped MCP identity.
-          const rawBearer = authHeader?.trim().replace(/^Bearer\s+/i, '');
-          if (rawBearer?.startsWith('debo_live_')) {
-            const scopes = normalizeStoredApiKeyScopes(context.apiKeyScopes);
-            if (scopes === null) {
-              return new Response(
-                JSON.stringify({
-                  jsonrpc: '2.0',
-                  id: null,
-                  error: {
-                    code: JSON_RPC_ERRORS.FORBIDDEN,
-                    message: 'First-party API keys require a valid scoped MCP auth context.',
-                  },
-                }),
-                {
-                  status: 403,
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'Cache-Control': 'no-store',
-                    'X-Content-Type-Options': 'nosniff',
-                  },
-                },
-              );
-            }
-            context = { ...context, apiKeyScopes: scopes };
-          }
-
-          // Rate limiting check
-          const rateKey = `${context.workspaceId}:${context.userId}`;
-          const rateCheck = this.rateLimiter.check(rateKey);
-          if (!rateCheck.allowed) {
-            return new Response(
-              JSON.stringify({
-                jsonrpc: '2.0',
-                id: null,
-                error: {
-                  code: JSON_RPC_ERRORS.RATE_LIMITED,
-                  message: 'Rate limit exceeded (60 requests/minute). Please back off.',
-                },
-              }),
-              {
-                status: 429,
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Retry-After': Math.ceil(rateCheck.resetMs / 1000).toString(),
-                },
-              },
-            );
-          }
-
-          try {
-            const body = (await req.json()) as JsonRpcRequest;
-            const response = await this.handleMessage(body, context);
-            return new Response(JSON.stringify(response), {
-              status: 200,
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Debo-Workspace': context.workspaceId,
-              },
-            });
-          } catch (err: unknown) {
-            return new Response(
-              JSON.stringify({
-                jsonrpc: '2.0',
-                id: null,
-                error: {
-                  code: JSON_RPC_ERRORS.PARSE_ERROR,
-                  message: err instanceof Error ? err.message : 'Malformed JSON-RPC payload',
-                },
-              }),
-              {
-                status: 400,
-                headers: { 'Content-Type': 'application/json' },
-              },
-            );
+      if (url.pathname === '/mcp' && req.method === 'GET') {
+        return privateJsonResponse({
+          protocolVersion: MCP_PROTOCOL_VERSION, server: 'debo-mcp', transport: 'streamable-http',
+        });
+      }
+      if (url.pathname === '/mcp' && req.method !== 'POST') {
+        return privateJsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'GET, POST' });
+      }
+      if (url.pathname === '/mcp' && req.method === 'POST') {
+        const authHeader = req.headers.get('Authorization');
+        let context: McpAuthContext | null = null;
+        if (this.authResolver) {
+          try { context = await this.authResolver(authHeader); } catch {
+            return privateJsonResponse({
+              jsonrpc: '2.0', id: null,
+              error: { code: JSON_RPC_ERRORS.INTERNAL_ERROR, message: 'Authentication service unavailable.' },
+            }, 503);
           }
         }
+        if (!context) {
+          return privateJsonResponse({
+            jsonrpc: '2.0', id: null,
+            error: { code: JSON_RPC_ERRORS.UNAUTHORIZED, message: 'Missing, invalid, or unverified Bearer authentication token.' },
+          }, 401);
+        }
+        const rawBearer = authHeader?.trim().replace(/^Bearer\s+/i, '');
+        if (rawBearer?.startsWith('debo_live_')) {
+          const scopes = normalizeStoredApiKeyScopes(context.apiKeyScopes);
+          if (scopes === null) {
+            return privateJsonResponse({
+              jsonrpc: '2.0', id: null,
+              error: { code: JSON_RPC_ERRORS.FORBIDDEN, message: 'First-party API keys require a valid scoped MCP auth context.' },
+            }, 403);
+          }
+          context = { ...context, apiKeyScopes: scopes };
+        }
+        const rateKey = `${context.workspaceId}:${context.userId}`;
+        const rateCheck = this.rateLimiter.check(rateKey);
+        if (!rateCheck.allowed) {
+          return privateJsonResponse({
+            jsonrpc: '2.0', id: null,
+            error: { code: JSON_RPC_ERRORS.RATE_LIMITED, message: 'Rate limit exceeded. Please back off.' },
+          }, 429, { 'Retry-After': Math.ceil(rateCheck.resetMs / 1000).toString() });
+        }
+        const parsed = await readBoundedMcpRequest(req);
+        if (!parsed.ok) {
+          return privateJsonResponse({
+            jsonrpc: '2.0', id: parsed.id ?? null,
+            error: { code: parsed.code, message: parsed.message },
+          }, parsed.status);
+        }
+        try {
+          const response = await this.handleMessage(parsed.message, context);
+          return privateJsonResponse(response);
+        } catch {
+          return privateJsonResponse({
+            jsonrpc: '2.0', id: parsed.message.id ?? null,
+            error: { code: JSON_RPC_ERRORS.INTERNAL_ERROR, message: 'Internal server error.' },
+          });
+        }
       }
-
-      return new Response(JSON.stringify({ error: 'Not found' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return privateJsonResponse({ error: 'Not found' }, 404);
     };
   }
-}

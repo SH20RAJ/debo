@@ -68,6 +68,16 @@ This document defines the formal JSON Schema contracts for Debo's Model Context 
 
 ## 3. Runtime tool capability boundary
 
-The server currently advertises only read-only tools with an explicit scope mapping. API keys need `memory.read` for search/recall/get-memory/get-source. Write-capable tools (save/update-memory) and permanent memory deletion are not advertised and are rejected by dispatch until the server-owned approval/executor lifecycle is verified; when re-enabled, they will require `memory.write` and the applicable approval policy. `read` and `write` are compatibility aliases only for their matching memory capability; wildcard and unknown scopes grant nothing. `tools/list` filters tools by scope, and `tools/call` plus the dispatcher independently enforce the boundary.
+The server advertises only read-only tools with an explicit scope mapping. API keys need memory.read for search and recall; debo_get_source is advertised only when an R2 storage service is configured. debo_get_memory is not advertised because no canonical tenant-scoped getter exists in the current MemoryProvider contract. Write-capable tools and permanent memory deletion are not advertised until the server-owned approval/executor lifecycle is verified; when re-enabled, they will require memory.write and the applicable approval policy. read and write are compatibility aliases only for their matching memory capability; wildcard and unknown scopes grant nothing. tools/list filters tools by scope and runtime availability, and tools/call plus the dispatcher independently enforce the boundary.
 
 The destructive `debo_forget_memory` operation is unavailable and is not advertised until server-owned approval issuance, atomic consumption and safe execution are implemented and verified. This contract records the current fail-closed behavior, not a production-readiness claim.
+
+
+## 4. MCP HTTP and resource safety
+
+- Authenticated POST bodies MUST be limited to 1 MiB using actual streamed-byte counting; Content-Length is an early-rejection hint only. The endpoint accepts JSON only and validates the JSON-RPC envelope before dispatch.
+- Successful responses and errors MUST use Cache-Control: no-store and X-Content-Type-Options: nosniff. Authentication-service and tool-dispatch exceptions MUST NOT expose raw provider, database, credential, or implementation details.
+- Resource URI length, route names, duplicate query parameters, and dynamic graph-node counts/fields are bounded. Dynamic HTML/SVG content MUST be HTML-escaped before rendering.
+- Citation previews MUST be labeled unverified; caller-provided confidence values MUST NOT be presented as verification. Approval frames are non-interactive previews and MUST NOT claim to approve or execute an action.
+- R2 pre-signed upload/download URL lifetimes MUST be integers from 1 through 900 seconds. A source-preview tool MUST fail closed if storage is unavailable and MUST NOT return a mock URL.
+- The current source-preview adapter still lacks a canonical source-record lookup before signing a tenant-namespaced object key. This remains a production-readiness gap; tenant prefixing alone is not proof that the requested source row exists or is authorized for that user.
