@@ -67,19 +67,27 @@ export async function POST(request: Request) {
 
     const messages: IncomingMessage[] = [];
     for (const item of rawMessages) {
-      if (!isRecord(item) || (item['role'] !== 'user' && item['role'] !== 'assistant') || typeof item['content'] !== 'string') {
+      if (!isRecord(item)) {
         return privateJson(
           { error: 'Each message must contain a user/assistant role and string content', code: 'INVALID_MESSAGE' },
           400,
         );
       }
-      if (item['content'].length > MAX_MESSAGE_CONTENT_LENGTH) {
+      const role = item['role'];
+      const content = item['content'];
+      if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') {
+        return privateJson(
+          { error: 'Each message must contain a user/assistant role and string content', code: 'INVALID_MESSAGE' },
+          400,
+        );
+      }
+      if (content.length > MAX_MESSAGE_CONTENT_LENGTH) {
         return privateJson(
           { error: `Each message must not exceed ${MAX_MESSAGE_CONTENT_LENGTH} characters`, code: 'MESSAGE_TOO_LONG' },
           413,
         );
       }
-      messages.push({ role: item['role'], content: item['content'] });
+      messages.push({ role, content });
     }
 
     const lastUserMessage = [...messages].reverse().find(message => message.role === 'user');
@@ -114,7 +122,7 @@ export async function POST(request: Request) {
       start(controller) {
         const encoder = new TextEncoder();
         const sendEvent = (event: Record<string, unknown>) => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\\n\\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
         };
 
         for (const citation of result.citations.filter(item => item.verified)) {
