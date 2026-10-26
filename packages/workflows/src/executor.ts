@@ -24,6 +24,12 @@ function isBoundedIdentity(value: unknown, maxLength = 256): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
 }
 
+function isSafeWorkflowStepName(value: unknown): value is string {
+  if (!isBoundedIdentity(value, 128) || value.trim() !== value) return false;
+  if (Array.from(value).some(character => character.trim() === '')) return false;
+  return value !== '__proto__' && value !== 'prototype' && value !== 'constructor';
+}
+
 interface InputCanonicalizationBudget {
   nodes: number;
   bytes: number;
@@ -345,7 +351,10 @@ export class TaskExecutor {
       attempt: runRecord.attempts + 1,
       idempotencyKey: params.idempotencyKey,
       runStep: async <R>(stepName: string, fn: () => Promise<R>): Promise<R> => {
-        if (stepName in runRecord.stepResults) {
+        if (!isSafeWorkflowStepName(stepName)) {
+          throw new ValidationError('Workflow step names must be bounded, non-empty keys without whitespace or prototype-sensitive names.');
+        }
+        if (Object.prototype.hasOwnProperty.call(runRecord.stepResults, stepName)) {
           return cloneBoundedJsonValue(runRecord.stepResults[stepName]) as R;
         }
         const res = await fn();

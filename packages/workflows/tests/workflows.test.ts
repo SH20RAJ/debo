@@ -131,6 +131,54 @@ describe('@debo/workflows engine', () => {
     expect(attempts).toBe(3);
   });
 
+  it('does not mistake inherited object members for cached workflow steps', async () => {
+    const executor = new TaskExecutor();
+    let executions = 0;
+    executor.registerTask({
+      id: 'step.inherited',
+      run: async (ctx: TaskContext) => {
+        return ctx.runStep('toString', async () => {
+          executions += 1;
+          return { result: 'actual-step-result' };
+        });
+      },
+    });
+
+    const result = await executor.execute({
+      taskId: 'step.inherited',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'step_inherited_key',
+      input: undefined,
+    });
+    expect(result).toEqual({ result: 'actual-step-result' });
+    expect(executions).toBe(1);
+  });
+
+  it('rejects prototype-sensitive and malformed workflow step names before running the callback', async () => {
+    const executor = new TaskExecutor();
+    let executions = 0;
+    executor.registerTask({
+      id: 'step.name-validation',
+      run: async (ctx: TaskContext) => {
+        for (const stepName of ['__proto__', 'constructor', 'prototype', '', 'has space']) {
+          await expect(ctx.runStep(stepName, async () => {
+            executions += 1;
+            return 'must-not-run';
+          })).rejects.toThrow(ValidationError);
+        }
+        return 'done';
+      },
+    });
+
+    await executor.execute({
+      taskId: 'step.name-validation',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'step_name_validation_key',
+      input: undefined,
+    });
+    expect(executions).toBe(0);
+  });
+
   it('executes compensations in reverse order on failure', async () => {
     const executor = new TaskExecutor();
     const compensatedSteps: string[] = [];
