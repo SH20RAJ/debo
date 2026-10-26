@@ -1,3 +1,8 @@
+## 2026-10-26 — Correct source-key control-character validation (reviewed base `6e9dab9114f891421801bc0801a2602efd0de28f`)
+
+- Replaced an over-escaped control-character regex with an explicit character-code check and added a newline filename regression assertion.
+- No test/build pass is claimed; readiness remains NOT VERIFIED.
+
 ## 2026-10-26 — Keep untrusted source titles out of MCP responses (reviewed base `815fd38731baffa87c3c9f36dd59b3dde8d85824`)
 
 - Removed source titles from preview output to avoid returning caller-controlled metadata as unmarked model context. Only canonical source ID and short-lived preview URL are returned.

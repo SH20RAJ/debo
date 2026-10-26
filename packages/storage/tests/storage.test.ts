@@ -31,6 +31,7 @@ describe('@debo/storage', () => {
     expect(isSourceStorageKeyFor('wsp_test', 'src_file999', 'workspaces/wsp_test/sources/src_file999/../other.pdf')).toBe(false);
     expect(isSourceStorageKeyFor('wsp_test', 'src_file999', 'workspaces/wsp_test/sources/src_file999/subdir/report.pdf')).toBe(false);
     expect(isSourceStorageKeyFor('wsp_test', 'src_file999', 'workspaces/wsp_test/sources/src_file999/.')).toBe(false);
+    expect(isSourceStorageKeyFor('wsp_test', 'src_file999', 'workspaces/wsp_test/sources/src_file999/report\\n.pdf')).toBe(false);
   });
 
   it('instantiates R2StorageService cleanly', () => {

@@ -44,7 +44,11 @@ export function isSourceStorageKeyFor(workspaceId: string, sourceId: string, sto
   const prefix = `workspaces/${workspaceId}/sources/${sourceId}/`;
   if (!storageKey.startsWith(prefix)) return false;
   const filename = storageKey.slice(prefix.length);
+  const containsControlCharacters = filename.split('').some((character) => {
+    const code = character.charCodeAt(0);
+    return code < 0x20 || code === 0x7f;
+  });
   if (!filename || filename.length > 255 || filename === '.' || filename === '..' ||
-      filename.includes('/') || filename.includes('\\') || /[\\u0000-\\u001f\\u007f]/.test(filename)) return false;
+      filename.includes('/') || filename.includes('\\') || containsControlCharacters) return false;
   try { return sanitizeFilename(filename) === filename; } catch { return false; }
 }

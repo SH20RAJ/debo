@@ -1,3 +1,11 @@
+## Follow-up correction — storage-key control-character validation (2026-10-26)
+
+- Re-reviewed live `main` at `6e9dab9114f891421801bc0801a2602efd0de28f` after the source-preview changes. The newly added control-character regex was over-escaped in the TypeScript source and could be invalid at module load.
+- Replaced the regex with an explicit character-code check and added a regression assertion for newline/control characters in a persisted filename.
+- Tests, typecheck, lint, build, MCP/PostgreSQL integration, browser smoke and deployment remain NOT RUN. Bun is unavailable; readiness remains **NOT VERIFIED**.
+
+---
+
 ## Follow-up audit — keep untrusted source titles out of MCP responses (2026-10-26)
 
 - Reviewed live `main` base `815fd38731baffa87c3c9f36dd59b3dde8d85824` and inspected the preceding source-authorization and contract diffs.
