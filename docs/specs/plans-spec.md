@@ -42,3 +42,8 @@ This document specifies the normative quotas, rate limits, feature availability,
 
 ## 4. Source of Truth
 The code implementation lives in `@debo/auth/plans` and is verified by `packages/auth/tests/auth.test.ts`.
+
+
+## Current implementation discrepancy — 2026-10-26
+
+The normative table above and accepted ADR-0017 list Free/Pro active API-key quotas as 5/25 and rate limits as 100/600 RPM; the current `PLAN_QUOTAS` implementation and `packages/auth/tests/auth.test.ts` use 3/15 and 60/300 RPM. Workspace limits and Free audit-retention values also differ. This audit does not choose a new business policy or change any quota values. Until a superseding ADR or corrected implementation/spec resolves the discrepancy, plan/billing quota compliance is **NOT VERIFIED**. API-key rotation uses the existing `getPlanQuotas` helper and does not introduce a second quota authority.

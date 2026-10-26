@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ForbiddenError,
   NotFoundError,
@@ -39,6 +38,24 @@ export interface ApiKeyPublicRecord {
 export interface CreateApiKeyResult {
   keyRecord: ApiKeyPublicRecord;
   secretKey: string; // One-time display secret!
+}
+
+const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+function createApiKeyId(): string {
+  const randomBytes = crypto.getRandomValues(new Uint8Array(10));
+  let randomValue = 0n;
+  for (const byte of randomBytes) {
+    randomValue = (randomValue << 8n) | BigInt(byte);
+  }
+
+  let value = (BigInt(Date.now()) << 80n) | randomValue;
+  let encoded = '';
+  for (let index = 0; index < 26; index += 1) {
+    encoded = ULID_ALPHABET[Number(value & 31n)]! + encoded;
+    value >>= 5n;
+  }
+  return `key_${encoded}`;
 }
 
 interface ApiKeyRotationSqlRow {
@@ -165,7 +182,7 @@ export class DeboApiKeyService {
     const secretKey = `debo_live_${randomHex}`;
     const keyHash = await sha256Hex(secretKey);
 
-    const keyId = `key_${randomUUID().replace(/-/g, '')}`;
+    const keyId = createApiKeyId();
     const start = secretKey.substring(0, 16) + '...';
     const scopes = input.scopes && input.scopes.length > 0 ? input.scopes : ['read', 'write'];
 
@@ -366,7 +383,7 @@ export class DeboApiKeyService {
       .join('');
     const secretKey = `debo_live_${randomHex}`;
     const keyHash = await sha256Hex(secretKey);
-    const newKeyId = `key_${randomUUID().replace(/-/g, '')}`;
+    const newKeyId = createApiKeyId();
     const start = secretKey.substring(0, 16) + '...';
 
     // The old row is deleted only when the replacement can be inserted by this

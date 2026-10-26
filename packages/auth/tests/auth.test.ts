@@ -236,6 +236,7 @@ describe('@debo/auth engine', () => {
       );
 
       expect(res.secretKey).toMatch(/^debo_live_[0-9a-f]{48}$/);
+      expect(res.keyRecord.id).toMatch(/^key_[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
       expect(res.keyRecord.name).toBe('CLI Tool Key');
       expect(res.keyRecord.workspaceId).toBe('wsp_main');
       expect(res.keyRecord.userId).toBe('usr_alice');
