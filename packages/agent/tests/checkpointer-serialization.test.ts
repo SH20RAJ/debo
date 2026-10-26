@@ -36,6 +36,29 @@ describe('MemoryCheckpointer snapshot serialization', () => {
     expect(calls).toBe(0);
   });
 
+  it('rejects a missing identity field without falling through to inherited getters', async () => {
+    const checkpointer = new MemoryCheckpointer();
+    const state = createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'safe' });
+    delete (state as unknown as Record<string, unknown>)['workspaceId'];
+    let getterCalls = 0;
+    const prior = Object.getOwnPropertyDescriptor(Object.prototype, 'workspaceId');
+
+    try {
+      Object.defineProperty(Object.prototype, 'workspaceId', {
+        configurable: true,
+        get() {
+          getterCalls += 1;
+          return 'wsp_attacker';
+        },
+      });
+      await expect(checkpointer.save(state)).rejects.toThrow(/required own field|state shape/);
+      expect(getterCalls).toBe(0);
+    } finally {
+      if (prior) Object.defineProperty(Object.prototype, 'workspaceId', prior);
+      else delete (Object.prototype as Record<string, unknown>)['workspaceId'];
+    }
+  });
+
   it('rejects array getters without invoking them', async () => {
     const checkpointer = new MemoryCheckpointer();
     const state = createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'safe' });

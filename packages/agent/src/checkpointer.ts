@@ -183,6 +183,84 @@ function cloneState(state: AgentState): AgentState {
   if (clone === null || typeof clone !== 'object' || Array.isArray(clone)) {
     throw new ValidationError('Agent checkpoint state must be a JSON object.');
   }
+
+  // Validate required fields by own data descriptors. A missing field must not
+  // fall through to a polluted Object.prototype getter after JSON.parse.
+  const readOwn = (key: string): unknown => {
+    const descriptor = Object.getOwnPropertyDescriptor(clone, key);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new ValidationError(`Agent checkpoint state is missing required own field: ${key}.`);
+    }
+    return descriptor.value;
+  };
+  const threadId = readOwn('threadId');
+  const workspaceId = readOwn('workspaceId');
+  const userId = readOwn('userId');
+  const messages = readOwn('messages');
+  const query = readOwn('query');
+  const plan = readOwn('plan');
+  const retrievedChunks = readOwn('retrievedChunks');
+  const citations = readOwn('citations');
+  const pendingApproval = readOwn('pendingApproval');
+  const finalResponse = readOwn('finalResponse');
+  const stepCount = readOwn('stepCount');
+  const isInterrupted = readOwn('isInterrupted');
+  const disclaimerAppended = readOwn('disclaimerAppended');
+
+  if (
+    !isBoundedIdentity(threadId as string) ||
+    typeof threadId !== 'string' ||
+    !isBoundedIdentity(workspaceId as string) ||
+    typeof workspaceId !== 'string' ||
+    !isBoundedIdentity(userId as string) ||
+    typeof userId !== 'string' ||
+    !Array.isArray(messages) ||
+    !messages.every(message =>
+      message !== null &&
+      typeof message === 'object' &&
+      !Array.isArray(message) &&
+      Object.prototype.hasOwnProperty.call(message, 'role') &&
+      Object.prototype.hasOwnProperty.call(message, 'content') &&
+      typeof (message as Record<string, unknown>)['role'] === 'string' &&
+      ['user', 'assistant', 'system', 'tool'].includes((message as Record<string, string>)['role']!) &&
+      typeof (message as Record<string, unknown>)['content'] === 'string'
+    ) ||
+    typeof query !== 'string' ||
+    !Array.isArray(plan) ||
+    !plan.every(item => typeof item === 'string') ||
+    !Array.isArray(retrievedChunks) ||
+    !retrievedChunks.every(chunk =>
+      chunk !== null &&
+      typeof chunk === 'object' &&
+      !Array.isArray(chunk) &&
+      Object.prototype.hasOwnProperty.call(chunk, 'id') &&
+      Object.prototype.hasOwnProperty.call(chunk, 'content') &&
+      typeof (chunk as Record<string, unknown>)['id'] === 'string' &&
+      typeof (chunk as Record<string, unknown>)['content'] === 'string'
+    ) ||
+    !Array.isArray(citations) ||
+    !citations.every(citation =>
+      citation !== null &&
+      typeof citation === 'object' &&
+      !Array.isArray(citation) &&
+      Object.prototype.hasOwnProperty.call(citation, 'chunkId') &&
+      Object.prototype.hasOwnProperty.call(citation, 'claim') &&
+      Object.prototype.hasOwnProperty.call(citation, 'quote') &&
+      typeof (citation as Record<string, unknown>)['chunkId'] === 'string' &&
+      typeof (citation as Record<string, unknown>)['claim'] === 'string' &&
+      typeof (citation as Record<string, unknown>)['quote'] === 'string'
+    ) ||
+    (pendingApproval !== null &&
+      (typeof pendingApproval !== 'object' || Array.isArray(pendingApproval))) ||
+    (finalResponse !== null && typeof finalResponse !== 'string') ||
+    !Number.isSafeInteger(stepCount) ||
+    (stepCount as number) < 0 ||
+    typeof isInterrupted !== 'boolean' ||
+    typeof disclaimerAppended !== 'boolean'
+  ) {
+    throw new ValidationError('Agent checkpoint state does not match the required state shape.');
+  }
+
   return clone as AgentState;
 }
 
