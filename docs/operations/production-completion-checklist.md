@@ -232,7 +232,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 
 
 ### Run log — 2026-10-26 (approval audit append-only guard)
-- Reviewed live main base `896c22e40193b74a8b67db333b30d3038a8901a8`; inspected the single intervening approval-ledger commit and did not repeat its implementation.
+- Reviewed live main base `896c22e40193b74a8b67db333b30d3038a8901a8`; implementation commit: [`ea3f8224011fedae65e836436ab515188f02e73f`](https://github.com/SH20RAJ/debo/commit/ea3f8224011fedae65e836436ab515188f02e73f). Inspected the intervening approval-ledger commit and did not repeat its implementation.
 - Added migration `0003_tool_approval_events_append_only.sql` to block ordinary direct UPDATE/DELETE/TRUNCATE of approval lifecycle events; nested FK cascade deletes remain permitted for tenant erasure. Added a role/membership predicate to lazy expiry.
 - Added schema/migration and expiry-authorization regression assertions. PostgreSQL cascade behavior and all runtime tests remain unverified.
 - Local tests/typecheck/lint/build/migration: NOT RUN (Bun absent; GitHub DNS resolution fails; Actions/status evidence unavailable). No deployment.

@@ -5,7 +5,7 @@
 - **Change:** migration `0003_tool_approval_events_append_only.sql` installs row-level guards against direct UPDATE/DELETE and a statement-level TRUNCATE guard. Nested FK-cascade deletes remain allowed for tenant erasure; a database owner/superuser can still bypass by altering triggers, so least-privilege database-role separation remains open. Lazy expiry now checks the role required by the originating resolve/consume operation.
 - **Regression coverage authored:** migration guard checks, migration journal/snapshot chain checks, and a source-level assertion that lazy expiry includes the required membership predicate. PostgreSQL behavior—especially FK cascade trigger depth—has not been integration-tested.
 - **Verification:** Node v22.16.0, Python 3.13.5; Bun absent. Local `git ls-remote` still fails because GitHub DNS cannot resolve. GitHub Actions/status checks were empty for the reviewed head. Tests, typecheck, lint, build, migration and deployment were NOT run.
-- **Implementation commit:** this entry is included in the implementation commit; the exact SHA is pinned in the subsequent audit-record update.
+- **Implementation commit: [`ea3f8224011fedae65e836436ab515188f02e73f`](https://github.com/SH20RAJ/debo/commit/ea3f8224011fedae65e836436ab515188f02e73f)**
 - **Readiness: NOT VERIFIED.** No checklist item is promoted to verified.
 
 ## Approval ledger lifecycle primitives — 2026-10-26

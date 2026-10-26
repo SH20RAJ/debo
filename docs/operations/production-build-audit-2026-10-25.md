@@ -5,7 +5,7 @@
 - **Change:** added migration `0003_tool_approval_events_append_only.sql` with direct-DML update/delete/truncate guards. Nested FK cascade deletion is allowed to preserve tenant erasure; database-owner/superuser bypass remains possible and role separation is still required. The lazy-expiry CTE now rechecks the initiating operation's required role.
 - **Tests authored:** migration trigger and snapshot/journal checks plus a source-level expiry-authorization regression assertion. No PostgreSQL integration test could run, so nested FK cascade behavior remains unverified.
 - **Verification:** Node v22.16.0, Python 3.13.5; Bun absent; local GitHub DNS fails. Actions/status queries were empty for the reviewed head. No test/typecheck/lint/build/migration/browser/deployment gates ran.
-- **Implementation commit:** this entry is included in the implementation commit; exact SHA is pinned in the subsequent audit-record update.
+- **Implementation commit: [`ea3f8224011fedae65e836436ab515188f02e73f`](https://github.com/SH20RAJ/debo/commit/ea3f8224011fedae65e836436ab515188f02e73f)**
 - **Readiness: NOT VERIFIED.** No verification count changed.
 
 ---

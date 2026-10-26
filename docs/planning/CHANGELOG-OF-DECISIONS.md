@@ -1,5 +1,6 @@
 ## 2026-10-26 — Approval audit append-only guard and expiry authorization (reviewed base `896c22e40193b74a8b67db333b30d3038a8901a8`)
 
+- Implementation commit: [`ea3f8224011fedae65e836436ab515188f02e73f`](https://github.com/SH20RAJ/debo/commit/ea3f8224011fedae65e836436ab515188f02e73f).
 - Added a database trigger guard against ordinary direct UPDATE/DELETE/TRUNCATE of `tool_approval_events`, retaining nested FK cascades for explicit tenant erasure. A privileged database owner can still alter/disable triggers; least-privilege DB role separation remains open.
 - Closed a contract gap by rechecking the operation's required role during lazy expiry transitions.
 - Regression assertions were authored but not run. PostgreSQL integration, migration, build gates and deployment remain unverified; no readiness score changed.
