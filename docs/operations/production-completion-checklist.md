@@ -1,3 +1,12 @@
+## Current audit override — action-boundary proxy/accessor hardening (2026-10-27)
+
+- Base `main`: `023df699667b8564d0a9a5699482f21c65c87469`. Implementation commit: [`9477d9941b7914df557369149e4cb446610bb19b`](https://github.com/SH20RAJ/debo/commit/9477d9941b7914df557369149e4cb446610bb19b).
+- Added non-trapping Proxy rejection to approval-parameter canonicalization and descriptor-only reads for the action request envelope and tenant context. Added adversarial regression tests; normative security contract updated.
+- Tests/typecheck/lint/build/Python/PostgreSQL/browser/deployment gates remain **NOT RUN** (Bun unavailable; GitHub Actions/status evidence empty). Source/diff review only; no verification credit is earned from authored tests.
+- Checklist score remains **0/112 verified**. Production readiness remains **NOT VERIFIED**. No deployment or external provider call occurred.
+
+---
+
 ## Current audit override — native LangGraph checkpoint gate restored (2026-10-27)
 
 - Rechecked live `main` at base SHA [`16006f7e677045c53f0a4cb54b490ff99bf4b70b`](https://github.com/SH20RAJ/debo/commit/16006f7e677045c53f0a4cb54b490ff99bf4b70b). Implementation and regression-test commit: [`5d2f27e3f5281ae98784b5e01184cb450b522d97`](https://github.com/SH20RAJ/debo/commit/5d2f27e3f5281ae98784b5e01184cb450b522d97). Current main also includes [`698533fffe255af779d7fc87d48a853146e5166e`](https://github.com/SH20RAJ/debo/commit/698533fffe255af779d7fc87d48a853146e5166e), which adds a canonical current-membership predicate to checkpoint reads/thread lookup, and [`6562d0aee8f8d65700972f151f9a1f1a47bf4d84`](https://github.com/SH20RAJ/debo/commit/6562d0aee8f8d65700972f151f9a1f1a47bf4d84), which orders snapshots by persisted write time rather than per-invocation step count.
