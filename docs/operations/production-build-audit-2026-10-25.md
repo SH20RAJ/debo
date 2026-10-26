@@ -1,3 +1,13 @@
+## Current audit override — API-key metadata visibility (2026-10-26)
+
+- Reviewed live `main` at base SHA `52fa4ea5d2ba9b6121023cdfb7da0f6161bae200`; implementation commit: [`84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc`](https://github.com/SH20RAJ/debo/commit/84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc), pushed directly to `main` with a non-force ref update.
+- Finding: `GET /api/auth/api-keys` resolved a tenant context without a minimum role and `listApiKeys()` queried every key in the workspace. Because the service returned creator ID, scopes, enabled state, usage counters, and timestamps, an ordinary member (and a viewer if routed through a session) could enumerate other members' key metadata.
+- Change: the list endpoint now requires member-or-higher role; owners/admins retain workspace-wide listing; ordinary members are restricted by canonical `referenceId = userId` in the database predicate and a second response-layer filter. No API-key scopes or route capabilities were expanded. Added focused service-query/response and route-boundary regression tests; updated the HTTP contract, normative security specification, and decision changelog.
+- Source assertions for the staged change passed before commit. The Bun tests, typecheck, lint, production build, Python tests, PostgreSQL/browser integration, and deployment were **NOT RUN**. Environment recheck: Node `v22.16.0`, Python `3.13.5`, global TypeScript `5.8.3`; Bun is unavailable and local GitHub DNS resolution fails. At the implementation SHA, the combined status endpoint returned no entries and the workflow-run query returned zero runs; this is absence of evidence, not a pass.
+- **Production readiness remains NOT VERIFIED.** Tests are authored but unexecuted. No deployment, external provider call, or secret change occurred.
+
+---
+
 ## Current audit override — bounded privacy-export serialization and cutoff enforcement (2026-10-26)
 
 - Reviewed live `main` at base SHA `55a3f1fe2aaa5862e5523fcecf4c80d1e4d4c8b6`; implementation commit: [`4c3220bc55ea0054da8df78ce9bb32f71f207ac6`](https://github.com/SH20RAJ/debo/commit/4c3220bc55ea0054da8df78ce9bb32f71f207ac6), pushed directly to `main` using a fast-forward-only ref update.
