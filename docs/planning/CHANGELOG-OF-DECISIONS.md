@@ -1,3 +1,11 @@
+## API-key metadata visibility boundary — 2026-10-26
+
+- First-party API keys are user-bound credentials even when their resource scope is workspace-bound. Workspace-wide key enumeration is privileged metadata and must not be exposed to ordinary members or viewers.
+- API-key listing now requires member-or-higher session context. Owners/admins can list workspace keys; members are limited by canonical creator `referenceId` in both the database query and response mapping. Existing mutation routes continue to require admin/owner for update, revoke, and rotation.
+- This is a least-privilege visibility correction; it does not change API-key resource scopes, grant new routes to API keys, or claim production verification.
+
+---
+
 ## Current audit override — bounded privacy-export serialization and cutoff enforcement (2026-10-26)
 
 - Reviewed live `main` at base SHA `55a3f1fe2aaa5862e5523fcecf4c80d1e4d4c8b6`; implementation commit: [`4c3220bc55ea0054da8df78ce9bb32f71f207ac6`](https://github.com/SH20RAJ/debo/commit/4c3220bc55ea0054da8df78ce9bb32f71f207ac6), pushed directly to `main` using a fast-forward-only ref update.

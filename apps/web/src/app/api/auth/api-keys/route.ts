@@ -9,7 +9,7 @@ import {
 
 export async function GET(request: Request) {
   try {
-    const tenantCtx = await resolveTenantContext(request);
+    const tenantCtx = await resolveTenantContext(request, { requiredRole: 'member' });
     const service = getApiKeyService();
 
     if (!service) {

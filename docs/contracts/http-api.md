@@ -147,6 +147,9 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 
 ### GET/POST /api/auth/api-keys and PATCH/DELETE/POST /api/auth/api-keys/:id
 
+- GET requires at least the `member` role; `viewer` and `guest` contexts are denied. Owners and admins may list all keys in the active workspace. Ordinary members may list only keys whose canonical creator (`referenceId`) matches their authenticated `userId`; both the database predicate and response mapping enforce this boundary.
+- Creation requires at least `member`; update, revoke, and rotation require current owner/admin authorization. Listing, updating, and revoking never expose key hashes or plaintext secrets.
+
 - Every response, including errors and one-time secret responses, MUST set Cache-Control: no-store, Pragma: no-cache, and X-Content-Type-Options: nosniff.
 - Mutation bodies MUST be application/json and MUST be capped at 16 KiB of actual streamed bytes; Content-Length is only an early-rejection hint.
 - Bodies MUST be JSON objects. Unknown fields, invalid types, duplicate scopes, malformed JSON and out-of-range values MUST be rejected before mutation.

@@ -259,17 +259,33 @@ export class DeboApiKeyService {
    * Lists all API keys for a workspace/user without exposing secrets.
    */
   async listApiKeys(ctx: TenantContext): Promise<ApiKeyPublicRecord[]> {
-    if (!ctx.workspaceId) {
-      throw new UnauthorizedError('workspaceId is required');
+    if (!ctx.workspaceId || !ctx.userId) {
+      throw new UnauthorizedError('workspaceId and userId are required');
     }
+
+    // Workspace-wide key metadata is privileged. Ordinary members may inspect
+    // only keys created by their canonical user identity.
+    const canListWorkspaceKeys = ctx.role === 'owner' || ctx.role === 'admin';
+    const whereClause = canListWorkspaceKeys
+      ? eq(apiKeys.workspaceId, ctx.workspaceId)
+      : and(
+          eq(apiKeys.workspaceId, ctx.workspaceId),
+          eq(apiKeys.referenceId, ctx.userId),
+        );
 
     const rows = await this.db
       .select()
       .from(apiKeys)
-      .where(eq(apiKeys.workspaceId, ctx.workspaceId))
+      .where(whereClause)
       .orderBy(desc(apiKeys.createdAt));
 
-    return rows.map(r => ({
+    // Keep a response-layer guard as well as the database predicate. This
+    // protects the visibility contract if a repository adapter is substituted.
+    const visibleRows = canListWorkspaceKeys
+      ? rows
+      : rows.filter((row) => row.referenceId === ctx.userId);
+
+    return visibleRows.map((r) => ({
       id: r.id,
       name: r.name,
       start: r.start || 'debo_live_...',

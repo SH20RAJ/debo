@@ -9,6 +9,7 @@ This document is a normative specification using RFC 2119 language.
 1. **Non-LLM Authority Invariant**: The Large Language Model MUST NOT be the authority for permissions. All access controls, tenant scoping, and authorization checks MUST be enforced deterministically by Debo application code.
 2. **Tenant Scoping**: Every database query, vector search, storage lookup, and cache access MUST unconditionally filter on `workspace_id`.
 3. **Role Enforcement**: Every request to a protected route or tool MUST verify that the authenticated user possesses the required role capability (`owner`, `admin`, `member`, `viewer`).
+4. **API-Key Metadata Visibility**: `GET /api/auth/api-keys` MUST require a member-or-higher role. Owners/admins may list workspace keys; ordinary members MUST see only keys created by their canonical user ID; viewers/guests MUST be denied. The database query and response mapping MUST both enforce this boundary. Key hashes and plaintext secrets MUST never appear in list responses. Update, revoke, and rotation require current owner/admin authorization.
 
 ---
 
