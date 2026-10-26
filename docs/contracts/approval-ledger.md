@@ -28,14 +28,14 @@ Allowed lifecycle states are `pending`, `approved`, `rejected`, `expired` and `c
 - Pending/approved/consumed rows require every canonical binding and a unique idempotency key.
 - The database schema constrains risk tiers, hash shape, idempotency-key length and a maximum 15-minute expiry window.
 
-The event log `tool_approval_events` is tenant-bound to the exact approval row and limits metadata to 16 KiB. Event metadata MUST NOT include raw arguments, credentials, access tokens or signed approval tokens. The new service appends the issuance, decision, expiry and consumption event in the same SQL statement as its corresponding row transition. The table is still not protected against direct database UPDATE/DELETE; database-enforced immutability remains open.
+The event log `tool_approval_events` is tenant-bound to the exact approval row and limits metadata to 16 KiB. Event metadata MUST NOT include raw arguments, credentials, access tokens or signed approval tokens. The service appends each lifecycle event in the same SQL statement as its corresponding row transition. Migration `0003_tool_approval_events_append_only` installs triggers that reject ordinary direct UPDATE, DELETE and TRUNCATE operations. Nested foreign-key cascade deletes remain permitted for explicit tenant/approval erasure. This is not protection against a privileged database owner or superuser that can alter or disable triggers; least-privilege database-role separation remains open.
 
 ## Service guarantees and boundaries
 
 `ApprovalLedgerService` in `@debo/agent` provides server-only issuance, resolution, lazy expiry and atomic consumption primitives:
 
 - Risk tier and minimum roles come only from an injected server-owned tool policy registry. Policies are rejected unless they declare a registered idempotent executor; no client payload may supply risk, roles, IDs, expiry, idempotency keys or event metadata.
-- Every transition includes a canonical workspace scope and current membership/owner predicate in the SQL statement.
+- Every state transition, including lazy expiry, includes a canonical workspace scope and the current role/membership predicate in the SQL statement. Lazy expiry reuses the role required by the initiating resolve or consume operation.
 - Issuance and its `issued` event are one statement. Approval/rejection and its event are one conditional UPDATE + INSERT statement. Consumption and its `consumed` event are one conditional UPDATE + INSERT statement.
 - Consumption matches the persisted approval ID, workspace, requesting user, registered tool, server-owned risk tier, canonical parameter hash, approved status and unexpired lifetime. It returns the stored arguments only after re-hashing them; inconsistent stored arguments fail closed after consumption and MUST NOT be executed.
 - The repository uses the Neon HTTP driver. It deliberately avoids interactive transactions; each state transition and event append must remain a single SQL statement.
@@ -45,4 +45,4 @@ The event log `tool_approval_events` is tenant-bound to the exact approval row a
 
 Migration `0002_tool_approval_ledger` moves legacy pending/approved records without canonical bindings to `expired` and records an expiry event. They MUST NOT be reactivated or used to authorize an action.
 
-The migration has not been applied to a live Neon database, and the new service has not been exercised against PostgreSQL. A valid HMAC envelope remains insufficient authorization. External/destructive writes MUST remain disabled until route authorization, server-owned policy registration, atomic consumption, real idempotent execution and failure reconciliation are wired and verified end to end.
+The migrations have not been applied to a live Neon database, and the new service and cascade-trigger behavior have not been exercised against PostgreSQL. A valid HMAC envelope remains insufficient authorization. External/destructive writes MUST remain disabled until route authorization, server-owned policy registration, atomic consumption, real idempotent execution and failure reconciliation are wired and verified end to end.

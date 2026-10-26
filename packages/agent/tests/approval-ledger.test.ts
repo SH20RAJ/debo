@@ -143,6 +143,14 @@ describe('@debo/agent durable approval ledger primitives', () => {
     ).rejects.toThrow('Approval lifecycle is unavailable');
   });
 
+  it('rechecks the operation role before lazily expiring an approval', async () => {
+    const source = await readFile(new URL('../src/safety/approval-ledger.ts', import.meta.url), 'utf8');
+    const expiryMethod = source.slice(source.indexOf('private async expireIfDue'));
+    expect(expiryMethod).toContain('${membershipPredicate(actor, requiredRole)}');
+    expect(source).toContain('policy.approvalRole);');
+    expect(source).toContain('policy.executeRole);');
+  });
+
   it('keeps issuance, resolution, consumption and audit append in single SQL statements', async () => {
     const source = await readFile(new URL('../src/safety/approval-ledger.ts', import.meta.url), 'utf8');
     expect(source).toContain('WITH inserted AS');

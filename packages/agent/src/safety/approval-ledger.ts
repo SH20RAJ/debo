@@ -370,7 +370,7 @@ export class ApprovalLedgerService {
     `);
 
     if (rows.length === 1) return lifecycleRecord(rows[0]!);
-    return this.expireIfDue(actor, input.approvalId, input.toolName, policy);
+    return this.expireIfDue(actor, input.approvalId, input.toolName, policy, policy.approvalRole);
   }
 
   /**
@@ -429,7 +429,7 @@ export class ApprovalLedgerService {
     `);
 
     if (rows.length !== 1) {
-      await this.expireIfDue(actor, input.approvalId, input.toolName, policy);
+      await this.expireIfDue(actor, input.approvalId, input.toolName, policy, policy.executeRole);
       return null;
     }
 
@@ -463,6 +463,7 @@ export class ApprovalLedgerService {
     approvalId: string,
     toolName: string,
     policy: ApprovalToolPolicy,
+    requiredRole: ApprovalRole,
   ): Promise<ApprovalLifecycleRecord | null> {
     const eventId = `taev_${randomUUID().replace(/-/g, '')}`;
     const rows = await this.executeRows(sql`
@@ -475,6 +476,7 @@ export class ApprovalLedgerService {
           AND a.risk_tier = ${policy.riskTier}
           AND a.status IN ('pending', 'approved')
           AND a.expires_at <= now()
+          AND ${membershipPredicate(actor, requiredRole)}
         RETURNING a.id, a.workspace_id, a.requested_by, a.agent_run_id, a.tool_name,
                   a.risk_tier, a.parameters_hash, a.status, a.expires_at, a.created_at
       ), logged AS (

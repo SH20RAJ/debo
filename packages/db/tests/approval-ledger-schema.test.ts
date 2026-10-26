@@ -3,9 +3,10 @@ import { describe, expect, it } from 'bun:test';
 import { toolApprovalEvents, toolApprovals } from '../src/index';
 
 const migrationUrl = new URL('../drizzle/0002_tool_approval_ledger.sql', import.meta.url);
+const appendOnlyMigrationUrl = new URL('../drizzle/0003_tool_approval_events_append_only.sql', import.meta.url);
 const journalUrl = new URL('../drizzle/meta/_journal.json', import.meta.url);
-const snapshotUrl = new URL('../drizzle/meta/0002_snapshot.json', import.meta.url);
-const previousSnapshotUrl = new URL('../drizzle/meta/0001_snapshot.json', import.meta.url);
+const snapshotUrl = new URL('../drizzle/meta/0003_snapshot.json', import.meta.url);
+const previousSnapshotUrl = new URL('../drizzle/meta/0002_snapshot.json', import.meta.url);
 
 describe('@debo/db approval ledger schema', () => {
   it('exposes canonical user, risk, parameter, expiry, consume and idempotency bindings', () => {
@@ -43,6 +44,15 @@ describe('@debo/db approval ledger schema', () => {
     expect(migration).toContain('consumed_at >= approved_at');
   });
 
+  it('rejects direct update, delete and truncate of approval audit events', async () => {
+    const migration = await readFile(appendOnlyMigrationUrl, 'utf8');
+    expect(migration).toContain('BEFORE UPDATE OR DELETE ON tool_approval_events');
+    expect(migration).toContain('BEFORE TRUNCATE ON tool_approval_events');
+    expect(migration).toContain("TG_OP = 'DELETE' AND pg_trigger_depth() > 1");
+    expect(migration).toContain("USING ERRCODE = '55000'");
+    expect(migration).toContain('Nested FK-cascade deletes remain available');
+  });
+
   it('keeps the migration journal and Drizzle snapshot chain aligned', async () => {
     const journal = JSON.parse(await readFile(journalUrl, 'utf8')) as {
       entries: Array<{ idx: number; version: string; tag: string; breakpoints: boolean }>;
@@ -56,9 +66,9 @@ describe('@debo/db approval ledger schema', () => {
     };
     const previous = JSON.parse(await readFile(previousSnapshotUrl, 'utf8')) as { id: string };
     const latest = journal.entries.at(-1);
-    expect(latest?.idx).toBe(2);
+    expect(latest?.idx).toBe(3);
     expect(latest?.version).toBe('7');
-    expect(latest?.tag).toBe('0002_tool_approval_ledger');
+    expect(latest?.tag).toBe('0003_tool_approval_events_append_only');
     expect(latest?.breakpoints).toBe(true);
     expect(current.prevId).toBe(previous.id);
     expect(current.tables['public.tool_approvals']?.columns['requested_by']).toBeDefined();

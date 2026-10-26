@@ -1,3 +1,15 @@
+## Approval audit mutation guard and expiry authorization — 2026-10-26
+
+- **Reviewed live main base:** `896c22e40193b74a8b67db333b30d3038a8901a8`. Compared the live head with its parent; the previous approval lifecycle implementation is complete as a source change and was not repeated. Re-read repository rules, architecture/agent-harness docs, accepted database/security/multi-tenancy/workflow ADRs, approval/security contracts, roadmap/backlog/DoD, completion schedule/checklist and status.
+- **Finding:** lifecycle audit rows could be directly updated, deleted or truncated, and lazy expiry lacked the role predicate required by the normative contract.
+- **Change:** added migration `0003_tool_approval_events_append_only.sql` with direct-DML update/delete/truncate guards. Nested FK cascade deletion is allowed to preserve tenant erasure; database-owner/superuser bypass remains possible and role separation is still required. The lazy-expiry CTE now rechecks the initiating operation's required role.
+- **Tests authored:** migration trigger and snapshot/journal checks plus a source-level expiry-authorization regression assertion. No PostgreSQL integration test could run, so nested FK cascade behavior remains unverified.
+- **Verification:** Node v22.16.0, Python 3.13.5; Bun absent; local GitHub DNS fails. Actions/status queries were empty for the reviewed head. No test/typecheck/lint/build/migration/browser/deployment gates ran.
+- **Implementation commit:** this entry is included in the implementation commit; exact SHA is pinned in the subsequent audit-record update.
+- **Readiness: NOT VERIFIED.** No verification count changed.
+
+---
+
 ## Approval ledger lifecycle primitives — 2026-10-26
 
 - **Reviewed live main base:** `b5b4e05c88491b2b2bf3021f45961c52019f1f06`. The latest diff since the previous audit checkpoint was inspected; the prior approval-schema/test correction is complete and not repeated. Re-read `AGENTS.md`, architecture index/system and agent-harness docs, relevant accepted ADRs (runtime, database, security, multi-tenancy), proposed ADR-0018, security spec, approval contract, roadmap/backlog/DoD, completion schedule/checklist and current status before editing.

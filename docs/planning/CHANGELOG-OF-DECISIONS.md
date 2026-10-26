@@ -1,3 +1,9 @@
+## 2026-10-26 — Approval audit append-only guard and expiry authorization (reviewed base `896c22e40193b74a8b67db333b30d3038a8901a8`)
+
+- Added a database trigger guard against ordinary direct UPDATE/DELETE/TRUNCATE of `tool_approval_events`, retaining nested FK cascades for explicit tenant erasure. A privileged database owner can still alter/disable triggers; least-privilege DB role separation remains open.
+- Closed a contract gap by rechecking the operation's required role during lazy expiry transitions.
+- Regression assertions were authored but not run. PostgreSQL integration, migration, build gates and deployment remain unverified; no readiness score changed.
+
 ## 2026-10-26 — Approval lifecycle SQL primitives (reviewed base `b5b4e05c88491b2b2bf3021f45961c52019f1f06`)
 
 - Added server-only approval issuance, decision, lazy expiry and atomic consumption primitives to `@debo/agent`, using one PostgreSQL statement for each state transition and corresponding event append to remain compatible with the existing Neon HTTP driver.

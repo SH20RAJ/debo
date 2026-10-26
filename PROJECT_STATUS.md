@@ -1,3 +1,13 @@
+## Approval audit mutation guard and expiry authorization — 2026-10-26
+
+- **Reviewed live main base:** `896c22e40193b74a8b67db333b30d3038a8901a8`. The only commit since the previous approval-ledger audit checkpoint was `896c22e40193b74a8b67db333b30d3038a8901a8`; its source and diff were reviewed before this round. Re-read AGENTS.md, architecture/system and agent-harness docs, accepted database/security/multi-tenancy/workflow ADRs, relevant specs/contracts, roadmap/backlog/DoD, completion schedule/checklist and current status.
+- **Findings:** the approval event table allowed ordinary UPDATE/DELETE/TRUNCATE despite being the canonical lifecycle audit log. Also, lazy expiry omitted the current membership/role predicate even though the contract says every lifecycle mutation re-authorizes the actor.
+- **Change:** migration `0003_tool_approval_events_append_only.sql` installs row-level guards against direct UPDATE/DELETE and a statement-level TRUNCATE guard. Nested FK-cascade deletes remain allowed for tenant erasure; a database owner/superuser can still bypass by altering triggers, so least-privilege database-role separation remains open. Lazy expiry now checks the role required by the originating resolve/consume operation.
+- **Regression coverage authored:** migration guard checks, migration journal/snapshot chain checks, and a source-level assertion that lazy expiry includes the required membership predicate. PostgreSQL behavior—especially FK cascade trigger depth—has not been integration-tested.
+- **Verification:** Node v22.16.0, Python 3.13.5; Bun absent. Local `git ls-remote` still fails because GitHub DNS cannot resolve. GitHub Actions/status checks were empty for the reviewed head. Tests, typecheck, lint, build, migration and deployment were NOT run.
+- **Implementation commit:** this entry is included in the implementation commit; the exact SHA is pinned in the subsequent audit-record update.
+- **Readiness: NOT VERIFIED.** No checklist item is promoted to verified.
+
 ## Approval ledger lifecycle primitives — 2026-10-26
 
 - **Reviewed live main base:** `b5b4e05c88491b2b2bf3021f45961c52019f1f06`; the diff from `7e73f4156f7794bccdeee4754239fa235b0200e3` to the base only changed the schema-test assertion and the three audit/status ledgers. The current head still has zero GitHub Actions runs and zero combined status entries; main branch protection is disabled. Local environment: Node v22.16.0, Python 3.13.5 and global TypeScript 5.8.3; Bun is absent and local GitHub DNS resolution fails.

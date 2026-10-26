@@ -107,6 +107,8 @@ export const toolApprovals = pgTable(
   ],
 );
 
+// Migration 0003 installs direct-DML append-only guards. Nested FK cascades remain allowed for tenant erasure;
+// privileged database owners can still alter triggers, so least-privilege database roles remain required.
 export const toolApprovalEvents = pgTable(
   'tool_approval_events',
   {

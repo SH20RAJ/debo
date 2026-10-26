@@ -22,6 +22,13 @@
       "when": 1792970574000,
       "tag": "0002_tool_approval_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792977384000,
+      "tag": "0003_tool_approval_events_append_only",
+      "breakpoints": true
     }
   ]
 }
