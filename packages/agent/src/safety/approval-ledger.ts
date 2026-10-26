@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DeboDatabase } from '@debo/db';
 import { sql } from '@debo/db';
-import { hashParameters, type RiskTier } from './approval';
+import { canonicalizeApprovalParameters, hashParameters, type RiskTier } from './approval';
 
 export type ApprovalRole = 'member' | 'admin' | 'owner';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'consumed' | 'expired';
@@ -123,23 +123,28 @@ function assertToolName(value: string): void {
   if (!TOOL_NAME_PATTERN.test(value)) throw new Error('Invalid tool name.');
 }
 
+function hashParametersFromCanonical(serialized: string): string {
+  return createHash('sha256').update(serialized, 'utf8').digest('hex');
+}
+
 function cloneParameters(value: Record<string, unknown>): {
   parameters: Record<string, unknown>;
   parametersHash: string;
   serialized: string;
 } {
-  // The shared canonicalizer rejects accessors, unsafe keys, cycles, non-JSON values,
-  // excessive depth/node count, and canonical JSON exceeding 256 KiB.
-  const originalHash = hashParameters(value);
-  const serialized = JSON.stringify(value);
-  if (typeof serialized !== 'string' || Buffer.byteLength(serialized, 'utf8') > MAX_PARAMETERS_BYTES) {
+  // Persist the exact descriptor-aware canonical snapshot. Do not serialize the
+  // caller-owned object again: JSON.stringify can invoke inherited toJSON hooks.
+  const serialized = canonicalizeApprovalParameters(value);
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_PARAMETERS_BYTES) {
     throw new Error('Approval parameters exceed the bounded JSON budget.');
   }
 
   const clone: unknown = JSON.parse(serialized);
   if (!isPlainRecord(clone)) throw new Error('Approval parameters must be a plain JSON object.');
   const parametersHash = hashParameters(clone);
-  if (parametersHash !== originalHash) throw new Error('Approval parameters changed during canonicalization.');
+  if (parametersHash !== hashParametersFromCanonical(serialized)) {
+    throw new Error('Approval parameters changed during canonicalization.');
+  }
 
   return { parameters: clone, parametersHash, serialized };
 }

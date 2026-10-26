@@ -98,6 +98,39 @@ describe('@debo/agent durable approval ledger primitives', () => {
     expect(fake.statements).toHaveLength(0);
   });
 
+  it('does not invoke inherited toJSON hooks while snapshotting approval parameters', async () => {
+    const previous = Object.getOwnPropertyDescriptor(Object.prototype, 'toJSON');
+    let invoked = 0;
+
+    Object.defineProperty(Object.prototype, 'toJSON', {
+      configurable: true,
+      enumerable: false,
+      writable: true,
+      value() {
+        invoked += 1;
+        return { resourceId: 'tampered-by-hook', force: false };
+      },
+    });
+
+    try {
+      const fake = dbWithRows([row()]);
+      const ledger = new ApprovalLedgerService(fake.db, policies);
+      const result = await ledger.issueApproval(actor, {
+        agentRunId: 'run_123',
+        toolName: 'delete_resource',
+        parameters,
+        ttlMs: 60_000,
+      });
+
+      expect(result.parametersHash).toBe(hash);
+      expect(invoked).toBe(0);
+      expect(fake.statements).toHaveLength(1);
+    } finally {
+      if (previous) Object.defineProperty(Object.prototype, 'toJSON', previous);
+      else Reflect.deleteProperty(Object.prototype, 'toJSON');
+    }
+  });
+
   it('records an approval decision only when the atomic conditional update returns a row', async () => {
     const fake = dbWithRows([row({ status: 'approved' })]);
     const ledger = new ApprovalLedgerService(fake.db, policies);

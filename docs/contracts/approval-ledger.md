@@ -15,7 +15,7 @@
 - server-generated expiry no more than 15 minutes after record creation;
 - lifecycle status, approver identity/time, consumption time and update time.
 
-Approval parameter canonicalization inherits the existing utility bounds: at most 256 KiB of aggregate UTF-8 JSON, 20,000 nodes and nesting depth 32. Read-only actions MUST NOT receive approval records or approval tokens.
+Approval parameter canonicalization inherits the existing utility bounds: at most 256 KiB of aggregate UTF-8 JSON, 20,000 nodes and nesting depth 32. Read-only actions MUST NOT receive approval records or approval tokens. The persisted argument snapshot MUST be parsed from the descriptor-aware canonical JSON string; implementations MUST NOT re-serialize the caller-owned object with `JSON.stringify` after validation, because inherited serialization hooks must not execute.
 
 ## Lifecycle
 

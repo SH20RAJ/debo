@@ -1,3 +1,13 @@
+## Current audit override — approval argument snapshot avoids post-validation serialization hooks (2026-10-27)
+
+- Rechecked live `main` at base SHA `f6323396c50b78236b91e7a0187b25eff5146fa7`; the immediately preceding implementation commit was [`84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc`](https://github.com/SH20RAJ/debo/commit/84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc), followed by its audit-documentation pin at [`f6323396c50b78236b91e7a0187b25eff5146fa7`](https://github.com/SH20RAJ/debo/commit/f6323396c50b78236b91e7a0187b25eff5146fa7).
+- Finding: `ApprovalLedgerService.cloneParameters()` first validated and hashed parameters with the descriptor-aware canonicalizer, then called `JSON.stringify(value)` on the original caller-owned object. A polluted inherited `Object.prototype.toJSON` hook could therefore execute after validation (even though a changed serialized payload would later fail its hash check), violating the no-hook serialization boundary.
+- Change: the ledger now persists the exact bounded canonical JSON string, parses a detached snapshot from that string, and hashes the same canonical representation. Added an adversarial regression test that installs an inherited `toJSON` hook and asserts it is never invoked. The approval lifecycle, role checks, tenant predicates, expiry, and executor enablement are unchanged; this does not wire approvals into production execution.
+- Verification: source-level assertions passed for canonical-string persistence, removal of raw caller-object serialization, regression coverage, and aligned contract text. Node `v22.16.0`, Python `3.13.5`, and global TypeScript `5.8.3` are available; Bun is absent and local GitHub DNS resolution fails. At the reviewed base SHA, GitHub reported no combined status entries and zero associated workflow runs. Bun tests, typecheck, lint, build, Python tests, PostgreSQL/browser integration, and deployment were **NOT RUN**.
+- **Production readiness remains NOT VERIFIED.** No deployment, external provider call, secret change, notification, or email occurred. This entry records the reviewed base SHA; the containing implementation commit is the single direct-to-main commit for this audit.
+
+---
+
 ## Current audit override — API-key metadata visibility (2026-10-26)
 
 - Reviewed live `main` at base SHA `52fa4ea5d2ba9b6121023cdfb7da0f6161bae200`; implementation commit: [`84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc`](https://github.com/SH20RAJ/debo/commit/84fd2db52a7be67cb8c62b6d9fa264b1aaf0eccc), pushed directly to `main` with a non-force ref update.
