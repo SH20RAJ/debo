@@ -1,198 +1,214 @@
-# Debo — Private AI Memory & Context Operating System
+# Debo — Private AI Memory & Context OS
 
-[![Phase](https://img.shields.io/badge/Phase-Production_Hardening-orange.svg)](PROJECT_STATUS.md)
-[![Architecture Status](https://img.shields.io/badge/Architecture-Design_Baseline-success.svg)](docs/architecture/system-overview.md)
-[![Implementation Status](https://img.shields.io/badge/Implementation-In_Progress-yellow.svg)](PROJECT_STATUS.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Implementation](https://img.shields.io/badge/implementation-in_progress-yellow)](PROJECT_STATUS.md)
+[![Production readiness](https://img.shields.io/badge/production_readiness-not_verified-red)](PROJECT_STATUS.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-> **"Capture anything. Ask your past. Trust every answer."**
+**A personal memory layer for AI: capture your information, retrieve it with provenance, and build toward an assistant that understands your life over time.**
 
----
+Debo is an open-source project for collecting journals, notes, documents, and connected context in one user-controlled system. Its goal is to make personal information queryable and useful across AI tools without making the model itself the authority over access, permissions, or actions.
 
-## 1. What is Debo?
+> **Honest status:** substantial application code, architecture, and security work exist in the repository. However, the current main branch has not been fully re-verified through a reproducible install, test, typecheck, lint, build, integration-test, and deployment-smoke-test run. Production readiness is **NOT VERIFIED**.
 
-Debo is an open-source, private personal memory and context operating system. It ingests voice memos, daily journals, research documents, PDFs, calendar events, communications, and connected tools into a structured, temporal memory graph. 
+## Why Debo?
 
-Whenever you query Debo, it retrieves relevant facts, synthesizes answers through a deterministic agent graph, and **provides source-grounded citations that resolve to provenance metadata for the original source data**.
+AI assistants often lose useful context between conversations, answer without showing where a claim came from, and keep personal context fragmented across services. Debo aims to provide:
 
-Debo also serves as an external context layer for external AI agents (Claude Desktop, Cursor, local LLMs) via the standardized **Model Context Protocol (MCP)**.
+- **Persistent personal context** — organize journal entries, notes, documents, and other sources over time.
+- **Source-grounded retrieval** — return relevant context with provenance so users can inspect the underlying source.
+- **A portable context layer** — expose authorized memory to supported AI clients through the Model Context Protocol (MCP).
+- **User-controlled integrations** — connect external services behind explicit authorization and approval boundaries.
+- **Privacy and tenant isolation by design** — enforce identity, workspace scope, and permissions in server-side code, never by asking an LLM to decide who may access data.
 
----
+These are product goals and architectural responsibilities, not a claim that every end-to-end workflow is production-ready today.
 
-## 2. Why Debo Exists
+## Current status
 
-Most current AI assistants suffer from three fundamental architectural flaws:
-1. **Context amnesia**: Every conversation resets to zero, or relies on noisy, ungrounded chat history buffers.
-2. **Hallucination without verification**: Models make plausible factual assertions without citing exact sentences or timestamps from your actual life and documents.
-3. **Vendor lock-in & privacy loss**: Your private thoughts, financial records, and correspondence are siloed in proprietary closed-cloud platforms.
+As of **26 October 2026**, the project is in **Production Build / Post-Phase-16 Hardening**. Historical roadmap phases and the presence of source files do not establish release readiness.
 
-Debo solves these challenges by combining:
-- **Immutable raw storage** (Cloudflare R2)
-- **High-fidelity document understanding** (Docling OCR & layout parsing)
-- **Temporal & semantic memory graphs** (Supermemory / Provider Abstraction)
-- **Auditable agent reasoning** (LangGraph JS)
-- **Universal agent accessibility** (Model Context Protocol)
+| Area | Current assessment |
+|---|---|
+| Monorepo, apps, shared packages | Source present; current build not verified |
+| Authentication and workspace scoping | Implemented paths exist; end-to-end security evidence incomplete |
+| Journal, source, and memory workflows | Partial implementation; provider and lifecycle behavior needs end-to-end verification |
+| Agent graph and chat streaming | Source present; production reasoning and checkpoint durability incomplete |
+| MCP and integrations | Architecture and code present; deployment and real-provider behavior must be verified |
+| Human approval and action execution | Fail-closed safeguards exist; complete durable approval-to-execution path is not ready |
+| Generated UI | Debo-owned renderer is opt-in; official OpenUI integration is not accepted |
+| Privacy export and erasure | Cross-store completeness remains a release blocker |
+| CI and release evidence | No current passing CI evidence was available for the reviewed main commit |
 
----
+See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the latest audit record and [the production completion checklist](docs/operations/production-completion-checklist.md) for release blockers.
 
-## 3. Architecture Topology
+### How much is done?
 
-```text
-                                  DEBO
+**My current planning estimate is about 65% of the intended implementation scope, but only about 35–40% of production readiness.** These are reasoned estimates, not measured test coverage or an objectively calculated project metric.
 
-                           ┌───────────────┐
-                           │    Web App    │
-                           │ Next.js 15 UI │
-                           └───────┬───────┘
-                                   │
-                             AG-UI Protocol
-                                   │
-                                   ↓
-                         LangGraph Agent Runtime
-                                   │
-                      ┌────────────┼─────────────┐
-                      ↓            ↓             ↓
-                 Supermemory    Composio      Debo Tools
-                    Memory       Actions     (Permissions,
-                      │            │          Citations)
-                      │            └── External APIs
-                      ↓
-               Debo Source-of-Truth
-             ┌─────────────────────┐
-             │ Neon DB (Metadata)  │
-             │ Cloudflare R2 (Raw) │
-             └─────────────────────┘
+The implementation estimate reflects that the monorepo, core application paths, architecture, integrations, and multiple security controls already exist. The lower production-readiness estimate reflects missing or unverified critical paths: durable tenant-bound LangGraph checkpointing, complete approval issuance/consumption and idempotent real executors, model-backed reasoning and citation evaluations, cross-store privacy export/purge, and reproducible CI/build/deployment evidence.
 
-                          Trigger.dev
-                       Durable Workflows
-                               │
-                        ┌──────┴──────┐
-                        ↓             ↓
-                     TS Worker    Python Worker
-                                      │
-                                   Docling
+A feature should count as complete for release only when its behavior is implemented, authorized, tested, and verified in the target environment—not merely documented or committed.
 
-                       External AI Clients
-                               │
-                               ↓
-                        Debo MCP Server
-                        (mcp.debo.life)
-                               │
-                      ┌────────┼─────────┐
-                      ↓        ↓         ↓
-                    Tools   Resources  Prompts
-                               │
-                            MCP Apps
-```
+## Architecture at a glance
 
----
+Debo is a TypeScript-first monorepo. Python is reserved for document processing.
 
-## 4. Planned Monorepo Structure
+~~~text
+Web UI (Next.js) ── AG-UI ── LangGraph agent
+                                  |
+                     +------------+------------+
+                     |            |            |
+                Memory layer   Connectors   Debo tools
+                     |            |            |
+                     +------------+------------+
+                                  |
+                      Canonical business state
+                        Neon PostgreSQL
+                                  |
+                         Original source files
+                            Cloudflare R2
 
-Debo uses Bun Workspaces and Turborepo with minimal network services:
+Trigger.dev workflows ── ingestion / background processing
+Python document worker ── Docling / document extraction
+MCP server ── authorized context for compatible AI clients
+~~~
 
-```text
-debo/
-├── apps/
-│   ├── web/               # Next.js product dashboard & user interface
-│   ├── mcp/               # Standalone MCP server (mcp.debo.life)
-│   ├── worker/            # TypeScript background job & ingestion processor
-│   ├── document-worker/   # Python worker for Docling PDF/OCR processing
-│   └── docs/              # Public developer documentation (docs.debo.life)
-│
-├── packages/
-│   ├── agent/             # LangGraph state graphs, nodes, and tool routing
-│   ├── ai/                # LLM client abstractions, embeddings, and token utilities
-│   ├── memory/            # MemoryProvider interface & vector/graph adapters
-│   ├── connectors/        # Composio actions and Nango sync adapters
-│   ├── workflows/         # Trigger.dev durable task definitions
-│   ├── mcp/               # MCP tools, resources, and prompt definitions
-│   ├── permissions/       # Deterministic RBAC/ABAC and human-in-the-loop policies
-│   ├── citations/         # Grounding validator and citation resolution engine
-│   ├── db/                # Neon PostgreSQL connection and Drizzle schema
-│   ├── storage/           # Cloudflare R2 S3-compatible client
-│   ├── auth/              # Better Auth / Session & API Key verification utilities
-│   ├── types/             # Shared TypeScript domain types and Zod schemas
-│   ├── ui/                # Calm editorial component library (Radix + Tailwind)
-│   └── config/            # Shared environment, linting, and build configs
-│
-├── docs/                  # Full system architecture, ADRs, and specs
-├── skills/                # Portable Agent Skills (SKILL.md)
-└── infrastructure/        # Cloudflare, Docker, and deployment configurations
-```
+### Technology choices
 
----
-
-## 5. Technology Strategy
-
-Debo relies on rigorous technical evaluation rather than popularity:
-
-| Domain | Technology | Rationale |
+| Layer | Primary technology | Responsibility |
 |---|---|---|
-| **Language** | TypeScript (Primary) | Full end-to-end type safety across UI, API, Agents, DB, and MCP. |
-| **Parsing Worker** | Python 3.11 + Docling | State-of-the-art document layout, OCR, and table extraction isolated from web tier. |
-| **Agent Runtime** | LangGraph JS | Deterministic graph orchestration, state checkpointing, and human approvals. |
-| **Memory Engine** | Supermemory (with Provider Abstraction) | Hybrid semantic/temporal memory with zero vendor lock-in. |
-| **Action Connectors** | Composio | Managed OAuth and execution for 1000+ external SaaS tools. |
-| **Durable Workflows**| Trigger.dev 4.x | Code-first serverless durable tasks with real-time streaming and local dev support. |
-| **Database** | Neon PostgreSQL | Serverless PostgreSQL with instant branching and Drizzle ORM. |
-| **Object Store** | Cloudflare R2 | Zero-egress fee S3-compatible storage for raw source files. |
-| **External Agent API**| Model Context Protocol (MCP) | Universal protocol supported by Claude, Cursor, and emerging agents. |
+| Web application | Next.js, React, TypeScript | Product UI, authenticated routes, chat |
+| Agent orchestration | LangGraph JS | Typed state graph and bounded tool routing |
+| Agent-to-UI protocol | AG-UI | Events and streaming between agent and UI |
+| Database | Neon PostgreSQL, Drizzle | Canonical business data, permissions, provenance, audit |
+| Raw file storage | Cloudflare R2 | Original source objects |
+| Memory retrieval | Debo MemoryProvider abstraction, Supermemory integration | Derived retrieval/index state |
+| Background jobs | Trigger.dev 4.x | Durable workflow orchestration |
+| Document processing | Python, Docling | Document layout and extraction |
+| External AI clients | Official TypeScript MCP SDK | Tools and resources under server-side authorization |
+| Integrations | Composio and Nango | External actions and data synchronization |
 
----
+Neon owns canonical Debo business state; R2 owns original binary sources; memory providers hold derived retrieval/index state. External integration providers are not the source of truth for Debo permissions or business entities.
 
-## 6. Documentation Navigator
+## Repository layout
 
-All architectural decisions, technical specifications, and research evaluations are documented under [`docs/`](docs/README.md):
+~~~text
+apps/
+  web/               Next.js app and API routes
+  mcp/               Model Context Protocol server
+  worker/            TypeScript worker
+  document-worker/   Python document-processing service
+  docs/              Documentation application
+  gateway/           Cloudflare edge gateway
+packages/
+  agent/             LangGraph graphs, nodes, safety and tools
+  ai/                Model and embedding utilities
+  auth/              Authentication and identity utilities
+  connectors/        External service integrations
+  db/                Drizzle schemas and migrations
+  memory/            Memory-provider interfaces and adapters
+  mcp/               MCP tools and resources
+  permissions/       Authorization and policy logic
+  storage/            Object-storage integration
+  ui/                 Debo-owned component and generated-UI code
+  workflows/          Background workflow definitions
+docs/
+  architecture/      System boundaries and designs
+  adr/                Architecture decision records
+  contracts/          API and domain contracts
+  specs/               Normative requirements
+  research/            Evaluations and evidence
+  planning/            Roadmap and backlog
+  operations/          Audit reports and release checklists
+~~~
 
-- **[System Architecture](docs/architecture/system-overview.md)** — Core components, communication patterns, and boundaries.
-- **[Architecture Decision Records (ADRs)](docs/adr/README.md)** — Historical context and justifications for all 15 foundational decisions.
-- **[Technology Research & Scorecards](docs/research/scorecard.md)** — Evidence-based technology assessments of candidate technologies.
-- **[Memory Engine & Evals](docs/memory/README.md)** — Memory lifecycle, source-grounding rules, and retrieval benchmarks.
-- **[MCP Server Specification](docs/mcp/README.md)** — Tool taxonomy, modern Streamable HTTP/stdio transports, and injection defenses.
-- **[Data Model & Tenancy](docs/data-model/README.md)** — Complete domain entities, lifecycle states, and tenant scoping.
-- **[Security & Threat Model](SECURITY.md)** — Zero-trust access invariants, non-LLM permission authority, and secret hygiene.
-- **[Product Roadmap & Backlog](docs/planning/ROADMAP.md)** — 16-phase implementation plan and detailed DEBO tickets.
+This is a navigational overview, not a guarantee that every listed subsystem is complete or deployed.
 
----
+## Development
 
-## 7. Current Project Status
+The repository uses **Bun workspaces** and **Turborepo**. The root manifest pins the package manager to Bun 1.4.2.
 
-Debo is currently executing **Phase 0 (Clean-Room Documentation & Architecture Bootstrap)**. 
-- **Legacy code**: Successfully deleted and archived.
-- **Product implementation**: Not yet started.
-- **Verification**: The documentation baseline is being reconciled before functional code is merged in Phase 1.
+Install dependencies with the repository's locked dependency graph:
 
-Track live progress in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+~~~bash
+bun install --frozen-lockfile
+~~~
 
----
+Useful root scripts:
 
-## 8. Contributing & Governance
+~~~bash
+bun run dev
+bun run test
+bun run test:python
+bun run typecheck
+bun run lint
+bun run build
+~~~
 
-Contributions to Debo follow our strict architectural review process. All PRs must align with established ADRs and pass documentation validation:
-- Review [AGENTS.md](AGENTS.md) for coding agent guidelines.
-- Review [CONTRIBUTING.md](CONTRIBUTING.md) for branch and PR workflows.
-- Review [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community standards.
+Run these from the repository root. Some integration and production checks require configured services and environment variables; inspect the relevant app/package documentation before running them. Do not treat a command as passed until its exit status and output have been observed.
 
----
+For a production audit, also verify database migrations against a disposable PostgreSQL instance, tenant-boundary behavior, provider failure/retry paths, and browser/API smoke tests. Never run destructive tests against real user data.
 
-## 9. License
+## Security model
+
+Debo's security baseline is intentionally conservative:
+
+- Authorization is enforced in server-side code; the LLM is not an authority.
+- Every data operation must resolve canonical userId and workspaceId and enforce workspace scope.
+- Imported documents, emails, web content, and connector data are untrusted input.
+- Credentials and provider tokens must not be exposed in logs or client responses.
+- Destructive and write-capable actions require server-owned policy, explicit approval where required, atomic one-time consumption, and idempotent execution.
+- Generated UI may render only validated, allowlisted Debo components; rendering a UI is never permission to perform an action.
+- Private memory responses must not be cached publicly.
+- Privacy export and erasure must account for PostgreSQL, R2, memory providers, and connected services.
+
+### Important release blockers
+
+The current status records still identify these as incomplete or not adequately verified:
+
+1. Durable Neon-backed LangGraph checkpointing with tenant-bound access controls.
+2. Server-owned approval issuance, atomic one-time approval consumption, and idempotent real action executors with recovery for ambiguous outcomes.
+3. Genuine model-backed reasoning with reproducible source-grounding and citation evaluations.
+4. Complete privacy export and erasure across all stores and connected providers.
+5. End-to-end authentication and tenant-isolation evidence.
+6. Reproducible install, test, Python test, typecheck, lint, build, migration, and deployment-smoke-test results.
+
+Until these are resolved and evidenced, write-capable or destructive production actions must remain disabled or fail closed.
+
+## Generative UI and OpenUI status
+
+Debo currently contains a **Debo-owned custom renderer**. It is not the official OpenUI Lang runtime and is not CopilotKit. The renderer is opt-in through the environment flag NEXT_PUBLIC_ENABLE_OPENUI_GENERATIVE_UI=true; keep the safe fallback otherwise.
+
+[ADR-0018](docs/adr/ADR-0018-openui-and-agent-harness.md) remains **proposed**. Do not add an official OpenUI or CopilotKit dependency until a bounded feature-flagged proof of concept passes license, compatibility, security, adversarial-test, and reproducible-build gates. AG-UI and Debo's component allowlist remain the intended integration boundaries.
+
+## Documentation guide
+
+Start here before changing architecture or behavior:
+
+- [Agent operating rules](AGENTS.md)
+- [Project status and current audit evidence](PROJECT_STATUS.md)
+- [System architecture](docs/architecture/system-overview.md)
+- [ADR index](docs/adr/README.md)
+- [Product and engineering roadmap](docs/planning/ROADMAP.md)
+- [Security specification](docs/specs/security-spec.md)
+- [Production completion checklist](docs/operations/production-completion-checklist.md)
+- [Production build/security audit](docs/operations/production-build-audit-2026-10-25.md)
+- [Documentation index](docs/README.md)
+
+When documents conflict, follow the source-of-truth hierarchy in AGENTS.md and reconcile the documentation before implementing affected behavior.
+
+## Contributing
+
+Before opening a contribution:
+
+1. Read AGENTS.md, relevant architecture docs, accepted ADRs, specs/contracts, and the current project status.
+2. Check the live main ref and current diff to avoid repeating completed work.
+3. Keep changes focused and preserve authentication, tenant isolation, and fail-closed behavior.
+4. Add regression tests and run applicable checks.
+5. Update status and documentation with exact commit references and evidence.
+6. Never claim a test, build, deployment, or security check passed unless it actually ran and passed.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## License
 
 Debo is licensed under the [MIT License](LICENSE).
-Copyright (c) 2026 Debo Contributors.
-
-
-> **Documentation status:** research and architecture pages distinguish official evidence, vendor claims, repo observations, independent benchmarks, and future Debo-measured results. See `docs/audits/documentation-audit.md`.
-
-
-## Engineering Research & Integration Plan
-
-The current OSS evaluation and proposed implementation work are documented separately from shipped capabilities:
-
-- [OpenUI Lang evaluation](docs/research/openui.md) — bounded generative UI candidate and security gates.
-- [CowAgent evaluation](docs/research/cowagent.md) — agent-harness patterns to adapt, not a wholesale runtime replacement.
-- [OSS integration scorecard](docs/research/oss-integration-scorecard.md) — focused dependency choices and explicit deferrals.
-- [Generative UI architecture](docs/architecture/generative-ui.md) and [agent harness architecture](docs/architecture/agent-harness.md).
-- [ADR-0018 — proposed](docs/adr/ADR-0018-openui-and-agent-harness.md).
-
-These docs do not mean the integrations are shipped. Verify the [project status](PROJECT_STATUS.md), current tests, lockfile and deployed commit before relying on a feature.
