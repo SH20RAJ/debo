@@ -5,18 +5,10 @@ import { getMemoryService } from '@/lib/memory';
 import { classifyUIAction } from '@/lib/ui-action-policy';
 import { UIActionPayloadSchema, UIActionEvent } from '@debo/ui';
 import { DeboError } from '@debo/types';
+import { readBoundedJsonBody } from '@/lib/bounded-json';
 
 const MAX_UI_ACTION_BODY_BYTES = 64 * 1024;
 const MAX_MEMORY_QUERY_LENGTH = 2_048;
-
-type BoundedJsonResult =
-  | { ok: true; value: unknown }
-  | {
-      ok: false;
-      status: 400 | 413;
-      code: 'INVALID_JSON_BODY' | 'PAYLOAD_TOO_LARGE';
-      error: string;
-    };
 
 function privateJson(body: unknown, status = 200): NextResponse {
   return NextResponse.json(body, {
@@ -34,119 +26,6 @@ function addPrivateResponseHeaders(response: Response): Response {
   return response;
 }
 
-/**
- * Bounds bytes while reading the stream; Content-Length is only an early-rejection
- * hint and is never trusted as the sole size check.
- */
-async function readBoundedJsonBody(request: Request): Promise<BoundedJsonResult> {
-  const contentLength = request.headers.get('content-length');
-  if (contentLength !== null) {
-    if (!/^\d+$/.test(contentLength)) {
-      return {
-        ok: false,
-        status: 400,
-        code: 'INVALID_JSON_BODY',
-        error: 'Invalid Content-Length header.',
-      };
-    }
-
-    const declaredLength = Number(contentLength);
-    if (!Number.isSafeInteger(declaredLength)) {
-      return {
-        ok: false,
-        status: 400,
-        code: 'INVALID_JSON_BODY',
-        error: 'Invalid Content-Length header.',
-      };
-    }
-
-    if (declaredLength > MAX_UI_ACTION_BODY_BYTES) {
-      return {
-        ok: false,
-        status: 413,
-        code: 'PAYLOAD_TOO_LARGE',
-        error: `Action request body must not exceed ${MAX_UI_ACTION_BODY_BYTES} bytes.`,
-      };
-    }
-  }
-
-  const reader = request.body?.getReader();
-  if (!reader) {
-    return {
-      ok: false,
-      status: 400,
-      code: 'INVALID_JSON_BODY',
-      error: 'A JSON request body is required.',
-    };
-  }
-
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.byteLength;
-
-      if (totalBytes > MAX_UI_ACTION_BODY_BYTES) {
-        try {
-          await reader.cancel();
-        } catch {
-          // The size violation remains authoritative if stream cancellation fails.
-        }
-        return {
-          ok: false,
-          status: 413,
-          code: 'PAYLOAD_TOO_LARGE',
-          error: `Action request body must not exceed ${MAX_UI_ACTION_BODY_BYTES} bytes.`,
-        };
-      }
-
-      chunks.push(value);
-    }
-  } catch {
-    return {
-      ok: false,
-      status: 400,
-      code: 'INVALID_JSON_BODY',
-      error: 'Unable to read the JSON request body.',
-    };
-  } finally {
-    reader.releaseLock();
-  }
-
-  const bytes = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  let decoded: string;
-  try {
-    decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return {
-      ok: false,
-      status: 400,
-      code: 'INVALID_JSON_BODY',
-      error: 'The JSON request body must be valid UTF-8.',
-    };
-  }
-
-  try {
-    return { ok: true, value: JSON.parse(decoded) as unknown };
-  } catch {
-    return {
-      ok: false,
-      status: 400,
-      code: 'INVALID_JSON_BODY',
-      error: 'Invalid JSON body.',
-    };
-  }
-}
-
 export async function POST(request: Request) {
   try {
     // 1. Resolve tenant identity from verified server-side session/API-key context.
@@ -161,7 +40,7 @@ export async function POST(request: Request) {
     }
 
     // 2. Read a bounded body before JSON parsing or schema validation.
-    const parsedBody = await readBoundedJsonBody(request);
+    const parsedBody = await readBoundedJsonBody(request, MAX_UI_ACTION_BODY_BYTES, 'Action request');
     if (!parsedBody.ok) {
       return privateJson(
         { error: parsedBody.error, code: parsedBody.code },

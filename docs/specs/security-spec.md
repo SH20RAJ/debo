@@ -62,3 +62,14 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - `memory:write` MUST NOT imply `memory:read`. Route-required scopes and any explicitly requested additional scope MUST all be present.
 - Unclassified routes MUST reject OAuth access tokens by default, including workspace administration/switching, OAuth client management, privacy export/purge, agent UI actions, and future routes until a reviewed scope policy exists.
 - Session-cookie and first-party API-key behavior is unchanged by the OAuth-specific route policy.
+
+
+## 4. Chat request resource and cache boundaries — 2026-10-26
+
+- `POST /api/chat` MUST require the canonical authenticated tenant context before reading request data.
+- The endpoint MUST accept only `application/json` and MUST cap the actual streamed body at 2 MiB. `Content-Length` is only an early-rejection hint; malformed, missing, inaccurate, or unsafe lengths MUST NOT bypass the streamed-byte ceiling.
+- JSON bytes MUST decode as valid UTF-8. The request MUST contain an object with 1–50 messages; each message MUST have a `user` or `assistant` role and string content no longer than 32,000 characters. Client-supplied `system` and `tool` messages MUST be rejected.
+- The selected user query MUST be non-empty and no longer than 8,000 characters before graph construction.
+- Success and error responses MUST set `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
+- Assistant preferences are untrusted presentation input and MUST be normalized through the canonical allowlist; they MUST NOT influence authorization.
+- These controls bound request parsing and do not constitute proof of durable checkpoints, model-backed reasoning, or end-to-end production readiness.

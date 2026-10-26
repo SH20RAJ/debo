@@ -1,58 +1,108 @@
 import { createDeboAgentGraph, createInitialAgentState } from '@debo/agent';
-import { NextResponse } from 'next/server';
-import { getMemoryService } from '@/lib/memory';
-import { resolveTenantContext } from '@/lib/auth';
-import { apiErrorResponse } from '@/lib/api-error';
 import { normalizeAssistantPreferences } from '@debo/types';
+import { NextResponse } from 'next/server';
+import { apiErrorResponse } from '@/lib/api-error';
+import { resolveTenantContext } from '@/lib/auth';
+import { readBoundedJsonBody } from '@/lib/bounded-json';
+import { getMemoryService } from '@/lib/memory';
 
+const MAX_CHAT_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGES = 50;
+const MAX_MESSAGE_CONTENT_LENGTH = 32_000;
 const MAX_QUERY_LENGTH = 8_000;
 const STREAM_CHUNK_SIZE = 96;
 
 interface IncomingMessage {
-  role: string;
+  role: 'user' | 'assistant';
   content: string;
 }
 
-function isIncomingMessage(value: unknown): value is IncomingMessage {
-  if (typeof value !== 'object' || value === null) return false;
-  const message = value as Record<string, unknown>;
-  return typeof message.role === 'string' && typeof message.content === 'string';
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function privateJson(body: unknown, status = 200): NextResponse {
+  return NextResponse.json(body, {
+    status,
+    headers: {
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+function addPrivateResponseHeaders(response: Response): Response {
+  response.headers.set('Cache-Control', 'no-store');
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  return response;
 }
 
 export async function POST(request: Request) {
   try {
     // Identity and workspace scope always come from the verified session/API key.
     const tenantCtx = await resolveTenantContext(request);
-    const body = await request.json() as { messages?: unknown; assistantPreferences?: unknown };
+    const contentType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+    if (contentType !== 'application/json') {
+      return privateJson({ error: 'Content-Type must be application/json', code: 'UNSUPPORTED_MEDIA_TYPE' }, 415);
+    }
 
-    if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > MAX_MESSAGES) {
-      return NextResponse.json(
-        { error: `messages must be a non-empty array with at most ${MAX_MESSAGES} items` },
-        { status: 400 },
+    const parsedBody = await readBoundedJsonBody(request, MAX_CHAT_BODY_BYTES, 'Chat request');
+    if (!parsedBody.ok) {
+      return privateJson(
+        { error: parsedBody.error, code: parsedBody.code },
+        parsedBody.status,
+      );
+    }
+    if (!isRecord(parsedBody.value)) {
+      return privateJson({ error: 'A JSON object is required', code: 'INVALID_CHAT_BODY' }, 400);
+    }
+
+    const rawMessages = parsedBody.value['messages'];
+    if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > MAX_MESSAGES) {
+      return privateJson(
+        { error: `messages must be a non-empty array with at most ${MAX_MESSAGES} items`, code: 'INVALID_MESSAGES' },
+        400,
       );
     }
 
-    const messages = body.messages.filter(isIncomingMessage);
+    const messages: IncomingMessage[] = [];
+    for (const item of rawMessages) {
+      if (!isRecord(item) || (item['role'] !== 'user' && item['role'] !== 'assistant') || typeof item['content'] !== 'string') {
+        return privateJson(
+          { error: 'Each message must contain a user/assistant role and string content', code: 'INVALID_MESSAGE' },
+          400,
+        );
+      }
+      if (item['content'].length > MAX_MESSAGE_CONTENT_LENGTH) {
+        return privateJson(
+          { error: `Each message must not exceed ${MAX_MESSAGE_CONTENT_LENGTH} characters`, code: 'MESSAGE_TOO_LONG' },
+          413,
+        );
+      }
+      messages.push({ role: item['role'], content: item['content'] });
+    }
+
     const lastUserMessage = [...messages].reverse().find(message => message.role === 'user');
     const userQuery = lastUserMessage?.content.trim();
 
     if (!userQuery) {
-      return NextResponse.json({ error: 'A user message is required' }, { status: 400 });
+      return privateJson({ error: 'A user message is required', code: 'USER_MESSAGE_REQUIRED' }, 400);
     }
     if (userQuery.length > MAX_QUERY_LENGTH) {
-      return NextResponse.json({ error: `User message must be at most ${MAX_QUERY_LENGTH} characters` }, { status: 413 });
+      return privateJson(
+        { error: `User message must be at most ${MAX_QUERY_LENGTH} characters`, code: 'QUERY_TOO_LONG' },
+        413,
+      );
     }
 
-    // Run Debo's LangGraph StateGraph; don't manufacture an answer from the
-    // first search result or claim grounding before the citation gate completes.
+    // Preferences are allowlisted presentation settings, never authorization input.
     const memoryService = getMemoryService();
     const graph = createDeboAgentGraph(memoryService);
     const initialState = createInitialAgentState({
       workspaceId: tenantCtx.workspaceId,
       userId: tenantCtx.userId,
       query: userQuery,
-      assistantPreferences: normalizeAssistantPreferences(body.assistantPreferences),
+      assistantPreferences: normalizeAssistantPreferences(parsedBody.value['assistantPreferences']),
     });
     const result = await graph.invoke(initialState);
 
@@ -64,7 +114,7 @@ export async function POST(request: Request) {
       start(controller) {
         const encoder = new TextEncoder();
         const sendEvent = (event: Record<string, unknown>) => {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\\n\\n`));
         };
 
         for (const citation of result.citations.filter(item => item.verified)) {
@@ -97,11 +147,11 @@ export async function POST(request: Request) {
     return new Response(stream, {
       headers: {
         'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
+        'Cache-Control': 'no-store, no-transform',
         'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch (error) {
-    return apiErrorResponse(error, 'Chat API failed');
+    return addPrivateResponseHeaders(apiErrorResponse(error, 'Chat API failed'));
   }
 }

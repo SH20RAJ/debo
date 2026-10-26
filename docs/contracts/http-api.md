@@ -109,3 +109,13 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 ### `POST /api/privacy/purge`
 - Requires an authenticated workspace owner.
 - Returns HTTP 501 with `complete: false` and performs no deletions until a complete, retryable cross-store erasure workflow exists for PostgreSQL, R2, Supermemory, and connected providers.
+
+
+## 6. Current `POST /api/chat` request boundary
+
+- Requires canonical session/API-key/OAuth tenant resolution before request-body parsing.
+- Accepts `application/json` only; rejects other media types with HTTP 415.
+- The actual streamed body is capped at 2 MiB. `Content-Length` is an early-rejection hint only; missing or inaccurate headers do not bypass byte counting. Invalid UTF-8 or JSON is rejected.
+- Requires 1–50 messages, each with a `user` or `assistant` role and string content no longer than 32,000 characters. Client-supplied `system` and `tool` roles are rejected. The selected latest user query is limited to 8,000 characters.
+- Assistant preferences are normalized against the shared allowlisted contract. The current route derives the active query from the latest user message; it does not treat client-supplied history as authoritative server state.
+- SSE success and error responses use `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.

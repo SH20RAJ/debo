@@ -1,3 +1,16 @@
+## Chat API bounded request parsing — 2026-10-26
+
+- **Reviewed live main base:** `1fb4258762a1a443cdcca3da4eba96336b7e2516`. Re-read `AGENTS.md`, architecture index/system and agent-harness docs, accepted runtime/database/security/multi-tenancy ADRs, agent state contract, security/privacy specs, HTTP API contract, roadmap/backlog, completion schedule/checklist, and `PROJECT_STATUS.md`. Inspected the exact latest commit diff and confirmed there was no newer checkpointing implementation to avoid repeating.
+- **Finding:** `POST /api/chat` called `request.json()` without a byte ceiling, did not enforce JSON content type, silently filtered malformed/client-supplied roles, and returned private conversation data without a `no-store` cache policy. A request could consume excessive memory before validation.
+- **Change:** extracted the existing UI-action streamed JSON reader into a shared bounded parser without changing its 64 KiB ceiling; applied a 2 MiB actual-streamed-byte ceiling to chat; validates UTF-8/content type/object shape/message count/roles/per-message length/query length; applies private cache and nosniff headers to success and error responses.
+- **Regression coverage authored:** declared oversize, inaccurate Content-Length with oversized actual bytes, unsupported media type, client-supplied system role, overlong message/query, malformed UTF-8, and successful SSE response headers/event. Existing UI-action tests retain coverage of the shared 64 KiB parser.
+- **Implementation commit:** this cohesive source+contract change is recorded in Git metadata; the exact commit SHA will be pinned in the follow-up audit-ledger update.
+- **Verification:** Node `v22.16.0`, Python `3.13.5`, global TypeScript `5.8.3`; Bun absent and local GitHub DNS resolution fails. Tests, typecheck, lint, build, browser smoke tests and deployment were NOT run. GitHub Actions/status for the reviewed base showed zero runs/status entries; branch protection is disabled.
+- **Readiness: NOT VERIFIED.** No checklist item is promoted to verified.
+- **Safety:** no secrets, provider calls, external writes, notifications, or deployments.
+
+---
+
 ## Supervisor checkpoint bypass correction — 2026-10-26
 
 - **Reviewed live main base:** `22429e296c3a17bdc6eb5e2d8ce28b56ba900fb9`. Compared the current head with its parent: the only intervening commit (`22429e296c3a17bdc6eb5e2d8ce28b56ba900fb9`) was a documentation-only approval-audit SHA pin; no checkpointing work had been completed since the prior code audit.
