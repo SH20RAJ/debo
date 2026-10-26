@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name:'Debo — Your AI companion',
@@ -9,9 +10,10 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color:'#101B35',
     theme_color:'#101B35',
     icons:[
+      {src:'/icon-192',sizes:'192x192',type:'image/png',purpose:'any'},
       {src:'/icon',sizes:'512x512',type:'image/png',purpose:'any'},
-      {src:'/brand/debo-mascot.svg',sizes:'any',type:'image/svg+xml',purpose:'any'},
-      {src:'/brand/pwa-icon-maskable.svg',sizes:'any',type:'image/svg+xml',purpose:'maskable'}
+      {src:'/icon-maskable',sizes:'512x512',type:'image/png',purpose:'maskable'},
+      {src:'/brand/debo-mascot.svg',sizes:'any',type:'image/svg+xml',purpose:'any'}
     ]
   };
 }
