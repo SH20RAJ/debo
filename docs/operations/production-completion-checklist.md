@@ -4,7 +4,7 @@
 - Removed the gateway's fabricated HS256 discovery metadata and placeholder octet JWKS; OIDC discovery and JWKS now proxy to the canonical configured auth/web upstream, failing with 503 when no trusted origin exists.
 - Added regression tests for exact upstream forwarding, RS256 metadata, public-only RSA JWK shape, and missing-upstream behavior.
 - Tests/typecheck/lint/build/Python/browser/OAuth integration/deployment: **NOT RUN** (Bun absent; local GitHub DNS resolution fails; no status entries and zero workflow runs observed for the reviewed base).
-- Readiness remains **NOT VERIFIED**. No checklist item is marked verified. Implementation SHA is pinned in the audit-record follow-up.
+- Readiness remains **NOT VERIFIED**. No checklist item is marked verified. Implementation commit: [`742632df1bf03199ee433592d6ce587f172dad95`](https://github.com/SH20RAJ/debo/commit/742632df1bf03199ee433592d6ce587f172dad95), pushed directly to `main` without a candidate branch or force-push.
 
 ---
 

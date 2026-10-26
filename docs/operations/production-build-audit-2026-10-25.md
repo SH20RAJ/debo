@@ -5,7 +5,7 @@
 - Change: discovery and JWKS requests now flow through the existing trusted-upstream proxy instead of being synthesized at the edge. Missing or invalid auth/web origin returns 503. The static informational auth portal is unchanged.
 - Tests authored for exact upstream paths, RS256 discovery metadata, public-only RSA JWKS, and fail-closed behavior when no upstream is configured. Tests, typecheck, lint, build, Python/browser smoke, live OAuth integration, and deployment remain **NOT RUN**.
 - Environment: Node `v22.16.0`, Python `3.13.5`; Bun unavailable and local GitHub DNS resolution fails. The reviewed base had no status entries and the workflow-run query returned zero runs; this is not a pass.
-- Readiness remains **NOT VERIFIED**. No deployment, external provider call, or notification was performed. The implementation SHA is pinned in the audit-record follow-up after updating `main`.
+- Readiness remains **NOT VERIFIED**. No deployment, external provider call, or notification was performed. Implementation commit: [`742632df1bf03199ee433592d6ce587f172dad95`](https://github.com/SH20RAJ/debo/commit/742632df1bf03199ee433592d6ce587f172dad95), pushed directly to `main` without a candidate branch or force-push.
 
 ---
 

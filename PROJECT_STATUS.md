@@ -5,7 +5,7 @@
 - Change: removed static discovery/JWKS synthesis. Requests to `/.well-known/*` and `/api/auth/oauth2/jwks` on `auth.debo.life` now use the existing trusted-upstream proxy (`DEBO_AUTH_APP_ORIGIN`, or the configured web origin fallback); missing/invalid upstream configuration returns HTTP 503. Only the informational auth portal remains locally rendered.
 - Regression coverage authored: discovery/JWKS fail closed without an upstream; configured requests proxy to the exact upstream paths; the proxied metadata advertises RS256 and the JWKS contains public RSA fields only. The test suite has not been executed.
 - Environment rechecked: Node `v22.16.0`, Python `3.13.5`, Bun unavailable; local GitHub DNS resolution fails. Current combined status has no entries and the workflow-run query returned zero runs. Tests, typecheck, lint, build, Python tests, browser smoke, deployment, and live OAuth/JWKS integration remain **NOT RUN**. No CI pass is inferred.
-- No external writes, provider calls, notifications, or deployment were performed. Production readiness remains **NOT VERIFIED**. The resulting implementation SHA is pinned in the audit-record follow-up after the main ref update.
+- No external writes, provider calls, notifications, or deployment were performed. Production readiness remains **NOT VERIFIED**. Implementation commit: [`742632df1bf03199ee433592d6ce587f172dad95`](https://github.com/SH20RAJ/debo/commit/742632df1bf03199ee433592d6ce587f172dad95), pushed directly to `main` without a candidate branch or force-push.
 
 ---
 
