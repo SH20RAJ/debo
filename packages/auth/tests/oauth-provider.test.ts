@@ -122,6 +122,36 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(res.clientSecret?.startsWith('debo_sec_')).toBe(true);
       expect(insertedRecords[0].secretHash).toBeDefined();
       expect(insertedRecords[0].secretHash).not.toBe(res.clientSecret); // Never store plaintext!
+      expect('secretHash' in res.client).toBe(false);
+    });
+
+    it('rejects oversized and ambiguous client registrations before database access', async () => {
+      const service = new OAuthClientService({} as any);
+      const base = {
+        name: 'Bounded application',
+        redirectUris: ['https://client.example/callback'],
+        workspaceId: 'wsp_main',
+        ownerUserId: 'usr_owner',
+      };
+
+      await expect(service.registerClient({ ...base, name: 'x'.repeat(101) }))
+        .rejects.toThrow(/100 characters/);
+      await expect(service.registerClient({
+        ...base,
+        redirectUris: Array.from({ length: 11 }, (_, index) => 'https://client.example/callback/' + index),
+      })).rejects.toThrow(/10 redirect URIs/);
+      await expect(service.registerClient({
+        ...base,
+        redirectUris: ['https://client.example/callback', 'https://client.example/callback'],
+      })).rejects.toThrow(/Duplicate redirect URIs/);
+      await expect(service.registerClient({
+        ...base,
+        allowedScopes: ['openid', 'openid'],
+      })).rejects.toThrow(/Duplicate OAuth scopes/);
+      await expect(service.registerClient({
+        ...base,
+        websiteUrl: 'http://insecure.example',
+      })).rejects.toThrow(/HTTPS URL/);
     });
 
     it('rejects wildcard redirect URIs for security', async () => {

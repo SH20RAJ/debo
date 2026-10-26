@@ -1,0 +1,201 @@
+import { beforeEach, describe, expect, it, mock } from 'bun:test';
+
+const state = {
+  serviceAvailable: true,
+  authStatus: 0,
+  listFails: false,
+  registrations: [] as Array<Record<string, unknown>>,
+  deletedClientIds: [] as string[],
+};
+
+const mockClientService = {
+  listClients: async (workspaceId: string) => {
+    if (state.listFails) throw new Error('database detail must not be returned');
+    return [{
+      id: 'client_test',
+      name: 'Test application',
+      description: null,
+      logoUrl: null,
+      websiteUrl: null,
+      redirectUris: ['https://client.example/callback'],
+      allowedScopes: ['openid', 'profile'],
+      workspaceId,
+      ownerUserId: 'usr_test',
+      isPublic: false,
+      secretHash: 'never-return-this-hash',
+      createdAt: new Date('2026-10-26T00:00:00.000Z'),
+      updatedAt: new Date('2026-10-26T00:00:00.000Z'),
+    }];
+  },
+  registerClient: async (params: Record<string, unknown>) => {
+    state.registrations.push(params);
+    return {
+      client: {
+        id: 'client_test',
+        name: params.name,
+        description: params.description ?? null,
+        logoUrl: params.logoUrl ?? null,
+        websiteUrl: params.websiteUrl ?? null,
+        redirectUris: params.redirectUris,
+        allowedScopes: params.allowedScopes ?? ['openid', 'profile', 'email'],
+        workspaceId: params.workspaceId,
+        ownerUserId: params.ownerUserId,
+        isPublic: params.isPublic ?? false,
+        secretHash: 'never-return-this-hash',
+        createdAt: new Date('2026-10-26T00:00:00.000Z'),
+        updatedAt: new Date('2026-10-26T00:00:00.000Z'),
+      },
+      clientSecret: params.isPublic === true ? undefined : 'debo_sec_one-time-secret',
+    };
+  },
+  deleteClient: async (clientId: string, _workspaceId: string) => {
+    state.deletedClientIds.push(clientId);
+    return true;
+  },
+};
+
+mock.module('@/lib/auth', () => ({
+  getOAuthClientService: () => state.serviceAvailable ? mockClientService : null,
+  resolveTenantContext: async (_request: Request, _options?: unknown) => {
+    if (state.authStatus) {
+      throw Object.assign(new Error('synthetic auth failure'), { statusCode: state.authStatus });
+    }
+    return { workspaceId: 'wsp_test', userId: 'usr_test', role: 'owner' as const };
+  },
+}));
+
+const { DELETE, GET, POST } = await import('../src/app/api/oauth/clients/route');
+
+function resetState() {
+  state.serviceAvailable = true;
+  state.authStatus = 0;
+  state.listFails = false;
+  state.registrations.length = 0;
+  state.deletedClientIds.length = 0;
+}
+
+function postRequest(body: string, headers: Record<string, string> = {}) {
+  return new Request('https://web.debo.life/api/oauth/clients', {
+    method: 'POST',
+    headers: {
+      cookie: 'better-auth.session_token=session-value',
+      'content-type': 'application/json',
+      ...headers,
+    },
+    body,
+  });
+}
+
+function validBody(overrides: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    name: 'Test application',
+    description: 'A test client',
+    websiteUrl: 'https://client.example',
+    redirectUris: ['https://client.example/callback'],
+    allowedScopes: ['openid', 'profile'],
+    isPublic: false,
+    ...overrides,
+  });
+}
+
+describe('OAuth developer client registration boundary', () => {
+  beforeEach(resetState);
+
+  it('uses private response headers and strips secret hashes from client lists', async () => {
+    const response = await GET(new Request('https://web.debo.life/api/oauth/clients'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('pragma')).toBe('no-cache');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    const payload = await response.json();
+    expect(payload.clients).toHaveLength(1);
+    expect(payload.clients[0].secretHash).toBeUndefined();
+  });
+
+  it('returns a one-time client secret but never the stored secret hash', async () => {
+    const response = await POST(postRequest(validBody()));
+    expect(response.status).toBe(201);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    const payload = await response.json();
+    expect(payload.client.id).toBe('client_test');
+    expect(payload.client.secretHash).toBeUndefined();
+    expect(payload.clientSecret).toBe('debo_sec_one-time-secret');
+    expect(state.registrations).toHaveLength(1);
+    expect(state.registrations[0].workspaceId).toBe('wsp_test');
+    expect(state.registrations[0].ownerUserId).toBe('usr_test');
+  });
+
+  it('rejects non-JSON content types before reading registration data', async () => {
+    const response = await POST(postRequest(validBody(), { 'content-type': 'text/plain' }));
+    expect(response.status).toBe(415);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(state.registrations).toHaveLength(0);
+  });
+
+  it('rejects declared oversized registration bodies', async () => {
+    const response = await POST(postRequest('{}', { 'content-length': String(16 * 1024 + 1) }));
+    expect(response.status).toBe(413);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(state.registrations).toHaveLength(0);
+  });
+
+  it('counts actual streamed bytes when Content-Length is inaccurate', async () => {
+    const oversized = validBody({ name: 'x'.repeat(17 * 1024) });
+    const response = await POST(postRequest(oversized, { 'content-length': '1' }));
+    expect(response.status).toBe(413);
+    expect(state.registrations).toHaveLength(0);
+  });
+
+  it('rejects malformed JSON, arrays, unknown fields, and invalid field types', async () => {
+    expect((await POST(postRequest('{'))).status).toBe(400);
+    expect((await POST(postRequest('[]'))).status).toBe(400);
+    expect((await POST(postRequest(validBody({ workspaceId: 'wsp_attacker' })))).status).toBe(400);
+    expect((await POST(postRequest(validBody({ isPublic: 'true' })))).status).toBe(400);
+    expect(state.registrations).toHaveLength(0);
+  });
+
+  it('rejects duplicate scopes, duplicate redirect URIs, and oversized names', async () => {
+    expect((await POST(postRequest(validBody({ allowedScopes: ['openid', 'openid'] })))).status).toBe(400);
+    expect((await POST(postRequest(validBody({ redirectUris: [
+      'https://client.example/callback',
+      'https://client.example/callback',
+    ] })))).status).toBe(400);
+    expect((await POST(postRequest(validBody({ name: 'x'.repeat(101) })))).status).toBe(400);
+    expect(state.registrations).toHaveLength(0);
+  });
+
+  it('does not parse the body when authentication fails', async () => {
+    state.authStatus = 401;
+    const response = await POST(postRequest('{'));
+    expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(state.registrations).toHaveLength(0);
+  });
+
+  it('does not expose database errors and keeps failed reads private', async () => {
+    state.listFails = true;
+    const response = await GET(new Request('https://web.debo.life/api/oauth/clients'));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).not.toContain('database detail');
+  });
+
+  it('rejects repeated clientId query parameters and keeps delete responses private', async () => {
+    const response = await DELETE(new Request(
+      'https://web.debo.life/api/oauth/clients?clientId=client_test&clientId=client_other',
+      { method: 'DELETE' },
+    ));
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(state.deletedClientIds).toHaveLength(0);
+  });
+
+  it('returns 503 when the OAuth service is unavailable', async () => {
+    state.serviceAvailable = false;
+    const response = await GET(new Request('https://web.debo.life/api/oauth/clients'));
+    expect(response.status).toBe(503);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+});

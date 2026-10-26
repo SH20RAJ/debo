@@ -81,3 +81,14 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Recognized OAuth authorization query parameters MUST reject duplicate values rather than silently choosing one.
 - OAuth consent JSON MUST be parsed with an actual streamed-byte ceiling of 16 KiB; Content-Length alone is insufficient. Non-JSON bodies MUST be rejected.
 - Responses carrying authorization codes or consent redirect targets MUST use no-store and nosniff headers.
+
+
+## 9. OAuth developer client registration
+
+- `POST /api/oauth/clients` MUST authenticate and authorize the canonical tenant before reading the body or performing a database mutation.
+- The route MUST accept JSON only and enforce a 16 KiB actual streamed-byte ceiling; missing or inaccurate `Content-Length` MUST NOT bypass the limit.
+- Registration inputs MUST use a strict object schema with no caller-supplied identity fields, bounded strings/arrays, unique redirect URIs/scopes, a supported-scope allowlist, and a boolean `isPublic` flag.
+- Client names MUST be at most 100 characters, descriptions at most 500, and URLs/redirect URIs at most 2,048 characters. Redirect URIs MUST be exact, reject wildcards/credentials/fragments, and use HTTPS except for loopback HTTP. Logo and website URLs MUST use HTTPS.
+- Client response objects MUST never expose `secretHash`; confidential client secrets may be returned only in the one-time creation response.
+- All success and error responses for client list/register/delete endpoints MUST set `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Unexpected database errors MUST fail with a generic 503 response rather than leaking internals or being mislabeled as 400/401.
+- Deletion MUST reject duplicate `clientId` query parameters.

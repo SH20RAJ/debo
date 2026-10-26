@@ -127,3 +127,17 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Authorization-code issuance and consent submission MUST require an interactive Better Auth browser-session cookie. Authorization and x-api-key credentials MUST be rejected, even if a session cookie is also present; API keys and OAuth access tokens are not interactive user consent.
 - POST /api/auth/oauth2/authorize MUST accept application/json only and enforce a 16 KiB actual streamed-byte limit. Content-Length is an early-rejection hint only.
 - Consent responses, including authorization-code redirects and consent redirect targets, MUST use Cache-Control: no-store and X-Content-Type-Options: nosniff.
+
+
+## 8. OAuth developer client management
+
+### `GET/POST/DELETE /api/oauth/clients`
+
+- All methods require a canonical tenant context. Registration requires at least the `member` role; deletion requires the `admin` role.
+- `POST` MUST accept `application/json` only and MUST cap the actual streamed body at 16 KiB. `Content-Length` is only an early-rejection hint.
+- Registration MUST reject non-object bodies, unknown fields, invalid types, duplicate redirect URIs/scopes, unsupported scopes, and invalid or oversized values before database writes.
+- Client names are limited to 100 characters; descriptions to 500; URLs and each exact redirect URI to 2,048 characters; redirect URI count to 1–10. Redirect URIs MUST reject wildcards, credentials and fragments; HTTPS is required except for loopback HTTP development clients. Logo and website URLs MUST be HTTPS.
+- `isPublic` MUST be a boolean when supplied. Allowed scopes MUST be a duplicate-free subset of the supported OAuth scope allowlist.
+- The response MUST return a newly generated confidential-client secret only once, at creation. `secretHash` MUST NOT appear in any client response.
+- Every success and error response MUST set `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Database/provider failures MUST not be misreported as authentication or client-input errors, and raw internal error details MUST NOT be returned.
+- `DELETE` MUST reject duplicate `clientId` query parameters and require exactly one bounded client identifier.

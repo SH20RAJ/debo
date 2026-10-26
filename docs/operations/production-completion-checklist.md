@@ -1,3 +1,9 @@
+## Latest audit run — developer OAuth client registration boundary (2026-10-26)
+
+- Reviewed live `main` at `86f1b70314e064e12cf9f7b6ddf0357de156999b` and the 61-commit diff since the previously supplied reference.
+- Bounded OAuth client registration JSON to 16 KiB of actual streamed bytes, added strict input validation, excluded `secretHash` from client responses, added no-store/no-cache/nosniff headers to GET/POST/DELETE responses, and rejected duplicate delete identifiers.
+- Regression tests were authored for malformed/oversized requests, field validation, auth-before-parse, cache headers, hash non-disclosure and safe error mapping. Bun is absent; tests, typecheck, lint, build and browser/database smoke tests were NOT run. Current-head CI evidence is absent; readiness remains NOT VERIFIED.
+
 ## Latest audit run — interactive OAuth consent boundary (2026-10-26)
 
 - Reviewed live main at cdc22ac872080abccb00594b154e0c12bdf0a141 and the intervening commit diffs; no previous change covered browser-session-only OAuth consent.
@@ -93,6 +99,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Document/test rollback and roll-forward; failed gates must stop deployment and prevent success banners.
 
 ## P0 — Authentication, authorization and tenant isolation
+- [x] Bound developer OAuth client registration parsing and response caching; enforce field limits and keep `secretHash` out of client responses (source and tests authored; runtime verification remains open).
+
 - [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.
 - [x] Require client authentication and client-bound token updates for OAuth revocation; regression tests are authored but runtime verification remains open.
 - [ ] Prove caller-controlled body/query/header workspace/user IDs cannot override verified session/API-key identity or canonical membership.
