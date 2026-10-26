@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { oauthConsents, oauthTokens, workspaceMembers } from '@debo/db';
 import {
   base64UrlDecode,
@@ -20,6 +21,50 @@ import {
 
 describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
   const TEST_JWT_SECRET = 'super-secret-oauth-test-key-32-chars-long';
+
+  describe('OAuth consent revocation atomicity', () => {
+    it('revokes tokens and deletes consent in one tenant-scoped SQL statement', async () => {
+      const executed: Array<{ sql: string; params: unknown[] }> = [];
+      const dialect = new PgDialect();
+      const mockDb: any = {
+        execute: async (statement: any) => {
+          executed.push(dialect.sqlToQuery(statement));
+          return { rows: [] };
+        },
+        update: () => { throw new Error('revocation must use one SQL statement'); },
+        delete: () => { throw new Error('revocation must use one SQL statement'); },
+      };
+
+      await expect(
+        new OAuthConsentService(mockDb).revokeConsent('usr_target', 'client_target', 'wsp_target'),
+      ).resolves.toBe(true);
+
+      expect(executed).toHaveLength(1);
+      expect(executed[0]!.sql).toContain('WITH revoked_tokens AS');
+      expect(executed[0]!.sql).toContain('UPDATE "oauth_tokens"');
+      expect(executed[0]!.sql).toContain('DELETE FROM "oauth_consents"');
+      expect(executed[0]!.params).toEqual(
+        expect.arrayContaining(['usr_target', 'client_target', 'wsp_target']),
+      );
+    });
+
+    it('propagates an atomic statement failure without claiming success', async () => {
+      let executeCalls = 0;
+      const mockDb: any = {
+        execute: async () => {
+          executeCalls += 1;
+          throw new Error('database unavailable');
+        },
+        update: () => { throw new Error('separate update must not run'); },
+        delete: () => { throw new Error('separate delete must not run'); },
+      };
+
+      await expect(
+        new OAuthConsentService(mockDb).revokeConsent('usr_target', 'client_target', 'wsp_target'),
+      ).rejects.toThrow('database unavailable');
+      expect(executeCalls).toBe(1);
+    });
+  });
 
   describe('Cryptographic & PKCE Utilities', () => {
     it('correctly encodes and decodes Base64URL without padding', () => {

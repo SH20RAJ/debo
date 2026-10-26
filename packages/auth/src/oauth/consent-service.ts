@@ -1,6 +1,6 @@
 import type { DeboDatabase } from '@debo/db';
 import { oauthConsents, oauthTokens } from '@debo/db';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { generateRandomToken } from './crypto';
 
 export class OAuthConsentService {
@@ -108,30 +108,26 @@ export class OAuthConsentService {
     clientId: string,
     workspaceId: string,
   ): Promise<boolean> {
-    // Revoke persisted credentials first. If this fails, keep consent in place so
-    // the caller can retry; deleting consent must never leave refreshable tokens.
+    // Neon HTTP does not provide interactive transactions. Keep token revocation
+    // and consent removal in one PostgreSQL statement so both effects commit or
+    // roll back together. The token service also checks canonical consent during
+    // verification/refresh to close races with token issuance.
     const revokedAt = new Date();
-    await this.db
-      .update(oauthTokens)
-      .set({ revokedAt })
-      .where(and(
-        eq(oauthTokens.userId, userId),
-        eq(oauthTokens.clientId, clientId),
-        eq(oauthTokens.workspaceId, workspaceId),
-        isNull(oauthTokens.revokedAt),
-      ));
-
-    // Token verification also checks current consent, so deletion immediately
-    // invalidates any token that races with this update or remains in an old row.
-    await this.db
-      .delete(oauthConsents)
-      .where(
-        and(
-          eq(oauthConsents.userId, userId),
-          eq(oauthConsents.clientId, clientId),
-          eq(oauthConsents.workspaceId, workspaceId),
-        ),
-      );
+    await this.db.execute(sql`
+      WITH revoked_tokens AS (
+        UPDATE ${oauthTokens}
+        SET revoked_at = ${revokedAt}
+        WHERE user_id = ${userId}
+          AND client_id = ${clientId}
+          AND workspace_id = ${workspaceId}
+          AND revoked_at IS NULL
+        RETURNING id
+      )
+      DELETE FROM ${oauthConsents}
+      WHERE user_id = ${userId}
+        AND client_id = ${clientId}
+        AND workspace_id = ${workspaceId}
+    `);
 
     return true;
   }

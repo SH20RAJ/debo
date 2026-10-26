@@ -126,6 +126,6 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 ## 7. OAuth consent revocation
 
 - A user MUST be able to revoke an OAuth client's grant for the active canonical workspace through an authenticated browser-session endpoint.
-- Revocation MUST invalidate persisted access and refresh tokens for the exact user/client/workspace tuple before deleting the consent row.
+- Revocation MUST invalidate persisted access and refresh tokens and delete the matching consent row in one atomic PostgreSQL statement scoped to the exact user/client/workspace tuple. Because the configured Neon HTTP driver does not support interactive transactions, separate update/delete statements are prohibited; a statement failure MUST roll back both effects.
 - Access-token verification and refresh MUST fail closed when the canonical consent row is missing or no longer grants every scope embedded in the token. Token validity MUST NOT depend solely on the token's expiry timestamp.
 - The revocation endpoint MUST derive identity from a verified browser session, reject duplicate client identifiers, return private no-store responses and never expose database exceptions.

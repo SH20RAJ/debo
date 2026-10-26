@@ -1,3 +1,14 @@
+## Current audit override — atomic OAuth consent revocation (2026-10-26)
+
+- Rechecked live `main` at reviewed base SHA `da389fcd2de5b68711450de7b8145df642a6004f`; the branch ref compared identical to this base immediately before the change. Read `AGENTS.md`, the system/agent/OAuth architecture documents, ADR index and relevant accepted ADRs, OAuth/security specs, HTTP/MCP contracts, roadmap, `PROJECT_STATUS.md`, and the current audit report.
+- Finding: `OAuthConsentService.revokeConsent` performed token-row UPDATE and consent-row DELETE as separate statements. The configured `@neondatabase/serverless` + Drizzle Neon HTTP client has no interactive transaction boundary, so a delete failure after a successful update could leave a partially applied revocation.
+- Change: replaced both operations with one parameterized data-modifying CTE statement. It revokes active tokens and deletes consent for the exact user/client/workspace tuple atomically; PostgreSQL rolls back both effects if the statement fails. Access-token verification and refresh continue to require canonical consent, closing races independently.
+- Added focused unit regression coverage asserting a single SQL statement contains both operations and the exact tenant/client parameters, and that statement failures propagate rather than returning success.
+- Verification: tests are authored but **NOT RUN**; typecheck, lint, build, OAuth/PostgreSQL integration, browser smoke tests and deployment are **NOT RUN**. Bun is unavailable; local `git ls-remote` cannot resolve `github.com`. The reviewed base had no status entries or workflow runs, which is not a pass. No new commit CI pass is assumed.
+- Readiness remains **NOT VERIFIED**. The implementation and audit notes are included in this main-branch commit; its resulting SHA is recorded in Git history and in the run summary.
+
+---
+
 ## Current audit override — OAuth consent revocation and token invalidation (2026-10-26)
 
 - Reviewed live `main` base SHA: `135852006945eaf22c7f5b9a65bb367957e1a3f5`; inspected the OAuth token, consent, authorization-code, client-registration, route, contract and test implementations before changing code.
