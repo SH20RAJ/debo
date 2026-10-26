@@ -118,8 +118,12 @@ function canonicalizeCheckpointValue(
       if (!Object.prototype.hasOwnProperty.call(value, index)) {
         throw new ValidationError('Sparse agent checkpoint arrays are not supported.');
       }
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+        throw new ValidationError('Agent checkpoint array accessors are not supported.');
+      }
       if (index > 0) fragments.push(accountCheckpointFragment(',', budget));
-      fragments.push(canonicalizeCheckpointValue(value[index], ancestors, budget, depth + 1));
+      fragments.push(canonicalizeCheckpointValue(descriptor.value, ancestors, budget, depth + 1));
     }
     fragments.push(accountCheckpointFragment(']', budget));
     ancestors.delete(value);

@@ -36,6 +36,24 @@ describe('MemoryCheckpointer snapshot serialization', () => {
     expect(calls).toBe(0);
   });
 
+  it('rejects array getters without invoking them', async () => {
+    const checkpointer = new MemoryCheckpointer();
+    const state = createInitialAgentState({ workspaceId: 'wsp_test', userId: 'usr_test', query: 'safe' });
+    let calls = 0;
+    const messages = state.messages as unknown[];
+    Object.defineProperty(messages, '0', {
+      enumerable: true,
+      configurable: true,
+      get() {
+        calls += 1;
+        return { role: 'user', content: 'tampered' };
+      },
+    });
+
+    await expect(checkpointer.save(state)).rejects.toThrow(/array accessors/);
+    expect(calls).toBe(0);
+  });
+
   it('rejects payloads above the byte budget and still saves ordinary states', async () => {
     const checkpointer = new MemoryCheckpointer();
     const tooLarge = createInitialAgentState({

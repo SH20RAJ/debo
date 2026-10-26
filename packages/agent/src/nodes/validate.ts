@@ -16,7 +16,7 @@ export async function validateNode(state: AgentState): Promise<Partial<AgentStat
     }
   }
 
-  const citationRegex = /\\[\\^([a-zA-Z0-9_-]+)\\]/g;
+  const citationRegex = /\[\^([a-zA-Z0-9_-]+)\]/g;
   const foundChunkIds: string[] = [];
   let match: RegExpExecArray | null;
 

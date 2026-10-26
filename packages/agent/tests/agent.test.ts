@@ -73,15 +73,14 @@ describe('@debo/agent StateGraph runtime', () => {
 
     const validatedPatch = await validateNode(mockState);
     expect(validatedPatch.finalResponse).toBeDefined();
-    // Hallucinated references should be stripped
+    // One unresolvable citation invalidates the whole answer, rather than
+    // stripping citation tags and leaving the claim looking authoritative.
+    expect(validatedPatch.finalResponse).toContain('withholding it');
+    expect(validatedPatch.finalResponse).not.toContain('This fact is true');
     expect(validatedPatch.finalResponse).not.toContain('[^chunk_hallucinated]');
     expect(validatedPatch.finalResponse).not.toContain('[^chunk_fake2]');
-    expect(validatedPatch.finalResponse).toContain('[^chunk_real]');
-    // More than 50% invalid citations -> disclaimer appended
+    expect(validatedPatch.citations).toEqual([]);
     expect(validatedPatch.disclaimerAppended).toBe(true);
-    expect(validatedPatch.finalResponse).toContain(
-      'Some details in this answer could not be fully grounded',
-    );
   });
 
   it('fails closed for sensitive intents without synthesizing pending approvals', async () => {
