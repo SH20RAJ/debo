@@ -1,3 +1,15 @@
+## Post-commit correction — rate-limit regex escape (2026-10-27)
+
+- **Main ref reviewed at start of this correction:** [`fb6a18a86e40b8f09bf72e7273c49d49765edecd`](https://github.com/SH20RAJ/debo/commit/fb6a18a86e40b8f09bf72e7273c49d49765edecd).
+- **Finding:** the prior test-only correction accidentally retained two backslashes in the regex literal, so it matched a literal backslash-plus-`s` rather than whitespace.
+- **Correction:** the assertion now uses the actual whitespace regex `/CASE\s+WHEN/i`. Production code is unchanged.
+- **Verification:** source assertions confirm the test file contains one regex escape and no double-escaped form. The Bun test remains **NOT EXECUTED**; this correction is not claimed as a test pass.
+- **Implementation completion:** **56–61%**. **Production readiness:** **0% verified (0/112 requirements)**.
+- **Have all listed libraries been completely utilized? No.** No dependencies were added; end-to-end integrations and repository verification remain incomplete.
+- Node `v22.16.0` and Python `3.13.5` are available; Bun, PostgreSQL tooling, and Docker are unavailable. Local GitHub DNS resolution fails. Repository tests, typecheck, lint, build, Python tests, DB integration, browser/security smoke tests, and deployment checks remain **NOT RUN**.
+
+---
+
 ## Post-commit test review correction — multiline SQL CASE assertion (2026-10-27)
 
 - **Main ref reviewed at start of this correction:** [`91381f85b19ee9f43d58e1f2bd131976d2dc52f4`](https://github.com/SH20RAJ/debo/commit/91381f85b19ee9f43d58e1f2bd131976d2dc52f4).
