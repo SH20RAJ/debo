@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'bun:test';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import {
   assertPlanFeature,
   assertPlanLimit,
@@ -180,22 +181,82 @@ describe('@debo/auth engine', () => {
           };
         },
       }),
-      execute: async () => {
-        rotationExecutionCount += 1;
-        const fixture = rotationFixture;
-        if (!fixture) return { rows: [] };
-        const index = apiKeysTable.findIndex((key: any) => key.id === fixture.oldId);
-        if (index < 0) return { rows: [] };
-        const existing = apiKeysTable[index];
-        if (
-          existing?.enabled !== true ||
-          (existing?.expiresAt instanceof Date && existing.expiresAt.getTime() <= Date.now())
-        ) {
-          return { rows: [] };
+      execute: async (query: any) => {
+        const rendered = new PgDialect().sqlToQuery(query);
+        const normalizedSql = rendered.sql.toLowerCase();
+
+        // Rotation uses one CTE statement. Keep this branch first because that
+        // statement also contains INSERT INTO api_keys.
+        if (normalizedSql.includes('with deleted as')) {
+          rotationExecutionCount += 1;
+          const fixture = rotationFixture;
+          if (!fixture) return { rows: [] };
+          const index = apiKeysTable.findIndex((key: any) => key.id === fixture.oldId);
+          if (index < 0) return { rows: [] };
+          const existing = apiKeysTable[index];
+          if (
+            existing?.enabled !== true ||
+            (existing?.expiresAt instanceof Date && existing.expiresAt.getTime() <= Date.now())
+          ) {
+            return { rows: [] };
+          }
+          apiKeysTable.splice(index, 1);
+          apiKeysTable.push({ ...fixture.replacement });
+          return { rows: [{ ...fixture.row }] };
         }
-        apiKeysTable.splice(index, 1);
-        apiKeysTable.push({ ...fixture.replacement });
-        return { rows: [{ ...fixture.row }] };
+
+        // Create is an INSERT ... SELECT with canonical admin/plan predicates.
+        if (normalizedSql.includes('insert into api_keys')) {
+          const params = rendered.params as unknown[];
+          const now = new Date();
+          const created: any = {
+            id: params[0],
+            name: params[1],
+            start: params[2],
+            prefix: 'debo_live_',
+            key: params[3],
+            keyHash: params[4],
+            keyPrefix: 'debo_live_',
+            referenceId: params[5],
+            userId: params[6],
+            workspaceId: params[11],
+            configId: 'default',
+            permissions: params[7],
+            scopes: JSON.parse(String(params[8])),
+            metadata: JSON.stringify({ workspaceId: params[11], plan: params[12] }),
+            enabled: true,
+            rateLimitEnabled: true,
+            rateLimitTimeWindow: 60000,
+            rateLimitMax: params[9],
+            requestCount: 0,
+            lastRequest: null,
+            lastUsedAt: null,
+            expiresAt: params[10],
+            createdAt: now,
+            updatedAt: now,
+          };
+          apiKeysTable.push(created);
+          return {
+            rows: [{
+              id: created.id,
+              name: created.name,
+              start: created.start,
+              prefix: created.prefix,
+              workspaceId: created.workspaceId,
+              userId: created.userId,
+              scopes: created.scopes,
+              enabled: created.enabled,
+              rateLimitMax: created.rateLimitMax,
+              rateLimitTimeWindow: created.rateLimitTimeWindow,
+              requestCount: created.requestCount,
+              lastUsedAt: created.lastUsedAt,
+              expiresAt: created.expiresAt,
+              createdAt: created.createdAt,
+              updatedAt: created.updatedAt,
+            }],
+          };
+        }
+        return { rows: [] };
       },
       insert: () => ({
         values: (val: any) => ({

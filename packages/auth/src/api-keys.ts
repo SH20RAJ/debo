@@ -64,7 +64,7 @@ function createApiKeyId(): string {
   return `key_${encoded}`;
 }
 
-interface ApiKeyRotationSqlRow {
+interface ApiKeyMutationSqlRow {
   id: string;
   name: string;
   start: string | null;
@@ -116,15 +116,15 @@ function currentWorkspaceAdminPredicate(ctx: TenantContext) {
   )`;
 }
 
-function apiKeyRotationRows(result: unknown): ApiKeyRotationSqlRow[] {
+function apiKeyMutationRows(result: unknown): ApiKeyMutationSqlRow[] {
   if (
     result === null ||
     typeof result !== 'object' ||
     !Array.isArray((result as { rows?: unknown }).rows)
   ) {
-    throw new Error('Unexpected database response while rotating API key.');
+    throw new Error('Unexpected database response while mutating API key.');
   }
-  return (result as { rows: ApiKeyRotationSqlRow[] }).rows;
+  return (result as { rows: ApiKeyMutationSqlRow[] }).rows;
 }
 
 function timestampToIso(value: Date | string | null | undefined): string | undefined {
@@ -221,7 +221,9 @@ export class DeboApiKeyService {
       throw new ForbiddenError('API key creation requires current workspace admin access.');
     }
 
-    // Enforce plan active API key quotas
+    // The preflight quota count is advisory. Authorization is rechecked by
+    // the final INSERT ... SELECT so a revoked admin cannot mint a key after
+    // the earlier membership read.
     const activeKeys = await this.db
       .select({ count: sql<number>`count(*)` })
       .from(apiKeys)
@@ -246,54 +248,64 @@ export class DeboApiKeyService {
       ? new Date(Date.now() + input.expiresInDays * 86400000)
       : null;
 
-    const [created] = await this.db
-      .insert(apiKeys)
-      .values({
-        id: keyId,
-        name: input.name.trim() || 'API Key',
-        start,
-        prefix: 'debo_live_',
-        key: keyHash,
-        keyHash,
-        keyPrefix: 'debo_live_',
-        referenceId: ctx.userId,
-        userId: ctx.userId,
-        workspaceId: ctx.workspaceId,
-        configId: 'default',
-        permissions: JSON.stringify(scopes),
-        scopes,
-        metadata: JSON.stringify({ workspaceId: ctx.workspaceId, plan: workspace.plan }),
-        enabled: true,
-        rateLimitEnabled: true,
-        rateLimitTimeWindow: 60000, // 1 minute
-        rateLimitMax: quotas.apiKeyRateLimitRpm,
-        requestCount: 0,
-        expiresAt,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .returning();
+    // Revalidate canonical authorization at the mutation statement itself.
+    // A role/plan change after the preflight must not mint a new credential.
+    const rows = apiKeyMutationRows(await this.db.execute(sql`
+      INSERT INTO api_keys (
+        id, name, start, prefix, key, key_hash, key_prefix, reference_id, user_id,
+        workspace_id, config_id, permissions, scopes, metadata, enabled,
+        rate_limit_enabled, rate_limit_time_window, rate_limit_max, request_count,
+        expires_at, created_at, updated_at
+      )
+      SELECT
+        ${keyId}, ${input.name.trim() || 'API Key'}, ${start}, 'debo_live_',
+        ${keyHash}, ${keyHash}, 'debo_live_', ${ctx.userId}, ${ctx.userId},
+        w.id, 'default', ${JSON.stringify(scopes)}, ${JSON.stringify(scopes)}::jsonb,
+        jsonb_build_object('workspaceId', w.id, 'plan', w.plan)::text,
+        true, true, 60000, ${quotas.apiKeyRateLimitRpm}, 0, ${expiresAt}, now(), now()
+      FROM workspaces w
+      WHERE w.id = ${ctx.workspaceId}
+        AND w.plan = ${workspace.plan}
+        AND (
+          w.owner_id = ${ctx.userId}
+          OR EXISTS (
+            SELECT 1
+            FROM workspace_members wm
+            WHERE wm.workspace_id = w.id
+              AND wm.user_id = ${ctx.userId}
+              AND wm.role IN ('admin', 'owner')
+          )
+        )
+      RETURNING
+        id, name, start, prefix, workspace_id AS "workspaceId",
+        reference_id AS "userId", scopes, enabled,
+        rate_limit_max AS "rateLimitMax",
+        rate_limit_time_window AS "rateLimitTimeWindow",
+        request_count AS "requestCount", last_used_at AS "lastUsedAt",
+        expires_at AS "expiresAt", created_at AS "createdAt", updated_at AS "updatedAt"
+    `));
 
-    if (!created) {
-      throw new Error('Failed to create API key record');
+    if (rows.length !== 1) {
+      throw new ForbiddenError('API key could not be created because workspace permissions or plan changed.');
     }
 
+    const created = rows[0]!;
     const keyRecord: ApiKeyPublicRecord = {
       id: created.id,
       name: created.name,
       start: created.start || start,
       prefix: created.prefix || 'debo_live_',
       workspaceId: created.workspaceId,
-      userId: created.referenceId,
-      scopes: created.scopes as string[],
+      userId: created.userId,
+      scopes: storedApiKeyScopes(created.scopes),
       enabled: created.enabled,
       rateLimitMax: created.rateLimitMax,
       rateLimitTimeWindow: created.rateLimitTimeWindow,
       requestCount: created.requestCount,
-      lastUsedAt: created.lastUsedAt?.toISOString(),
-      expiresAt: created.expiresAt?.toISOString(),
-      createdAt: created.createdAt.toISOString(),
-      updatedAt: created.updatedAt.toISOString(),
+      lastUsedAt: timestampToIso(created.lastUsedAt),
+      expiresAt: timestampToIso(created.expiresAt),
+      createdAt: requiredTimestampToIso(created.createdAt),
+      updatedAt: requiredTimestampToIso(created.updatedAt),
     };
 
     return { keyRecord, secretKey };
@@ -494,7 +506,7 @@ export class DeboApiKeyService {
     // The old row is deleted only when the replacement can be inserted by this
     // same SQL statement. Any insert error rolls the statement back, leaving the
     // old key intact. Disabled/expired keys cannot be resurrected by rotation.
-    const rows = apiKeyRotationRows(await this.db.execute(sql`
+    const rows = apiKeyMutationRows(await this.db.execute(sql`
       WITH deleted AS (
         DELETE FROM api_keys AS k
         USING workspaces AS w

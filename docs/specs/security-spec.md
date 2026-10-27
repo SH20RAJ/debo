@@ -153,3 +153,10 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Per-key request admission MUST use one atomic conditional database update to increment/reset the request counter and check the current window. A read/compute/write sequence is not sufficient because concurrent requests can all observe the same count and exceed the configured quota.
 - The conditional update MUST recheck key identity, enabled state, expiry, current workspace membership, and the active-window counter condition. If no row is updated, the request MUST fail closed; stale preflight state MUST NOT be used to admit the request.
 - A follow-up read may classify a failed reservation as revoked/expired, removed membership, or rate-limit exhaustion, but MUST NOT retry an unbounded counter update.
+
+
+## API-key creation authorization revalidation
+
+- The preliminary workspace/member reads are advisory only. The final key insertion MUST be a conditional database statement that rechecks the canonical workspace plan and current owner/admin membership in the same statement that creates the credential.
+- If the conditional insert returns no row, the service MUST fail closed and MUST NOT report a key as created or return its secret as a successful result.
+- The current implementation still uses a separate active-key count preflight. This does **not** serialize concurrent key creation against the plan quota; a database-enforced quota reservation and PostgreSQL concurrency test remain open requirements.

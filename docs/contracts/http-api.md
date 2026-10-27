@@ -203,3 +203,8 @@ Role checks and canonical current workspace membership remain required. A write 
 - Requests to `/.well-known/openid-configuration`, `/.well-known/oauth-authorization-server`, and `/api/auth/oauth2/jwks` on `auth.debo.life` MUST be proxied to the configured canonical auth/web upstream. The gateway MUST NOT generate substitute discovery metadata or key material.
 - If no trusted upstream is configured, these endpoints MUST return HTTP 503 rather than fabricated success responses.
 - The discovery document's advertised ID-token signing algorithms MUST match the OAuth token service, and JWKS MUST publish the matching public RSA key only.
+
+
+## API-key creation authorization revalidation
+
+API-key creation MUST recheck the canonical workspace plan and current owner/admin membership in the same conditional database statement that inserts the key. A zero-row insert must fail closed and must not be treated as success. The current preflight quota count is not a concurrency-safe quota reservation; concurrent active-key creation remains unverified until a database-enforced reservation and PostgreSQL race test exist.
