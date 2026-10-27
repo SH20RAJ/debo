@@ -1,6 +1,6 @@
 ## Current audit override — workflow input Proxy-trap hardening (2026-10-27)
 
-- Reviewed main base: [16f9f214a1de1c9684fd88c3a495e0a2218a806e](https://github.com/SH20RAJ/debo/commit/16f9f214a1de1c9684fd88c3a495e0a2218a806e); this implementation is committed as the direct child recorded in the run report.
+- Reviewed main base: [16f9f214a1de1c9684fd88c3a495e0a2218a806e](https://github.com/SH20RAJ/debo/commit/16f9f214a1de1c9684fd88c3a495e0a2218a806e). **Implementation commit:** [0ea9905813a2294ab6b2bd8c4218ed8feab09d52](https://github.com/SH20RAJ/debo/commit/0ea9905813a2294ab6b2bd8c4218ed8feab09d52).
 - Hardened workflow input canonicalization against top-level and nested Proxy objects/arrays before reflection. Added adversarial tests for records and arrays; updated normative workflow/security specs.
 - No checklist requirement is newly verified: repository tests, typecheck, lint, build, Python, PostgreSQL/provider, browser and deployment gates remain **NOT RUN** (Bun absent; local GitHub DNS unavailable). GitHub reports no current-head check runs/status entries or workflow runs.
 - Implementation coverage estimate: **55–60%** (low confidence). Verified production readiness: **0% (0/112 checklist requirements verified)**.

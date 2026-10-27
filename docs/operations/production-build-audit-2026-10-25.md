@@ -1,12 +1,14 @@
 ## Current audit override — workflow input Proxy-trap hardening (2026-10-27)
 
-- **Main ref reviewed at start:** [16f9f214a1de1c9684fd88c3a495e0a2218a806e](https://github.com/SH20RAJ/debo/commit/16f9f214a1de1c9684fd88c3a495e0a2218a806e). The implementation is prepared as a direct-child commit on main; the resulting commit SHA is reported in this run's final record.
+- **Main ref reviewed at start:** [16f9f214a1de1c9684fd88c3a4955e0a2218a806e](https://github.com/SH20RAJ/debo/commit/16f9f214a1de1c9684fd88c3a4955e0a2218a806e). **Implementation commit:** [0ea9905813a2294ab6b2bd8c4218ed8feab09d52](https://github.com/SH20RAJ/debo/commit/0ea9905813a2294ab6b2bd8c4218ed8feab09d52). This entry is a documentation follow-up; the live main ref is checked again after the update.
 - **Finding:** canonicalizeWorkflowInput() called Object.keys, Object.getOwnPropertyNames, Object.getOwnPropertySymbols, and Object.getPrototypeOf on workflow payloads before rejecting Proxy values. The exported cloneBoundedJsonRecord() also inspected the top-level prototype before the recursive canonicalizer. A caller-supplied Proxy could therefore execute hostile traps during idempotency hashing, payload cloning, or schedule creation, before the input was rejected.
 - **Fix:** use Node's non-trapping util.types.isProxy check at the start of recursive canonicalization and at the top-level record boundary before any reflection. Existing JSON constraints, idempotency fingerprint rules, tenant binding, payload bounds and production fail-closed behavior are unchanged.
 - **Regression coverage added:** top-level proxied records, nested proxied records, top-level proxied arrays and nested proxied arrays; every case asserts that trap counters and task execution remain at zero. Updated the normative workflow and security specs.
 - **Implementation completion estimate:** **55–60%** (low-confidence estimate of intended functionality present in source; multiple provider adapters, durable execution paths and end-to-end flows remain partial or fail-closed).
 - **Production readiness:** **0% verified against the production checklist (0/112 requirements verified)**. This is a verification score, not a claim that no code exists. Full install/test/typecheck/lint/build, integration, browser and deployment evidence is absent.
-- **Library utilization:** **No, not completely utilized.** Workspace manifests and bun.lock were reviewed against source imports and current documented runtime boundaries. ### Whole-project library utilization snapshot (reviewed against workspace manifests, bun.lock, source paths and available runtime evidence)
+- **Library utilization:** **No, not completely utilized.** Workspace manifests and bun.lock were reviewed against source imports and current documented runtime boundaries.
+
+### Whole-project library utilization snapshot (reviewed against workspace manifests, bun.lock, source paths and available runtime evidence)
 
 **Have all listed libraries been completely utilized? No.** A declared dependency or lockfile entry is not proof of end-to-end integration. The inventory below is a high-impact runtime inventory; exact runtime behavior and tests remain unverified where noted.
 
