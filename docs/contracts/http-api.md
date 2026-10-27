@@ -92,11 +92,12 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 
 ### `POST /api/auth/oauth2/revoke`
 
-- Accepts `application/x-www-form-urlencoded` requests and JSON compatibility requests containing `token` plus client credentials.
+- Accepts only the exact `application/x-www-form-urlencoded` media type or the documented JSON compatibility media type `application/json`, with optional media-type parameters; substring-only media-type matches MUST be rejected.
+- Request bodies MUST be capped at 16 KiB of actual streamed bytes before full buffering or parsing. `Content-Length` is only an early-rejection hint; missing, malformed, unsafe, or underreported lengths MUST NOT bypass the streamed-byte ceiling. Oversized requests MUST return HTTP 413.
 - Confidential clients MUST authenticate using either HTTP Basic credentials or body `client_id` + `client_secret`; public clients MUST send `client_id` only. The endpoint rejects mixed authentication methods.
 - The server revokes a token only when its stored client ID matches the authenticated client's canonical ID.
 - A valid client receives HTTP 200 for unknown, expired, already-revoked, malformed, or foreign-client token values, as required to avoid token-existence disclosure. Invalid client authentication returns HTTP 401; service/database failures return HTTP 503.
-- Responses use `Cache-Control: no-store`; raw tokens are never echoed.
+- All responses, including errors, MUST use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`; raw tokens are never echoed.
 
 
 ## 7. Privacy export and purge

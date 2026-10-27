@@ -10,6 +10,7 @@ function corsHeaders(): Record<string, string> {
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Cache-Control': 'no-store',
     Pragma: 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
   };
 }
 
@@ -30,32 +31,84 @@ function decodeBasicComponent(value: string): string {
   return decodeURIComponent(value.replace(/\+/g, ' '));
 }
 
+type BodyReadResult =
+  | { ok: true; body: string }
+  | { ok: false; status: 400 | 413; description: string };
+
+/** Enforce the limit while reading; never buffer an unbounded request via request.text(). */
+async function readBoundedBody(request: Request): Promise<BodyReadResult> {
+  const contentLength = request.headers.get('content-length');
+  if (contentLength !== null) {
+    if (!/^\d+$/.test(contentLength)) {
+      return { ok: false, status: 400, description: 'Invalid Content-Length header' };
+    }
+    const declaredLength = Number(contentLength);
+    if (!Number.isSafeInteger(declaredLength)) {
+      return { ok: false, status: 400, description: 'Invalid Content-Length header' };
+    }
+    if (declaredLength > MAX_BODY_BYTES) {
+      return { ok: false, status: 413, description: 'Request body is too large' };
+    }
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: false, status: 400, description: 'A request body is required' };
+
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The streamed-byte limit remains authoritative if cancellation fails.
+        }
+        return { ok: false, status: 413, description: 'Request body is too large' };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, status: 400, description: 'Unable to read the request body' };
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { ok: true, body: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
+  } catch {
+    return { ok: false, status: 400, description: 'Request body must be valid UTF-8' };
+  }
+}
+
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: corsHeaders() });
 }
 
 export async function POST(request: Request) {
-  const tokenService = getOAuthTokenService();
-  const clientService = getOAuthClientService();
-
-  if (!tokenService || !clientService) {
-    return oauthError('server_error', 503, 'OAuth service unavailable');
+  const contentType = (request.headers.get('content-type') || '').split(';', 1)[0]!.trim().toLowerCase();
+  if (contentType !== 'application/x-www-form-urlencoded' && contentType !== 'application/json') {
+    return oauthError('invalid_request', 400, 'Use application/x-www-form-urlencoded or application/json');
   }
 
-  const contentType = (request.headers.get('content-type') || '').toLowerCase();
-  const declaredLength = Number(request.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return oauthError('invalid_request', 400, 'Request body is too large');
+  const bodyResult = await readBoundedBody(request);
+  if (!bodyResult.ok) {
+    return oauthError('invalid_request', bodyResult.status, bodyResult.description);
   }
 
+  const body = bodyResult.body;
   let params: Record<string, unknown>;
   try {
-    const body = await request.text();
-    if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) {
-      return oauthError('invalid_request', 400, 'Request body is too large');
-    }
-
-    if (contentType.includes('application/x-www-form-urlencoded')) {
+    if (contentType === 'application/x-www-form-urlencoded') {
       const parsed: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
       for (const [key, value] of new URLSearchParams(body).entries()) {
         if (Object.prototype.hasOwnProperty.call(parsed, key)) {
@@ -64,12 +117,10 @@ export async function POST(request: Request) {
         parsed[key] = value;
       }
       params = parsed;
-    } else if (contentType.includes('application/json')) {
+    } else {
       const parsed: unknown = JSON.parse(body);
       if (!isRecord(parsed)) return oauthError('invalid_request', 400, 'A JSON object is required');
       params = parsed;
-    } else {
-      return oauthError('invalid_request', 400, 'Use application/x-www-form-urlencoded or application/json');
     }
   } catch {
     return oauthError('invalid_request', 400, 'Invalid request body');
@@ -77,6 +128,12 @@ export async function POST(request: Request) {
 
   const token = typeof params.token === 'string' ? params.token : '';
   if (!token) return oauthError('invalid_request', 400, 'token is required');
+
+  const tokenService = getOAuthTokenService();
+  const clientService = getOAuthClientService();
+  if (!tokenService || !clientService) {
+    return oauthError('server_error', 503, 'OAuth service unavailable');
+  }
 
   const authHeader = (request.headers.get('authorization') || '').trim();
   const hasBodyClientId = Object.prototype.hasOwnProperty.call(params, 'client_id');

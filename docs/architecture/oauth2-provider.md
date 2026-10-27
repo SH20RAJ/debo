@@ -102,7 +102,7 @@ The UserInfo endpoint returns `email` and `email_verified` only with `email`, an
 
 ## Revocation authorization boundary
 
-The RFC 7009 endpoint authenticates confidential clients with their registered secret and accepts `client_id` alone for public clients. It rejects mixed authentication methods and binds every revocation update to the authenticated client's canonical ID. Unknown or other-client tokens return the same HTTP 200 response; invalid client authentication returns HTTP 401 without changing token state.
+The RFC 7009 endpoint authenticates confidential clients with their registered secret and accepts `client_id` alone for public clients. It rejects mixed authentication methods and binds every revocation update to the authenticated client's canonical ID. Unknown or other-client tokens return the same HTTP 200 response; invalid client authentication returns HTTP 401 without changing token state. The endpoint accepts only the exact `application/x-www-form-urlencoded` or `application/json` media type (optional parameters are allowed) and enforces a 16 KiB actual streamed-byte ceiling before buffering or parsing. Missing, malformed, unsafe, or underreported `Content-Length` values cannot bypass the stream limit; oversized requests return HTTP 413. All responses, including errors, use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`.
 
 
 ## Consent revocation and token invalidation

@@ -164,6 +164,47 @@ describe('OAuth 2.0 & OIDC Web Endpoints', () => {
     expect(json.error).toBe('invalid_token');
   });
 
+  it('enforces the actual streamed-byte limit for OAuth revocation when Content-Length underreports', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/revoke', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': '1',
+      },
+      body: 'token=debo_oat_fake&client_id=client_test&' + 'x'.repeat(16_384),
+    });
+    const res = await postRevoke(req);
+    expect(res.status).toBe(413);
+    expect((await res.json()).error).toBe('invalid_request');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('rejects declared oversized OAuth revocation bodies before parsing', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/revoke', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': '16385',
+      },
+      body: '{"token":"ignored"}',
+    });
+    const res = await postRevoke(req);
+    expect(res.status).toBe(413);
+    expect((await res.json()).error).toBe('invalid_request');
+  });
+
+  it('rejects substring-only OAuth revocation media types', async () => {
+    const req = new Request('https://auth.debo.life/api/auth/oauth2/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/jsonp' },
+      body: '{}',
+    });
+    const res = await postRevoke(req);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('invalid_request');
+  });
+
   it('rejects token revocation without OAuth client authentication', async () => {
     const req = new Request('https://auth.debo.life/api/auth/oauth2/revoke', {
       method: 'POST',

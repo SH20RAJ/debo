@@ -57,6 +57,7 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 
 ## 6. OAuth 2.0 and OpenID Connect token lifecycle
 
+- The RFC 7009 revocation endpoint MUST accept only exact `application/x-www-form-urlencoded` or `application/json` media types (optional parameters allowed) and MUST enforce a 16 KiB actual streamed-byte limit before buffering/parsing. Missing, malformed, unsafe, or underreported `Content-Length` values MUST NOT bypass the limit; oversized bodies MUST return HTTP 413. All responses, including errors, MUST use no-store, Pragma no-cache, and nosniff headers.
 - Authorization codes, access tokens, refresh tokens and client secrets MUST be stored only as SHA-256 hashes. Raw bearer credentials MUST NOT appear in database columns, logs or audit metadata.
 - Authorization codes MUST be bound to the exact registered redirect URI, client, tenant, scope, PKCE S256 challenge and optional OIDC nonce. Code redemption MUST atomically transition an unconsumed, unexpired row and return the updated row; a prior read followed by an unconditional update is insufficient.
 - PKCE S256 MUST be required for public and confidential clients. Requested scopes MUST be a duplicate-free subset of the registered client's allowed scopes at both authorization and consent submission.
