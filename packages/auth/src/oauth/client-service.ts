@@ -1,5 +1,5 @@
 import type { DeboDatabase } from '@debo/db';
-import { oauthClients, workspaceMembers, workspaces } from '@debo/db';
+import { oauthClients } from '@debo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { sha256Hex, timingSafeEqualStrings } from '../hash';
 import { generateRandomToken } from './crypto';
