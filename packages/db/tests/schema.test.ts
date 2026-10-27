@@ -48,6 +48,10 @@ describe('@debo/db schema definition', () => {
     expect(journalEntries.userId).toBeDefined();
   });
 
+  it('keeps workspace membership roles aligned with the canonical tenant role model', () => {
+    expect(workspaceMembers.role.enumValues).toEqual(['owner', 'admin', 'member', 'viewer', 'guest']);
+  });
+
   it('verifies primary key definitions', () => {
     expect(users.id).toBeDefined();
     expect(workspaces.id).toBeDefined();

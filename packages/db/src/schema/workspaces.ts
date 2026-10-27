@@ -29,7 +29,7 @@ export const workspaceMembers = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    role: text('role', { enum: ['owner', 'admin', 'member', 'guest'] })
+    role: text('role', { enum: ['owner', 'admin', 'member', 'viewer', 'guest'] })
       .default('member')
       .notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
