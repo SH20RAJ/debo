@@ -97,36 +97,42 @@ describe('@debo/auth engine', () => {
   });
 
   describe('Plan Quotas & Feature Gating', () => {
-    it('returns exact documented plan quotas', () => {
+    it('matches the accepted ADR-0017 and normative plan quotas', () => {
       const free = getPlanQuotas('free');
-      expect(free.maxWorkspaces).toBe(2);
+      expect(free.maxWorkspaces).toBe(3);
       expect(free.maxMembersPerWorkspace).toBe(3);
-      expect(free.maxApiKeysPerWorkspace).toBe(3);
-      expect(free.apiKeyRateLimitRpm).toBe(60);
-      expect(free.auditRetentionDays).toBe(90);
+      expect(free.maxApiKeysPerWorkspace).toBe(5);
+      expect(free.apiKeyRateLimitRpm).toBe(100);
+      expect(free.auditRetentionDays).toBe(30);
       expect(free.features.customConnectors).toBe(false);
 
       const pro = getPlanQuotas('pro');
-      expect(pro.maxWorkspaces).toBe(5);
+      expect(pro.maxWorkspaces).toBe(15);
       expect(pro.maxMembersPerWorkspace).toBe(25);
-      expect(pro.maxApiKeysPerWorkspace).toBe(15);
-      expect(pro.apiKeyRateLimitRpm).toBe(300);
+      expect(pro.maxApiKeysPerWorkspace).toBe(25);
+      expect(pro.apiKeyRateLimitRpm).toBe(600);
       expect(pro.auditRetentionDays).toBe(365);
       expect(pro.features.customConnectors).toBe(true);
 
       const enterprise = getPlanQuotas('enterprise');
       expect(enterprise.maxWorkspaces).toBe(Infinity);
-      expect(enterprise.apiKeyRateLimitRpm).toBe(1200);
+      expect(enterprise.maxMembersPerWorkspace).toBe(Infinity);
+      expect(enterprise.maxApiKeysPerWorkspace).toBe(Infinity);
+      expect(enterprise.apiKeyRateLimitRpm).toBe(3000);
+      expect(enterprise.auditRetentionDays).toBe(Infinity);
       expect(enterprise.features.sso).toBe(true);
       expect(enterprise.features.streamingAuditExport).toBe(true);
     });
 
     it('enforces plan limits correctly', () => {
-      expect(() => assertPlanLimit('free', 'apiKeys', 2)).not.toThrow();
-      expect(() => assertPlanLimit('free', 'apiKeys', 3)).toThrow(/limit reached for apiKeys/);
-      expect(() => assertPlanLimit('free', 'workspaces', 2)).toThrow(/limit reached for workspaces/);
-      expect(() => assertPlanLimit('pro', 'apiKeys', 14)).not.toThrow();
-      expect(() => assertPlanLimit('pro', 'apiKeys', 15)).toThrow(/limit reached for apiKeys/);
+      expect(() => assertPlanLimit('free', 'apiKeys', 4)).not.toThrow();
+      expect(() => assertPlanLimit('free', 'apiKeys', 5)).toThrow(/limit reached for apiKeys/);
+      expect(() => assertPlanLimit('free', 'workspaces', 2)).not.toThrow();
+      expect(() => assertPlanLimit('free', 'workspaces', 3)).toThrow(/limit reached for workspaces/);
+      expect(() => assertPlanLimit('pro', 'apiKeys', 24)).not.toThrow();
+      expect(() => assertPlanLimit('pro', 'apiKeys', 25)).toThrow(/limit reached for apiKeys/);
+      expect(() => assertPlanLimit('pro', 'workspaces', 14)).not.toThrow();
+      expect(() => assertPlanLimit('pro', 'workspaces', 15)).toThrow(/limit reached for workspaces/);
     });
 
     it('enforces feature gating by plan', () => {

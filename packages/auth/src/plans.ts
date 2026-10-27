@@ -17,11 +17,11 @@ export interface PlanQuota {
 
 export const PLAN_QUOTAS: Record<PlanType, PlanQuota> = {
   free: {
-    maxWorkspaces: 2, // 1 Personal + 1 Team
+    maxWorkspaces: 3,
     maxMembersPerWorkspace: 3,
-    maxApiKeysPerWorkspace: 3,
-    apiKeyRateLimitRpm: 60,
-    auditRetentionDays: 90,
+    maxApiKeysPerWorkspace: 5,
+    apiKeyRateLimitRpm: 100,
+    auditRetentionDays: 30,
     features: {
       customConnectors: false,
       sso: false,
@@ -29,10 +29,10 @@ export const PLAN_QUOTAS: Record<PlanType, PlanQuota> = {
     },
   },
   pro: {
-    maxWorkspaces: 5,
+    maxWorkspaces: 15,
     maxMembersPerWorkspace: 25,
-    maxApiKeysPerWorkspace: 15,
-    apiKeyRateLimitRpm: 300,
+    maxApiKeysPerWorkspace: 25,
+    apiKeyRateLimitRpm: 600,
     auditRetentionDays: 365,
     features: {
       customConnectors: true,
@@ -44,8 +44,8 @@ export const PLAN_QUOTAS: Record<PlanType, PlanQuota> = {
     maxWorkspaces: Infinity,
     maxMembersPerWorkspace: Infinity,
     maxApiKeysPerWorkspace: Infinity,
-    apiKeyRateLimitRpm: 1200,
-    auditRetentionDays: 3650, // 10 years / unlimited
+    apiKeyRateLimitRpm: 3000,
+    auditRetentionDays: Infinity, // Unlimited retention per ADR-0017
     features: {
       customConnectors: true,
       sso: true,
