@@ -1,3 +1,20 @@
+## Current audit override — Better Auth nested path-encoding bypass (2026-10-27)
+
+- **Main SHA reviewed at start:** `e94a0b7d14160b20554f8bc119023ff46992e7af`.
+- **Implementation commit:** [`ed0478210b5f7f0147d94066f3fbd0624d583f80`](https://github.com/SH20RAJ/debo/commit/ed0478210b5f7f0147d94066f3fbd0624d583f80), pushed directly to `main`; ref re-fetched after push and matched.
+- **Finding:** the Better Auth catch-all route policy decoded each path segment only once. A standalone Node probe confirmed that double-encoded `%2561pi-key` and encoded separators such as `%2Fapi-key` were not classified as blocked. Router decoding can vary across layers, so this created an avoidable ambiguity at the boundary protecting the plugin's user-owned API-key CRUD routes.
+- **Fix:** route segments are decoded iteratively up to eight passes. The policy blocks the `api-key` segment at any layer, rejects decoded slash/backslash separators and malformed escapes, and fails closed if a segment never stabilizes within the bound. The supported plural Debo-owned `/api/auth/api-keys` route family remains allowed. Regression cases cover single/double/triple-encoded aliases and encoded slash/backslash separators.
+- **Verification evidence:** source assertions against the live pushed files passed. A standalone Node probe against the same normalization algorithm passed **9 blocked cases and 4 allowed-route cases** with zero mismatches. This is not a repository test run and does not prove Next.js/Better Auth runtime behavior.
+- **Repository tests, typecheck, lint, build, Python tests, PostgreSQL integration, browser/security smoke tests:** **NOT RUN**. Bun, PostgreSQL tooling and Docker are unavailable. Node v22.16.0 and Python 3.13.5 are available. Local Git access remains blocked by DNS; GitHub connector read/write was used.
+- **GitHub CI:** zero check runs/status entries and zero workflow runs for the implementation commit. CI success is not established.
+- **Implementation completion estimate:** **56–61%**, low-confidence source-presence estimate; this is a narrow route-hardening fix, not completion of a major subsystem.
+- **Production readiness estimate:** **0–5%**, low-confidence estimate while key integrations and release gates remain unverified. Formal checklist evidence remains **0/112 requirements verified**; this is a verification score, not a claim that the application has no working code.
+- **Have all listed libraries been completely utilized? No.** Inventory status remains: Next.js/React and UI libraries are declared and used but browser journeys are unverified; Better Auth/Drizzle/Neon are used but schema/migration parity and complete auth flows remain unverified; LangGraph/LangChain are used but the native durable tenant-bound saver is not verified; Trigger.dev, R2/S3 and Python Docling/FastAPI/Pydantic have source-level adapters/workers without complete runtime evidence; Supermemory, Composio and Nango currently include custom REST adapters, while the official SDK integration remains absent; the official MCP TypeScript SDK v2 is absent; OpenUI Lang, CopilotKit and assistant-ui are absent, with the Debo-owned renderer still opt-in; production OpenTelemetry/LangSmith/Sentry instrumentation is not established; Playwright appears in the lockfile but browser tests have not run. No dependency was added in this round.
+- **Still-open blockers:** atomic active API-key quota reservation and quota-safe re-enablement; Better Auth schema/migration and legacy-session reconciliation; server-owned approval issuance/atomic consumption/idempotent real executors; durable tenant-bound LangGraph checkpointing; model-backed reasoning/citation evaluations; complete cross-store privacy export/erasure; end-to-end auth/tenant isolation; reproducible install/test/typecheck/lint/build/CI/browser/deployment evidence.
+- No live database or provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — Better Auth API-key route containment (2026-10-27)
 
 - **Main ref reviewed at start:** [`0932bcaed9ca87dd9a30bedd9d504aed0e8aa60a`](https://github.com/SH20RAJ/debo/commit/0932bcaed9ca87dd9a30bedd9d504aed0e8aa60a).
