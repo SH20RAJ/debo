@@ -1,3 +1,12 @@
+## 2026-10-27 — Serialize OAuth client mutations against membership revocation
+
+- Audited live `main` at `0641b761693341d1d2bbee7fb9ba16e42b25349a`; reviewed AGENTS.md, accepted ADR-0019, OAuth architecture, security spec, and HTTP contract.
+- Finding: route-layer role checks were not revalidated inside OAuth client registration/deletion mutations, leaving a time-of-check/time-of-use window during membership revocation.
+- Implementation: [`7809e3a0945cef9a2ea5c6d1f2eebfe5bca05ea5`](https://github.com/SH20RAJ/debo/commit/7809e3a0945cef9a2ea5c6d1f2eebfe5bca05ea5) adds workspace/membership row locks and current-role predicates to the insert/delete statements; [`117e58c60e4c83199932bfad75bf47f6e4df11a2`](https://github.com/SH20RAJ/debo/commit/117e58c60e4c83199932bfad75bf47f6e4df11a2) removes unused imports caught in review.
+- Regression tests and normative docs were updated. Bun is unavailable, so tests/typecheck/lint/build and PostgreSQL concurrency tests were not run. Treat this as source-level hardening only, not production verification.
+
+---
+
 ## 2026-10-27 — Align runtime plan quota constants with accepted ADR-0017
 
 - Reviewed live `main` at `8ae2914278fc2f0f14f5fcef2a4a53e3f9d30473`, then compared `docs/adr/ADR-0017-billing-plans-and-quotas.md`, `docs/specs/plans-spec.md`, `packages/auth/src/plans.ts`, and the plan quota tests.
