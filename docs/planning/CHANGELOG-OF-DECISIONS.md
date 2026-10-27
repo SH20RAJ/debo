@@ -1,3 +1,12 @@
+## 2026-10-28 — Fail closed on API-key re-enablement until quota reservation exists
+
+- Audited live `main` at `8e43b9f708fe21b79aaca191a9da8df3b8b8b84b` and re-read the current API-key service, mutation regression tests, accepted ADR-0017, the security specification, plan specification, and current audit/status records.
+- **Finding:** `updateApiKey({ enabled: true })` could re-enable a disabled key without reserving active-key quota. The known non-atomic creation quota preflight makes this unsafe to permit.
+- **Change:** the update SQL now requires the row to already be enabled when the request includes `enabled: true`. Disabling and ordinary metadata/scope updates remain available. This deliberately blocks disabled-to-enabled transitions until a database-enforced quota reservation and PostgreSQL concurrency tests are available.
+- **Verification limits:** regression coverage was added but not executed; Bun, PostgreSQL tooling, Docker, and a local checkout are unavailable. This is a fail-closed guard, not a claim that active-key quota races are solved.
+- **Implementation completion estimate:** 53–58%; **production readiness:** 0–2%. These are low-confidence estimates; the change closes one unsafe transition but does not complete a production subsystem.
+- **Have all listed libraries been completely utilized? No.** See the current project status and production audit inventory; dependency declarations/source imports do not establish end-to-end integration or production verification.
+
 ## 2026-10-28 — Reuse canonical role hierarchy in authentication middleware
 
 - Reviewed live `main` at `0f4c4bd953ce08424a8820c2b6221641c8b28d91`; implementation commit: [`10ef00458b9103cae757696d5bbd062826b16a26`](https://github.com/SH20RAJ/debo/commit/10ef00458b9103cae757696d5bbd062826b16a26).

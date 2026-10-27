@@ -164,6 +164,13 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - If the conditional insert returns no row, the service MUST fail closed and MUST NOT report a key as created or return its secret as a successful result.
 - The current implementation still uses a separate active-key count preflight. This does **not** serialize concurrent key creation against the plan quota; a database-enforced quota reservation and PostgreSQL concurrency test remain open requirements.
 
+## API-key re-enablement safety gate
+
+- Until a database-enforced active-key quota reservation is implemented and concurrency-tested, an update request with `enabled: true` MUST NOT transition a disabled API key back to enabled.
+- The conditional UPDATE MUST include the existing row's `enabled = true` predicate when `enabled: true` is requested. A disabled key therefore produces no updated row and MUST NOT be reported as successfully enabled.
+- Idempotent updates to keys that are already enabled remain permitted. Disabling keys remains permitted.
+- This is a temporary fail-closed restriction, not complete quota enforcement. Concurrent active-key creation still requires a database-enforced reservation and PostgreSQL race tests.
+
 
 ## Better Auth API-key plugin route containment
 

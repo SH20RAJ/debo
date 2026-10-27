@@ -29,6 +29,17 @@ function mutationDb(existingRow = true) {
   let updateWhere = '';
   let deleteWhere = '';
   const db = {
+    select() {
+      return {
+        from() {
+          return {
+            where() {
+              return { async limit() { return [{ plan: 'free' }]; } };
+            },
+          };
+        },
+      };
+    },
     update() {
       return {
         set() {
@@ -85,6 +96,14 @@ describe('API-key mutation authorization', () => {
       expect(query.toLowerCase()).toContain('role in');
       expect(query).toContain('user_id');
     }
+  });
+
+  it('fails closed when asked to re-enable a key without an atomic quota reservation', async () => {
+    const fixture = mutationDb(false);
+    const service = new DeboApiKeyService(fixture.db as never);
+
+    await expect(service.updateApiKey(admin, 'key_disabled', { enabled: true })).rejects.toThrow('ApiKey');
+    expect(fixture.updateWhere).toMatch(/["]?api_keys["]?\.["]?enabled["]?\s*=/i);
   });
 
   it('does not reveal whether a key exists when the current admin predicate matches no row', async () => {

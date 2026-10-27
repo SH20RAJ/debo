@@ -450,6 +450,10 @@ export class DeboApiKeyService {
             WHERE w.id = ${apiKeys.workspaceId}
               AND w.plan = ${workspace.plan}
           )`,
+          // Re-enabling a disabled key is unsafe until active-key quota
+          // reservation is database-enforced. Idempotent updates to keys
+          // that are already enabled remain allowed.
+          updates.enabled === true ? eq(apiKeys.enabled, true) : undefined,
         ),
       )
       .returning();

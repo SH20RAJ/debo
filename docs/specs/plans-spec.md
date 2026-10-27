@@ -48,7 +48,7 @@ The code implementation lives in `@debo/auth/plans` and is verified by `packages
 
 A key's persisted `rate_limit_max` is not authoritative after a workspace changes plan. Every verification MUST derive the effective RPM from the canonical current `workspaces.plan`, recheck that plan in the conditional request-counter UPDATE, and enforce the current plan cap in that same statement. Successful admissions normalize legacy per-key rate metadata. Unknown plan values fail closed. Administrative key listings MUST report the current plan RPM rather than stale row metadata.
 
-This does not resolve the separate active-key quota race or quota-safe re-enablement; those require an atomic reservation and database concurrency tests.
+This does not resolve the separate active-key creation race; that still requires a database-enforced reservation and PostgreSQL concurrency tests. Until that reservation exists, the API-key update service fails closed when a request would transition a disabled key back to enabled. Updating a key that is already enabled remains possible; re-enablement is intentionally unavailable rather than allowing a disabled key to bypass the active-key quota.
 
 ## Historical implementation discrepancy — resolved in source, runtime verification pending (2026-10-27)
 
