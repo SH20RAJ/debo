@@ -4,8 +4,19 @@ import { MemoryService } from '@debo/memory';
 import { isSourceStorageKeyFor, R2StorageService } from '@debo/storage';
 import { McpToolCallResult, McpToolDefinition } from './protocol';
 
+const SOURCE_DELIMITER_TAG = /<\s*\/?\s*untrusted_source_data\b[^>]*>/gi;
+
+function escapeSourceDelimiterTags(content: string): string {
+  return content.replace(SOURCE_DELIMITER_TAG, tag =>
+    tag.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  );
+}
+
 export function wrapUntrustedSource(content: string): string {
-  return `<untrusted_source_data>\n${content.trim()}\n</untrusted_source_data>`;
+  // Source text is untrusted: it must not be able to inject a second wrapper
+  // boundary that makes attacker-controlled instructions look trusted.
+  const escapedContent = escapeSourceDelimiterTags(content).trim();
+  return `<untrusted_source_data>\n${escapedContent}\n</untrusted_source_data>`;
 }
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;

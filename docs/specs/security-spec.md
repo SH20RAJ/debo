@@ -21,7 +21,7 @@ This document is a normative specification using RFC 2119 language.
 
 ## 2. Input Sanitization & Threat Defense
 
-- Ingested files, emails, and web clips MUST be stripped of malicious control characters and wrapped in XML data delimiters before being presented to model contexts.
+- Ingested files, emails, and web clips MUST be stripped of malicious control characters and wrapped in XML data delimiters before being presented to model contexts. Source-controlled opening/closing tags matching the chosen delimiter MUST be escaped before wrapping, including case and whitespace variants, so payload text cannot terminate or nest the server-owned boundary.
 - Privacy export repository pages, rows, and nested JSON values MUST be rejected if they are Proxy objects/arrays or contain accessor-backed properties, symbol keys, custom prototypes, or caller-controlled iterators. Exporters MUST reject proxies before reflection and snapshot rows through own data descriptors; rejection MUST NOT invoke getters, iterators, or Proxy traps.
 - Pre-signed object storage URLs MUST NOT exceed a 15-minute expiration window.
 - Outbound network requests from worker nodes MUST block private IP address ranges (RFC 1918) to prevent SSRF vulnerabilities.

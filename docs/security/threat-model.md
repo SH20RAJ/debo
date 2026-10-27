@@ -43,3 +43,4 @@ This document applies the STRIDE threat modeling methodology to Debo's platform 
 - **Mitigation**:
   - **Non-LLM Authority Invariant**: The model has zero programmatic authority to escalate its role.
   - Tool invocations pass through deterministic permission guards that check the human user's `WorkspaceMember.role` in PostgreSQL.
+  - MCP search/recall escapes source-controlled delimiter-like tags before wrapping returned memory text, so a stored memory cannot literally close the server-owned untrusted-source boundary. This is defense in depth, not a claim that prompt injection is impossible.

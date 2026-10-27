@@ -92,7 +92,7 @@ export interface AgentState {
 
 ### 2.2 Execution Graph Nodes
 1. **`planNode`**: Classifies user intent and decomposes complex tasks into bounded steps. Caps total steps to 8 to prevent infinite loops.
-2. **`retrieveNode`**: Queries Debo's canonical Neon database and the `MemoryProvider` (Supermemory / pgvector). Retains exact document source IDs and character offsets. Wraps recalled text in `<<<UNTRUSTED_SOURCE>>>` delimiters.
+2. **`retrieveNode`**: Queries Debo's canonical Neon database and the `MemoryProvider` (Supermemory / pgvector). Retains exact document source IDs and character offsets. Wraps recalled text in `<untrusted_source_data>` delimiters after escaping source-controlled delimiter-like tags, so recalled text cannot terminate the server-owned untrusted-data boundary.
 3. **`reasonNode`**: Synthesizes recalled context and decides whether sufficient evidence exists to answer or if additional tool calls are required.
 4. **`actionNode`**: Checks `@debo/permissions` policy matrix. If the requested tool is classified as `DESTRUCTIVE` or `EXTERNAL_WRITE`, triggers LangGraph `interrupt()`, checkpointing the thread to PostgreSQL and requesting human confirmation.
 5. **`validateNode`**: Invokes `@debo/citations` to verify that every asserted fact matches an authentic source quotation. Strips hallucinated claims and downgrades confidence scores if quotes cannot be matched.

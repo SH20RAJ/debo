@@ -15,7 +15,7 @@ This document is normative. The Debo MCP server MUST conform to the pinned MCP s
 
 ## 2. Tool Output Security
 
-- Tool outputs containing user source material MUST be clearly delimited as untrusted source data before entering model context.
+- Tool outputs containing user source material MUST be clearly delimited as untrusted source data before entering model context. Source-controlled opening/closing tags matching the selected delimiter MUST be escaped before wrapping, including case and whitespace variants, so payload text cannot terminate or nest the server-owned boundary.
 - Tools MUST NOT return OAuth credentials, session tokens, API secrets, or other credential material.
 - Tool responses MUST conform to `docs/contracts/mcp.md`.
 

@@ -1,3 +1,14 @@
+## Current audit override — MCP source-wrapper delimiter breakout hardening (2026-10-27)
+
+- Live `main` was rechecked immediately before this patch at base SHA [`3163b7f41942d116eb982879f8badcb11d63cc7f`](https://github.com/SH20RAJ/debo/commit/3163b7f41942d116eb982879f8badcb11d63cc7f). The implementation, regression test, normative contract/spec changes, and audit record are included together in one cohesive mainline commit directly after that base.
+- Finding: `wrapUntrustedSource` inserted provider-derived search/recall text between fixed `<untrusted_source_data>` tags without escaping source-controlled occurrences of the same opening or closing tag. A stored memory containing a literal closing tag could break the intended untrusted-data boundary and make subsequent injected instructions appear outside it.
+- Fix: opening/closing delimiter-like tags in source payloads are escaped before the server-owned wrapper is added. Matching is case-insensitive and tolerates whitespace variants. Ordinary text is preserved, and only the server-created outer boundary remains literal.
+- Regression coverage: added `apps/mcp/tests/source-delimiter.test.ts` for exact closing/opening tags, case/whitespace variants, and ordinary source text. Updated the MCP contract, normative MCP/security specs, threat model, and agent-harness architecture description.
+- Verification evidence: source-level assertions and a standalone JavaScript delimiter probe passed during patch preparation. Environment recheck: Node `v22.16.0`, Python `3.13.5`; Bun is unavailable and local `git ls-remote` still fails because GitHub DNS cannot resolve. Repository tests, typecheck, lint, build, Python tests, database integration, browser/security smoke tests, and deployment checks were **NOT RUN**. GitHub reported zero check runs, zero commit statuses, and zero associated workflow runs for the pre-change base SHA; this is absence of verification, not a pass.
+- No live database or external provider was contacted; nothing was deployed. Production readiness remains **NOT VERIFIED**. This audit is the single direct child of the base SHA above; its exact SHA is available in the updated `main` history.
+
+---
+
 ## Current audit override — MCP rate-limit state exhaustion hardening (2026-10-27)
 
 - Rechecked live `main` at base SHA [`a8f50622e4bfceb02fc603597a8d7a35ea2c75dc`](https://github.com/SH20RAJ/debo/commit/a8f50622e4bfceb02fc603597a8d7a35ea2c75dc). The implementation, regression tests, and normative MCP contract/spec changes are in [`0aa5bb8e77e9ca4070cdc03faaca4cb98d3736ee`](https://github.com/SH20RAJ/debo/commit/0aa5bb8e77e9ca4070cdc03faaca4cb98d3736ee), confirmed as the direct child of that base.

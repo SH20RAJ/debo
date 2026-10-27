@@ -75,6 +75,7 @@ The destructive `debo_forget_memory` operation is unavailable and is not adverti
 
 ## 4. MCP HTTP and resource safety
 
+- Tool outputs containing user source material MUST be wrapped in an untrusted-source delimiter after escaping source-controlled opening/closing tags matching that delimiter; a payload MUST NOT be able to introduce a second literal wrapper boundary.
 - Authenticated POST bodies MUST be limited to 1 MiB using actual streamed-byte counting; Content-Length is an early-rejection hint only. The endpoint accepts JSON only and validates the JSON-RPC envelope before dispatch.
 - Successful responses and errors MUST use Cache-Control: no-store and X-Content-Type-Options: nosniff. Authentication-service and tool-dispatch exceptions MUST NOT expose raw provider, database, credential, or implementation details.
 - Resource URI length, route names, duplicate query parameters, and dynamic graph-node counts/fields are bounded. Dynamic HTML/SVG content MUST be HTML-escaped before rendering.
