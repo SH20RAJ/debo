@@ -1,3 +1,12 @@
+## Audit correction — auth role hierarchy and migration evidence (2026-10-28)
+
+- Code commit: [`10ef00458b9103cae757696d5bbd062826b16a26`](https://github.com/SH20RAJ/debo/commit/10ef00458b9103cae757696d5bbd062826b16a26). Authentication middleware now uses the canonical role hierarchy, including read-only viewer. Regression tests were added but not run.
+- Correction: `0001_oauth_provider_security.sql` adds `users.email_verified` and `users.image`; those two columns are not outstanding. The remaining schema/migration mismatch still includes missing `accounts`/`verifications`, session `token`/`updated_at`, and API-key columns not reconciled by migrations `0000`–`0005`.
+- Whole-project implementation estimate: **53–58%**; production readiness: **0–2%**; library utilization: **No**. These are low-confidence engineering estimates; the recorded checklist remains 0/112 verified.
+- Bun, PostgreSQL tooling, Docker, local checkout, and `node_modules` are unavailable. Tests, typecheck, lint, build, PostgreSQL and browser tests were not run. No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — Better Auth schema/migration drift (2026-10-27)
 
 - **Live main reviewed at start:** [`48acea632c8fec462a6a9103d1621b745a2a0a6e`](https://github.com/SH20RAJ/debo/commit/48acea632c8fec462a6a9103d1621b745a2a0a6e). The three commits after the previous checkpoint include the workflow Proxy-trap fix and two audit-documentation corrections; the earlier checkpoint Proxy fix is an ancestor of current `main`, not a missing commit.

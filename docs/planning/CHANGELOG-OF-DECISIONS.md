@@ -1,3 +1,11 @@
+## 2026-10-28 — Reuse canonical role hierarchy in authentication middleware
+
+- Reviewed live `main` at `0f4c4bd953ce08424a8820c2b6221641c8b28d91`; implementation commit: [`10ef00458b9103cae757696d5bbd062826b16a26`](https://github.com/SH20RAJ/debo/commit/10ef00458b9103cae757696d5bbd062826b16a26).
+- Replaced the duplicate auth middleware role map (which omitted `viewer`) with `ROLE_HIERARCHY` from `@debo/permissions`; added focused role-threshold regression tests. Tests/typecheck/build were not run because Bun is unavailable.
+- Corrected prior migration-audit wording: migration `0001_oauth_provider_security.sql` does add `users.email_verified` and `users.image`. Missing `accounts`/`verifications`, session `token`/`updated_at`, and API-key schema/migration parity remain unresolved. No database was contacted and no migration was attempted.
+
+---
+
 ## 2026-10-27 — Serialize OAuth client mutations against membership revocation
 
 - Audited live `main` at `0641b761693341d1d2bbee7fb9ba16e42b25349a`; reviewed AGENTS.md, accepted ADR-0019, OAuth architecture, security spec, and HTTP contract.
