@@ -1,3 +1,14 @@
+## Current audit override — MCP rate-limit state exhaustion hardening (2026-10-27)
+
+- Rechecked live `main` at base SHA [`a8f50622e4bfceb02fc603597a8d7a35ea2c75dc`](https://github.com/SH20RAJ/debo/commit/a8f50622e4bfceb02fc603597a8d7a35ea2c75dc). The implementation, regression tests, and normative MCP contract/spec changes are in [`0aa5bb8e77e9ca4070cdc03faaca4cb98d3736ee`](https://github.com/SH20RAJ/debo/commit/0aa5bb8e77e9ca4070cdc03faaca4cb98d3736ee), confirmed as the direct child of that base.
+- Finding: `MemoryRateLimiter` retained one map entry for every distinct authenticated workspace/user identity and never removed expired entries. The per-key window reset only replaced a bucket when that same identity returned. A high-cardinality stream of valid identities could therefore grow the process memory map without bound.
+- Fix: the limiter now validates positive safe-integer configuration and hard-caps its bucket map at 10,000 entries by default. It prunes expired entries when capacity is needed, preserves all active buckets, and fails closed for new identities with HTTP 429 while the cap remains full. Added focused regression coverage for capacity saturation, active-quota preservation, expiry reclamation, and invalid configuration. The MCP normative spec, HTTP contract, and threat model now document the resource bound and the requirement for shared/edge limiting in production.
+- Verification evidence: 10 static source assertions passed against the live implementation, regression-test file, and normative docs. These assertions verify source structure only; the new Bun tests were **NOT RUN**. Environment recheck: Node `v22.16.0`, Python `3.13.5`; Bun remains unavailable, and local `git ls-remote` fails because DNS cannot resolve `github.com`.
+- GitHub API queries for check runs, workflow runs, and commit statuses on the implementation SHA each returned zero entries. This is absence of CI evidence, not a pass. Repository tests, typecheck, lint, build, database integration, browser/security smoke tests, and deployment verification are **NOT RUN**.
+- The rate limiter remains process-local and does not provide a distributed quota. No database or external provider was contacted; nothing was deployed. **Production readiness remains NOT VERIFIED.**
+
+---
+
 ## Current audit override — OAuth revocation streamed-body hardening (2026-10-27)
 
 - Rechecked live `main` at base SHA [`09665e31560c92f732d232236627b5d87a1e12e8`](https://github.com/SH20RAJ/debo/commit/09665e31560c92f732d232236627b5d87a1e12e8). Implementation, regression tests, and normative OAuth documentation are committed in [`a7915594f952b88d02e2f3246521303537731eda`](https://github.com/SH20RAJ/debo/commit/a7915594f952b88d02e2f3246521303537731eda), now confirmed as the live `main` head before this audit-record update.

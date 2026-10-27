@@ -48,11 +48,11 @@ Exposing personal memories, private documents, and external connectors to AI age
   - Outbound HTTP requests from workers validate IP addresses against private and loopback subnet CIDR blocks (RFC 1918, RFC 3927).
   - File access is strictly restricted to pre-signed Cloudflare R2 bucket URLs; direct local filesystem paths are rejected.
 
-### 8. Resource exhaustion through distinct authenticated identities
+### 7. Resource exhaustion through distinct authenticated identities
 - **Threat**: Valid users or workspaces generate many distinct authenticated identities, causing the process-local rate-limit map to retain one counter per identity indefinitely.
 - **Mitigation**: The limiter has a hard bucket cap, reclaims expired buckets only when capacity is needed, and fails closed for new identities when all buckets are still active. Active buckets are never evicted to reset quotas. This per-process safeguard complements, but does not replace, shared/edge rate limiting in production.
 
-### 7. Replay Attacks & Request Forgery
+### 8. Replay Attacks & Request Forgery
 - **Threat**: An eavesdropper intercepts an MCP SSE request and replays it to duplicate actions.
 - **Mitigation**:
   - Remote SSE connections require TLS 1.3.
