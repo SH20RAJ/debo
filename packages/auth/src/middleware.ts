@@ -1,5 +1,6 @@
 import { ForbiddenError, UnauthorizedError } from '@debo/types';
 import type { TenantContext, TenantRole } from '@debo/types';
+import { ROLE_HIERARCHY } from '@debo/permissions';
 import { and, eq } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { userSessions, workspaceMembers } from '@debo/db';
@@ -209,12 +210,6 @@ export class DeboAuthMiddleware {
   }
 
   private hasMinimumRole(actual: TenantRole, required: TenantRole): boolean {
-    const hierarchy: Record<TenantRole, number> = {
-      guest: 0,
-      member: 1,
-      admin: 2,
-      owner: 3,
-    };
-    return (hierarchy[actual] ?? 0) >= (hierarchy[required] ?? 0);
+    return ROLE_HIERARCHY[actual] >= ROLE_HIERARCHY[required];
   }
 }
