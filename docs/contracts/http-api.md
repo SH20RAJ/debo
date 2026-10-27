@@ -208,3 +208,8 @@ Role checks and canonical current workspace membership remain required. A write 
 ## API-key creation authorization revalidation
 
 API-key creation MUST recheck the canonical workspace plan and current owner/admin membership in the same conditional database statement that inserts the key. A zero-row insert must fail closed and must not be treated as success. The current preflight quota count is not a concurrency-safe quota reservation; concurrent active-key creation remains unverified until a database-enforced reservation and PostgreSQL race test exist.
+
+
+## Better Auth API-key plugin routes
+
+The built-in Better Auth `/api/auth/api-key/*` HTTP route family is intentionally disabled at the web catch-all boundary and returns a generic HTTP 404 with `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. API-key lifecycle operations MUST use the Debo-owned workspace-scoped `/api/auth/api-keys` and `/api/auth/api-keys/:id` endpoints; clients MUST NOT call the plugin's default user-owned CRUD endpoints.

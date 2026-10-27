@@ -160,3 +160,10 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - The preliminary workspace/member reads are advisory only. The final key insertion MUST be a conditional database statement that rechecks the canonical workspace plan and current owner/admin membership in the same statement that creates the credential.
 - If the conditional insert returns no row, the service MUST fail closed and MUST NOT report a key as created or return its secret as a successful result.
 - The current implementation still uses a separate active-key count preflight. This does **not** serialize concurrent key creation against the plan quota; a database-enforced quota reservation and PostgreSQL concurrency test remain open requirements.
+
+
+## Better Auth API-key plugin route containment
+
+- The built-in Better Auth API-key CRUD route family under `/api/auth/api-key/*` MUST NOT be exposed as a public HTTP management API. The catch-all route MUST return a generic HTTP 404 with private/no-store security headers before invoking the Better Auth handler.
+- API-key lifecycle operations MUST use Debo's workspace-scoped `/api/auth/api-keys` and `/api/auth/api-keys/:id` routes and `DeboApiKeyService`, which enforce canonical workspace role and quota policy. Session authentication or plugin-level user ownership alone is not sufficient for the workspace authorization contract.
+- Encoded path segments and malformed path encodings MUST NOT create a route around this containment boundary.
