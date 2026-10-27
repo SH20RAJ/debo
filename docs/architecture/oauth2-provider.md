@@ -92,8 +92,8 @@ The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS conf
 
 ### 5. Developer Application Management
 - `GET /api/oauth/clients`: Requires member-or-higher access. Workspace owners/admins may audit all registered applications; ordinary members see only applications whose canonical `owner_user_id` matches their authenticated user ID. Viewers/guests are denied. Owner filtering MUST happen in the database query, not only in response mapping.
-- `POST /api/oauth/clients`: Registers an OAuth application for the authenticated developer in the active workspace and generates `client_id` plus a one-time `client_secret`.
-- `DELETE /api/oauth/clients?clientId=...`: Deletes/revokes an OAuth application and requires admin-or-higher access.
+- `POST /api/oauth/clients`: Registers an OAuth application for the authenticated developer in the active workspace and generates `client_id` plus a one-time `client_secret`. The insert MUST lock the canonical workspace and revalidate the current owner/admin/member row in the same statement so concurrent membership revocation serializes against registration.
+- `DELETE /api/oauth/clients?clientId=...`: Deletes/revokes an OAuth application and requires admin-or-higher access. The delete MUST pass the canonical actor ID, lock the workspace/current admin membership, and enforce that predicate in the same statement; if no authorized row is removed, the route MUST fail closed rather than report success.
 
 
 ## UserInfo and authentication-time claim semantics

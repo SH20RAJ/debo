@@ -18,6 +18,7 @@ This document is a normative specification using RFC 2119 language.
 
 6. **API-Key Mutation Service Boundary**: API-key create/update/revoke/rotate service methods MUST independently reject missing identity and non-owner/non-admin contexts. Request-layer role checks do not replace service-layer checks. Every update/delete mutation MUST include a database predicate confirming the same workspace's current owner or current admin/owner membership, so an intervening role revocation cannot rely on stale request context. Creation MUST validate name and expiration ranges before database writes.
 7. **Citation Span Integrity**: citation source offsets MUST index the original source string, not a transformed copy whose length may change. Case-insensitive matching MUST preserve returned offsets so `source.slice(startChar, endChar)` corresponds to the cited span in the original text. Invalid minimum quote lengths and non-string runtime inputs MUST fail closed.
+8. **OAuth Client Mutation Boundary**: OAuth client registration MUST revalidate the current workspace and owner/admin/member membership in the same database mutation statement. Client deletion MUST revalidate the current workspace owner/admin identity in the same statement. Mutation statements MUST lock the canonical workspace and relevant membership row so concurrent role revocation is serialized against the write; route-layer role checks alone are insufficient. Missing or revoked membership MUST fail closed, and deletion MUST NOT report success when no authorized row was removed.
 
 ---
 

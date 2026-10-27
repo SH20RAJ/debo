@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { OAuthClientRegistrationError, SUPPORTED_SCOPES } from '@debo/auth';
+import { OAuthClientAuthorizationError, OAuthClientRegistrationError, SUPPORTED_SCOPES } from '@debo/auth';
 import type { OAuthClientRegistration } from '@debo/auth';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
 import { getOAuthClientService, resolveTenantContext } from '@/lib/auth';
@@ -223,6 +223,9 @@ export async function POST(request: Request) {
       ...(result.clientSecret ? { clientSecret: result.clientSecret } : {}),
     }, { status: 201 });
   } catch (error) {
+    if (error instanceof OAuthClientAuthorizationError) {
+      return privateJson({ error: 'Insufficient permissions' }, { status: 403 });
+    }
     if (error instanceof OAuthClientRegistrationError) {
       return privateJson({ error: error.message }, { status: 400 });
     }
@@ -251,7 +254,10 @@ export async function DELETE(request: Request) {
   }
 
   try {
-    await clientService.deleteClient(clientId, tenantCtx.workspaceId);
+    const deleted = await clientService.deleteClient(clientId, tenantCtx.workspaceId, tenantCtx.userId);
+    if (!deleted) {
+      return privateJson({ error: 'OAuth client not found or not manageable' }, { status: 404 });
+    }
     return privateJson({ success: true });
   } catch {
     return privateJson({ error: 'Unable to delete OAuth client' }, { status: 503 });

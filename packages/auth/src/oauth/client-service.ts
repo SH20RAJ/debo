@@ -1,6 +1,6 @@
 import type { DeboDatabase } from '@debo/db';
-import { oauthClients } from '@debo/db';
-import { and, eq } from 'drizzle-orm';
+import { oauthClients, workspaceMembers, workspaces } from '@debo/db';
+import { and, eq, sql } from 'drizzle-orm';
 import { sha256Hex, timingSafeEqualStrings } from '../hash';
 import { generateRandomToken } from './crypto';
 import type { OAuthClientRegistration, OAuthScope } from './types';
@@ -16,6 +16,56 @@ export class OAuthClientRegistrationError extends Error {
     super(message);
     this.name = 'OAuthClientRegistrationError';
   }
+}
+
+export class OAuthClientAuthorizationError extends Error {
+  constructor(message = 'Current workspace authorization is required for this OAuth client mutation.') {
+    super(message);
+    this.name = 'OAuthClientAuthorizationError';
+  }
+}
+
+interface OAuthClientMutationRow {
+  id: string;
+  name: string;
+  description: string | null;
+  logoUrl: string | null;
+  websiteUrl: string | null;
+  redirectUris: unknown;
+  allowedScopes: unknown;
+  workspaceId: string;
+  ownerUserId: string;
+  isPublic: boolean;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+function oauthMutationRows<T>(result: unknown): T[] {
+  if (result === null || typeof result !== 'object' || !Array.isArray((result as { rows?: unknown }).rows)) {
+    throw new Error('Unexpected database response while mutating OAuth client.');
+  }
+  return (result as { rows: T[] }).rows;
+}
+
+function jsonStringArray(value: unknown, field: string): string[] {
+  let parsed = value;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed) as unknown;
+    } catch {
+      throw new Error(`Malformed OAuth client ${field}.`);
+    }
+  }
+  if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) {
+    throw new Error(`Malformed OAuth client ${field}.`);
+  }
+  return parsed as string[];
+}
+
+function mutationDate(value: Date | string, field: string): Date {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error(`Malformed OAuth client ${field}.`);
+  return date;
 }
 
 function registrationError(message: string): never {
@@ -148,46 +198,66 @@ export class OAuthClientService {
     }
 
     const now = new Date();
-    const [client] = await this.db
-      .insert(oauthClients)
-      .values({
-        id: clientId,
-        name,
-        description: descriptionText || null,
-        logoUrl,
-        websiteUrl,
-        redirectUris,
-        allowedScopes: scopes,
-        workspaceId: params.workspaceId,
-        ownerUserId: params.ownerUserId,
-        isPublic,
-        secretHash,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning();
+    const rows = oauthMutationRows<OAuthClientMutationRow>(await this.db.execute(sql`
+      WITH locked_workspace AS MATERIALIZED (
+        SELECT w.id, w.owner_id
+        FROM workspaces w
+        WHERE w.id = ${params.workspaceId}
+        FOR UPDATE
+      ),
+      locked_membership AS MATERIALIZED (
+        SELECT wm.workspace_id
+        FROM workspace_members wm
+        JOIN locked_workspace lw ON lw.id = wm.workspace_id
+        WHERE wm.user_id = ${params.ownerUserId}
+          AND wm.role IN ('owner', 'admin', 'member')
+        FOR UPDATE OF wm
+      )
+      INSERT INTO oauth_clients (
+        id, secret_hash, name, description, logo_url, website_url,
+        redirect_uris, allowed_scopes, workspace_id, owner_user_id,
+        is_public, created_at, updated_at
+      )
+      SELECT
+        ${clientId}, ${secretHash}, ${name}, ${descriptionText || null},
+        ${logoUrl}, ${websiteUrl}, ${JSON.stringify(redirectUris)}::jsonb,
+        ${JSON.stringify(scopes)}::jsonb, w.id, ${params.ownerUserId},
+        ${isPublic}, ${now}, ${now}
+      FROM locked_workspace w
+      WHERE w.owner_id = ${params.ownerUserId}
+        OR EXISTS (SELECT 1 FROM locked_membership)
+      RETURNING
+        id, name, description, logo_url AS "logoUrl",
+        website_url AS "websiteUrl", redirect_uris AS "redirectUris",
+        allowed_scopes AS "allowedScopes", workspace_id AS "workspaceId",
+        owner_user_id AS "ownerUserId", is_public AS "isPublic",
+        created_at AS "createdAt", updated_at AS "updatedAt"
+    `));
 
-    if (!client) {
-      throw new Error('Failed to create OAuth client');
+    if (rows.length === 0) {
+      throw new OAuthClientAuthorizationError();
+    }
+    if (rows.length !== 1) {
+      throw new Error('Unexpected number of OAuth clients returned after registration.');
     }
 
-    return {
-      client: {
-        id: client.id,
-        name: client.name,
-        description: client.description,
-        logoUrl: client.logoUrl,
-        websiteUrl: client.websiteUrl,
-        redirectUris: client.redirectUris,
-        allowedScopes: client.allowedScopes,
-        workspaceId: client.workspaceId,
-        ownerUserId: client.ownerUserId,
-        isPublic: client.isPublic,
-        createdAt: client.createdAt,
-        updatedAt: client.updatedAt,
-      },
-      clientSecret,
+    const row = rows[0]!;
+    const client: Omit<typeof oauthClients.$inferSelect, 'secretHash'> = {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      logoUrl: row.logoUrl,
+      websiteUrl: row.websiteUrl,
+      redirectUris: jsonStringArray(row.redirectUris, 'redirect URIs'),
+      allowedScopes: jsonStringArray(row.allowedScopes, 'allowed scopes') as OAuthScope[],
+      workspaceId: row.workspaceId,
+      ownerUserId: row.ownerUserId,
+      isPublic: row.isPublic,
+      createdAt: mutationDate(row.createdAt, 'createdAt'),
+      updatedAt: mutationDate(row.updatedAt, 'updatedAt'),
     };
+
+    return { client, clientSecret };
   }
 
   async getClient(clientId: string): Promise<typeof oauthClients.$inferSelect | null> {
@@ -278,16 +348,40 @@ export class OAuthClientService {
     return clients;
   }
 
-  async deleteClient(clientId: string, workspaceId: string): Promise<boolean> {
-    await this.db
-      .delete(oauthClients)
-      .where(
-        and(
-          eq(oauthClients.id, clientId),
-          eq(oauthClients.workspaceId, workspaceId),
-        ),
-      );
+  async deleteClient(clientId: string, workspaceId: string, actorUserId: string): Promise<boolean> {
+    if (!clientId.trim() || !workspaceId.trim() || !actorUserId.trim()) {
+      throw new OAuthClientAuthorizationError('Canonical client, workspace, and actor identities are required.');
+    }
 
-    return true;
+    const rows = oauthMutationRows<{ id: string }>(await this.db.execute(sql`
+      WITH locked_workspace AS MATERIALIZED (
+        SELECT w.id, w.owner_id
+        FROM workspaces w
+        WHERE w.id = ${workspaceId}
+        FOR UPDATE
+      ),
+      locked_admin_membership AS MATERIALIZED (
+        SELECT wm.workspace_id
+        FROM workspace_members wm
+        JOIN locked_workspace lw ON lw.id = wm.workspace_id
+        WHERE wm.user_id = ${actorUserId}
+          AND wm.role IN ('owner', 'admin')
+        FOR UPDATE OF wm
+      ),
+      deleted AS (
+        DELETE FROM oauth_clients c
+        USING locked_workspace w
+        WHERE c.id = ${clientId}
+          AND c.workspace_id = w.id
+          AND (
+            w.owner_id = ${actorUserId}
+            OR EXISTS (SELECT 1 FROM locked_admin_membership)
+          )
+        RETURNING c.id
+      )
+      SELECT id FROM deleted
+    `));
+
+    return rows.length === 1;
   }
 }

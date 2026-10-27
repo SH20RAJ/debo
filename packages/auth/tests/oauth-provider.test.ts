@@ -10,7 +10,9 @@ import {
   getJwksMetadata,
   validateRs256KeyPair,
   verifyRs256Jwt,
+  OAuthClientAuthorizationError,
   OAuthClientService,
+  sha256Hex,
   OAuthCodeService,
   OAuthConsentService,
   OAuthTokenService,
@@ -140,17 +142,28 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
   });
 
   describe('OAuth Client Service', () => {
-    it('registers confidential client and returns plaintext secret once', async () => {
-      const insertedRecords: any[] = [];
+    it('registers confidential clients only through a locked, current-membership INSERT SELECT', async () => {
+      const dialect = new PgDialect();
+      const statements: Array<{ sql: string; params: unknown[] }> = [];
+      const now = new Date('2026-10-27T00:00:00.000Z');
       const mockDb: any = {
-        insert: () => ({
-          values: (record: any) => ({
-            returning: async () => {
-              insertedRecords.push(record);
-              return [record];
-            },
-          }),
-        }),
+        execute: async (statement: unknown) => {
+          statements.push(dialect.sqlToQuery(statement as never));
+          return { rows: [{
+            id: 'client_test',
+            name: 'Third Party App',
+            description: null,
+            logoUrl: null,
+            websiteUrl: null,
+            redirectUris: ['https://myapp.com/callback'],
+            allowedScopes: ['openid', 'profile', 'email'],
+            workspaceId: 'wsp_main',
+            ownerUserId: 'usr_owner',
+            isPublic: false,
+            createdAt: now,
+            updatedAt: now,
+          }] };
+        },
       };
 
       const clientService = new OAuthClientService(mockDb);
@@ -162,12 +175,55 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         isPublic: false,
       });
 
-      expect(res.client.id.startsWith('client_')).toBe(true);
+      expect(res.client.id).toBe('client_test');
       expect(res.clientSecret).toBeDefined();
       expect(res.clientSecret?.startsWith('debo_sec_')).toBe(true);
-      expect(insertedRecords[0].secretHash).toBeDefined();
-      expect(insertedRecords[0].secretHash).not.toBe(res.clientSecret); // Never store plaintext!
+      expect(statements).toHaveLength(1);
+      expect(statements[0]!.sql).toContain('INSERT INTO oauth_clients');
+      expect(statements[0]!.sql).toContain('WITH locked_workspace AS MATERIALIZED');
+      expect(statements[0]!.sql).toContain('FOR UPDATE OF wm');
+      expect(statements[0]!.sql).toContain("wm.role IN ('owner', 'admin', 'member')");
+      expect(statements[0]!.params).toContain('wsp_main');
+      expect(statements[0]!.params).toContain('usr_owner');
+      expect(statements[0]!.params).toContain(await sha256Hex(res.clientSecret!));
+      expect(statements[0]!.params).not.toContain(res.clientSecret);
       expect('secretHash' in res.client).toBe(false);
+    });
+
+    it('fails closed if current workspace membership no longer authorizes registration', async () => {
+      const mockDb: any = { execute: async () => ({ rows: [] }) };
+      const clientService = new OAuthClientService(mockDb);
+      await expect(clientService.registerClient({
+        name: 'Revoked member app',
+        redirectUris: ['https://myapp.com/callback'],
+        workspaceId: 'wsp_main',
+        ownerUserId: 'usr_revoked',
+        isPublic: true,
+      })).rejects.toBeInstanceOf(OAuthClientAuthorizationError);
+    });
+
+    it('rechecks canonical admin membership in the same locked delete statement', async () => {
+      const dialect = new PgDialect();
+      const statements: Array<{ sql: string; params: unknown[] }> = [];
+      let rows: Array<{ id: string }> = [{ id: 'client_target' }];
+      const mockDb: any = {
+        execute: async (statement: unknown) => {
+          statements.push(dialect.sqlToQuery(statement as never));
+          return { rows };
+        },
+      };
+      const service = new OAuthClientService(mockDb);
+
+      await expect(service.deleteClient('client_target', 'wsp_main', 'usr_admin')).resolves.toBe(true);
+      expect(statements).toHaveLength(1);
+      expect(statements[0]!.sql).toContain('DELETE FROM oauth_clients c');
+      expect(statements[0]!.sql).toContain('WITH locked_workspace AS MATERIALIZED');
+      expect(statements[0]!.sql).toContain('FOR UPDATE OF wm');
+      expect(statements[0]!.sql).toContain("wm.role IN ('owner', 'admin')");
+      expect(statements[0]!.params).toContain('usr_admin');
+
+      rows = [];
+      await expect(service.deleteClient('client_target', 'wsp_main', 'usr_admin')).resolves.toBe(false);
     });
 
     it('scopes developer client listings to workspace and optional canonical owner', async () => {

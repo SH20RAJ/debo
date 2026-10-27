@@ -10,6 +10,7 @@ const state = {
   listCalls: [] as Array<{ workspaceId: string; ownerUserId?: string }>,
   registrations: [] as Array<Record<string, unknown>>,
   deletedClientIds: [] as string[],
+  deleteCalls: [] as Array<{ clientId: string; workspaceId: string; actorUserId: string }>,
 };
 
 const mockClientService = {
@@ -53,8 +54,9 @@ const mockClientService = {
       clientSecret: params.isPublic === true ? undefined : 'debo_sec_one-time-secret',
     };
   },
-  deleteClient: async (clientId: string, _workspaceId: string) => {
+  deleteClient: async (clientId: string, workspaceId: string, actorUserId: string) => {
     state.deletedClientIds.push(clientId);
+    state.deleteCalls.push({ clientId, workspaceId, actorUserId });
     return true;
   },
 };
@@ -92,6 +94,7 @@ function resetState() {
   state.listCalls.length = 0;
   state.registrations.length = 0;
   state.deletedClientIds.length = 0;
+  state.deleteCalls.length = 0;
 }
 
 function postRequest(body: string, headers: Record<string, string> = {}) {
@@ -227,6 +230,30 @@ describe('OAuth developer client registration boundary', () => {
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(state.deletedClientIds).toHaveLength(0);
+  });
+
+  it('passes the canonical actor to deletion and rejects non-admin roles before mutation', async () => {
+    state.role = 'admin';
+    state.userId = 'usr_admin';
+    const deleted = await DELETE(new Request(
+      'https://web.debo.life/api/oauth/clients?clientId=client_test',
+      { method: 'DELETE' },
+    ));
+    expect(deleted.status).toBe(200);
+    expect(state.deleteCalls).toEqual([{
+      clientId: 'client_test',
+      workspaceId: 'wsp_test',
+      actorUserId: 'usr_admin',
+    }]);
+
+    state.role = 'member';
+    state.deleteCalls.length = 0;
+    const denied = await DELETE(new Request(
+      'https://web.debo.life/api/oauth/clients?clientId=client_test',
+      { method: 'DELETE' },
+    ));
+    expect(denied.status).toBe(403);
+    expect(state.deleteCalls).toHaveLength(0);
   });
 
   it('returns 503 when the OAuth service is unavailable', async () => {
