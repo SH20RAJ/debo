@@ -44,6 +44,8 @@ This document specifies the normative quotas, rate limits, feature availability,
 The code implementation lives in `@debo/auth/plans` and is verified by `packages/auth/tests/auth.test.ts`.
 
 
-## Current implementation discrepancy — 2026-10-26
+## Historical implementation discrepancy — resolved in source, runtime verification pending (2026-10-27)
 
-The normative table above and accepted ADR-0017 list Free/Pro active API-key quotas as 5/25 and rate limits as 100/600 RPM; the current `PLAN_QUOTAS` implementation and `packages/auth/tests/auth.test.ts` use 3/15 and 60/300 RPM. Workspace limits and Free audit-retention values also differ. This audit does not choose a new business policy or change any quota values. Until a superseding ADR or corrected implementation/spec resolves the discrepancy, plan/billing quota compliance is **NOT VERIFIED**. API-key rotation uses the existing `getPlanQuotas` helper and does not introduce a second quota authority.
+The prior implementation used Free/Pro values of 3/15 API keys and 60/300 RPM, workspace limits of 2/5, and 90-day Free audit retention. Accepted ADR-0017 and this normative table specify 5/25 keys, 100/600 RPM, workspace limits of 3/15, and 30-day Free retention. Commit [`2e015b9a6aed9565cac1c4589776a1c418c20399`](https://github.com/SH20RAJ/debo/commit/2e015b9a6aed9565cac1c4589776a1c418c20399) aligned `packages/auth/src/plans.ts` and its regression expectations with the accepted values, including 3,000 RPM and unlimited audit retention for Enterprise.
+
+This resolves the documented constant mismatch at source level only. Repository tests were not run. Existing API-key rows retain their stored `rate_limit_max` until rotated, active-key creation still uses a non-atomic preflight count, re-enabling a disabled key does not reserve quota, and the implementation does not separately model every feature tier in the table. Billing/plan compliance remains **NOT VERIFIED** until these behaviors and the repository gates are tested.

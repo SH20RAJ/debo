@@ -1,3 +1,11 @@
+## 2026-10-27 — Align runtime plan quota constants with accepted ADR-0017
+
+- Reviewed live `main` at `8ae2914278fc2f0f14f5fcef2a4a53e3f9d30473`, then compared `docs/adr/ADR-0017-billing-plans-and-quotas.md`, `docs/specs/plans-spec.md`, `packages/auth/src/plans.ts`, and the plan quota tests.
+- The accepted ADR and normative spec agreed, while runtime constants diverged. Aligned Free/Pro/Enterprise workspace limits, active-key quotas, RPM and audit retention to the accepted policy in implementation commit [`2e015b9a6aed9565cac1c4589776a1c418c20399`](https://github.com/SH20RAJ/debo/commit/2e015b9a6aed9565cac1c4589776a1c418c20399). Updated regression expectations accordingly.
+- Tests, typecheck, lint and build were not run because Bun is unavailable. This resolves the source constant mismatch but not end-to-end plan enforcement: legacy key rate limits are persisted, active-key creation can race, and re-enabling keys lacks quota reservation. Readiness remains NOT VERIFIED.
+
+---
+
 ## API-key metadata visibility boundary — 2026-10-26
 
 - First-party API keys are user-bound credentials even when their resource scope is workspace-bound. Workspace-wide key enumeration is privileged metadata and must not be exposed to ordinary members or viewers.
