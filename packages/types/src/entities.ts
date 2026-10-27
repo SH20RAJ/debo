@@ -3,7 +3,7 @@
  * Strictly scoped by workspaceId.
  */
 
-export type TenantRole = 'owner' | 'admin' | 'member' | 'guest';
+export type TenantRole = 'owner' | 'admin' | 'member' | 'viewer' | 'guest';
 
 export interface TenantContext {
   workspaceId: string;
@@ -34,7 +34,7 @@ export interface WorkspaceMember {
   id: string; // wmb_*
   workspaceId: string;
   userId: string;
-  role: 'owner' | 'admin' | 'member' | 'guest';
+  role: 'owner' | 'admin' | 'member' | 'viewer' | 'guest';
   createdAt: string;
 }
 

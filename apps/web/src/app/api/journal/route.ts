@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { assertCan } from '@debo/permissions';
 import { getJournalRepository } from '@/lib/db';
 import { getMemoryService } from '@/lib/memory';
 import { resolveTenantContext } from '@/lib/auth';
@@ -7,6 +8,7 @@ import { apiErrorResponse } from '@/lib/api-error';
 export async function GET(request: Request) {
   try {
     const tenantCtx = await resolveTenantContext(request);
+    assertCan(tenantCtx, 'read');
     const repo = getJournalRepository();
     const entries = await repo.listEntries(tenantCtx);
 
@@ -19,6 +21,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const tenantCtx = await resolveTenantContext(request);
+    assertCan(tenantCtx, 'write');
     const body = await request.json();
     const { title, contentJson, contentText, tags } = body;
 

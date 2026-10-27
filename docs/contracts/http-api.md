@@ -8,7 +8,7 @@ This document defines the primary REST and streaming route handlers implemented 
 Protected `/api/*` endpoints require an active Better Auth session cookie, an unforgeable first-party API key (`debo_live_...`) on explicitly allowlisted method/path + capability routes, or a scoped OAuth bearer token (`debo_oat_...`) on explicitly allowlisted resource routes. Public Better Auth/OAuth protocol endpoints and health checks are exceptions; `/api/auth/api-keys` is still protected. Neither OAuth tokens nor first-party API keys are session-equivalent: both use separate default-deny scope policies, and unclassified routes reject them. Identity resolution is strictly deterministic via `DeboAuthMiddleware`:
 - `ctx.userId: string`
 - `ctx.workspaceId: string`
-- `ctx.role: 'owner' | 'admin' | 'member' | 'guest'`
+- `ctx.role: 'owner' | 'admin' | 'member' | 'viewer' | 'guest'`
 
 ---
 
@@ -75,7 +75,7 @@ Protected `/api/*` endpoints require an active Better Auth session cookie, an un
 | `/api/journal/:id` | `PUT` | `memory:write` | Update a journal record. |
 | `/api/journal/:id` | `DELETE` | None | OAuth tokens are denied by scope policy; session-authenticated requests return 501 without mutation until approval execution is verified. |
 
-All other routes reject OAuth bearer tokens until an explicit resource-scope mapping is reviewed and tested. The route policy is additive to any route-level `requiredScope` and does not alter session-cookie or first-party API-key authorization.
+All other routes reject OAuth bearer tokens until an explicit resource-scope mapping is reviewed and tested. The route policy is additive to any route-level `requiredScope` and does not alter session-cookie or first-party API-key authorization. Role authorization is a separate required check: journal GET handlers require the `read` role capability, while journal POST/PUT handlers require `write` (member-or-higher), before repository/provider access. A `memory:write` OAuth scope or API-key scope MUST NOT bypass that role check.
 
 
 ## 5. OAuth token endpoint

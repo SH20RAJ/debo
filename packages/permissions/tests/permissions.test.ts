@@ -21,6 +21,12 @@ describe('@debo/permissions engine', () => {
     role: 'member',
   };
 
+  const viewerContext: TenantContext = {
+    workspaceId: 'wsp_main',
+    userId: 'usr_viewer',
+    role: 'viewer',
+  };
+
   const guestContext: TenantContext = {
     workspaceId: 'wsp_main',
     userId: 'usr_charlie',
@@ -31,6 +37,9 @@ describe('@debo/permissions engine', () => {
     expect(hasMinimumRole(ownerContext, 'admin')).toBe(true);
     expect(hasMinimumRole(memberContext, 'admin')).toBe(false);
     expect(hasMinimumRole(memberContext, 'member')).toBe(true);
+    expect(hasMinimumRole(viewerContext, 'viewer')).toBe(true);
+    expect(hasMinimumRole(viewerContext, 'guest')).toBe(true);
+    expect(hasMinimumRole(viewerContext, 'member')).toBe(false);
     expect(hasMinimumRole(guestContext, 'member')).toBe(false);
     expect(hasMinimumRole(guestContext, 'guest')).toBe(true);
   });
@@ -45,25 +54,29 @@ describe('@debo/permissions engine', () => {
   });
 
   it('evaluates action permissions by role', () => {
-    // Read: allowed for all
+    // Read is available to guest, viewer, and higher roles.
     expect(can(guestContext, 'read')).toBe(true);
+    expect(can(viewerContext, 'read')).toBe(true);
     expect(can(memberContext, 'read')).toBe(true);
 
-    // Write: member+ only
+    // Write: member+ only.
     expect(can(guestContext, 'write')).toBe(false);
+    expect(can(viewerContext, 'write')).toBe(false);
     expect(can(memberContext, 'write')).toBe(true);
 
-    // Delete: admin+ only
+    // Delete: admin+ only.
     expect(can(memberContext, 'delete')).toBe(false);
     expect(can(ownerContext, 'delete')).toBe(true);
 
     expect(() => {
       assertCan(guestContext, 'write');
     }).toThrow('lacks permission');
+    expect(() => {
+      assertCan(viewerContext, 'write');
+    }).toThrow('lacks permission');
   });
 
   it('authorizes tool execution and requires human approval for destructive actions', () => {
-    // Read tool: no approval required
     const readToolAuth = authorizeToolExecution(memberContext, {
       name: 'search_memories',
       riskClass: 'READ',
@@ -72,7 +85,6 @@ describe('@debo/permissions engine', () => {
     expect(readToolAuth.authorized).toBe(true);
     expect(readToolAuth.requiresApproval).toBe(false);
 
-    // Destructive tool: requires approval
     const destructiveToolAuth = authorizeToolExecution(memberContext, {
       name: 'delete_memory_source',
       riskClass: 'DESTRUCTIVE',
@@ -81,7 +93,6 @@ describe('@debo/permissions engine', () => {
     expect(destructiveToolAuth.authorized).toBe(true);
     expect(destructiveToolAuth.requiresApproval).toBe(true);
 
-    // Insufficient role rejects tool execution
     expect(() => {
       authorizeToolExecution(guestContext, {
         name: 'write_journal',

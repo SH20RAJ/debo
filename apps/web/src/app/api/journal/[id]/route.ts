@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { assertCan } from '@debo/permissions';
 import { getJournalRepository } from '@/lib/db';
 import { getMemoryService } from '@/lib/memory';
 import { resolveTenantContext } from '@/lib/auth';
@@ -11,6 +12,7 @@ interface RouteContext {
 export async function GET(request: Request, context: RouteContext) {
   try {
     const tenantCtx = await resolveTenantContext(request);
+    assertCan(tenantCtx, 'read');
     const { id } = await context.params;
     const repo = getJournalRepository();
     const entry = await repo.getEntry(tenantCtx, id);
@@ -28,6 +30,7 @@ export async function GET(request: Request, context: RouteContext) {
 export async function PUT(request: Request, context: RouteContext) {
   try {
     const tenantCtx = await resolveTenantContext(request);
+    assertCan(tenantCtx, 'write');
     const { id } = await context.params;
     const body = await request.json();
     const { title, contentJson, contentText, tags } = body;

@@ -1,11 +1,12 @@
 import type { TenantContext } from '@debo/types';
 
-export type Role = 'owner' | 'admin' | 'member' | 'guest';
+export type Role = 'owner' | 'admin' | 'member' | 'viewer' | 'guest';
 
 export const ROLE_HIERARCHY: Record<Role, number> = {
   owner: 40,
   admin: 30,
   member: 20,
+  viewer: 15,
   guest: 10,
 };
 
