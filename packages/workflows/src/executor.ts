@@ -6,6 +6,7 @@ import {
   ValidationError,
 } from '@debo/types';
 import { createHash } from 'node:crypto';
+import { types as utilTypes } from 'node:util';
 import {
   CompensationFunction,
   DEFAULT_RETRY_POLICY,
@@ -54,6 +55,11 @@ function canonicalizeWorkflowInput(
   budget: InputCanonicalizationBudget,
   depth = 0,
 ): string {
+  // Non-trapping Proxy detection must precede every reflective operation.
+  if (utilTypes.isProxy(value)) {
+    throw new ValidationError('Workflow input must not contain Proxy values.');
+  }
+
   budget.nodes += 1;
   if (budget.nodes > MAX_INPUT_NODES || depth > MAX_INPUT_DEPTH) {
     throw new ValidationError('Workflow input exceeds the canonicalization complexity limit.');
@@ -162,6 +168,11 @@ function hashWorkflowInput(input: unknown): string {
  * apply here so long-lived scheduler state cannot retain caller-owned references.
  */
 export function cloneBoundedJsonRecord(value: unknown): Record<string, unknown> {
+  // Reject a proxied top-level record before the plain-object prototype check below.
+  if (utilTypes.isProxy(value)) {
+    throw new ValidationError('Workflow payload must not contain Proxy values.');
+  }
+
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new ValidationError('Workflow payload must be a plain JSON object.');
   }

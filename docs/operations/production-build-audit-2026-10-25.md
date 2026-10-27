@@ -1,3 +1,39 @@
+## Current audit override — workflow input Proxy-trap hardening (2026-10-27)
+
+- **Main ref reviewed at start:** [16f9f214a1de1c9684fd88c3a495e0a2218a806e](https://github.com/SH20RAJ/debo/commit/16f9f214a1de1c9684fd88c3a495e0a2218a806e). The implementation is prepared as a direct-child commit on main; the resulting commit SHA is reported in this run's final record.
+- **Finding:** canonicalizeWorkflowInput() called Object.keys, Object.getOwnPropertyNames, Object.getOwnPropertySymbols, and Object.getPrototypeOf on workflow payloads before rejecting Proxy values. The exported cloneBoundedJsonRecord() also inspected the top-level prototype before the recursive canonicalizer. A caller-supplied Proxy could therefore execute hostile traps during idempotency hashing, payload cloning, or schedule creation, before the input was rejected.
+- **Fix:** use Node's non-trapping util.types.isProxy check at the start of recursive canonicalization and at the top-level record boundary before any reflection. Existing JSON constraints, idempotency fingerprint rules, tenant binding, payload bounds and production fail-closed behavior are unchanged.
+- **Regression coverage added:** top-level proxied records, nested proxied records, top-level proxied arrays and nested proxied arrays; every case asserts that trap counters and task execution remain at zero. Updated the normative workflow and security specs.
+- **Implementation completion estimate:** **55–60%** (low-confidence estimate of intended functionality present in source; multiple provider adapters, durable execution paths and end-to-end flows remain partial or fail-closed).
+- **Production readiness:** **0% verified against the production checklist (0/112 requirements verified)**. This is a verification score, not a claim that no code exists. Full install/test/typecheck/lint/build, integration, browser and deployment evidence is absent.
+- **Library utilization:** **No, not completely utilized.** Workspace manifests and bun.lock were reviewed against source imports and current documented runtime boundaries. ### Whole-project library utilization snapshot (reviewed against workspace manifests, bun.lock, source paths and available runtime evidence)
+
+**Have all listed libraries been completely utilized? No.** A declared dependency or lockfile entry is not proof of end-to-end integration. The inventory below is a high-impact runtime inventory; exact runtime behavior and tests remain unverified where noted.
+
+| Library / subsystem | Declared / locked | Source use | End-to-end integrated | Tests executed this run | Production verified |
+|---|---|---|---|---|---|
+| Next.js, React 19, BlockNote, Mantine, Radix, Tailwind, Lucide | Direct workspace dependencies and locked | Yes | Application/UI source exists; full browser journeys unverified | No | No |
+| Better Auth + API-key plugin | Direct and locked | Yes | Session/API-key routes and policy code exist; full auth/tenant matrix unverified | No | No |
+| LangGraph JS + LangChain Core | Direct and locked | Yes | Graph code exists, but the current checkpoint adapter is not a verified native LangGraph saver; production graph path fails closed | No | No |
+| Neon Serverless + Drizzle | Direct and locked | Yes | Schemas and queries exist; migrations and real PostgreSQL race/isolation tests not verified | No | No |
+| AWS S3 client + presigner (R2 adapter) | Direct and locked | Yes | Storage code exists; actual R2 configuration and lifecycle not verified | No | No |
+| Trigger.dev 4.x | Direct and locked | Yes | Task wrapper exists; runStep cache is process-local and schedule sync is incomplete; worker remains fail-closed in production | No | No |
+| Zod | Direct and locked | Yes | Used for boundary schemas; repository tests not run | No | No |
+| Docling / FastAPI / Pydantic worker stack | Declared in Python requirements | Runtime import/execution not verified this run | Real signed-URL download and durable R2 artifact path is documented as unavailable; parse endpoint intentionally fails closed | No | No |
+| Supermemory | Official SDK absent from direct manifests/lock; custom adapter source exists | Custom REST adapter, not official SDK import | Provider operations, filters, retry behavior and tenant isolation not live-tested | No | No |
+| Composio + Nango | Official SDKs absent from direct manifests/lock; no official SDK import matches found | No official SDK integration found | Not verified as real connector/action or durable sync integration | No | No |
+| Official MCP TypeScript SDK v2 | Absent from direct manifests and lock | Custom MCP HTTP/JSON-RPC adapter | Protocol conformance against the pinned official SDK/spec not proven | No | No |
+| OpenUI Lang / CopilotKit / assistant-ui | Absent from direct manifests and lock | Debo-owned renderer only | Not an official runtime; renderer remains feature-flagged/opt-in pending POC gates | No | No |
+| OpenTelemetry SDK / LangSmith / Sentry | No direct runtime dependency set; a few names occur in lockfile transitively, not as proven integration | Source search found no corresponding instrumentation imports; Sentry SDK absent | No end-to-end traces, evals, error reporting or alert verification | No | No |
+| Playwright | @playwright/test appears in lockfile but not a direct workspace manifest | No verified browser-test execution | Browser smoke coverage not executed | No | No |
+
+Lockfile-only/transitive entries such as langsmith, @opentelemetry/api, or @playwright/test are not counted as utilized libraries. No dependency was added in this audit.
+- **Verification:** current environment is Node v22.16.0, Python 3.13.5; Bun is unavailable and a local git ls-remote fails because shell DNS cannot resolve github.com. Repository tests, typecheck, lint, build, Python tests, PostgreSQL/provider integration, browser/security smoke tests and deployment checks are **NOT RUN**. Source assertions and a standalone Node Proxy-detection probe are not repository-test passes.
+- **CI:** the live main check-runs endpoint returned zero check runs; the combined status endpoint returned zero status entries (state pending); the workflow-runs endpoint returned zero runs. This is absence of CI evidence, not a pass.
+- No database or external provider was contacted; nothing was deployed. Production readiness remains **NOT VERIFIED**.
+
+---
+
 ## Current audit override — checkpoint snapshot Proxy-trap hardening (2026-10-27)
 
 - Live `main` was rechecked at base SHA [`250ff9dc1fd5ca96b4a391c9a34cc1948d8fb99e`](https://github.com/SH20RAJ/debo/commit/250ff9dc1fd5ca96b4a391c9a34cc1948d8fb99e) immediately before this change. The implementation, adversarial regression coverage, contract/spec updates, and audit record are intended as one direct-child commit on `main`; the resulting commit SHA is recorded in live Git history.

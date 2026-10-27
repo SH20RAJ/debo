@@ -25,6 +25,7 @@ Debo workflow contracts MUST remain provider-neutral at the domain level. Trigge
 ## 4. Idempotency binding and executor boundaries
 
 - A workflow idempotency key MUST be bound to the canonical workspace, optional canonical user, registered task ID, and a hash of canonical, bounded JSON-compatible input.
+- Workflow input canonicalization MUST reject Proxy objects and arrays before reflection, both at the top level and recursively. Rejection MUST NOT execute Proxy traps, getters, custom iterators, or toJSON hooks while validating, cloning, or fingerprinting input.
 - Reuse of a key with a different workspace, user, task, or input MUST fail before returning cached output or executing side effects. Object key ordering alone MUST NOT change the input fingerprint.
 - A matching completed run MAY return its cached result. A terminal failed or compensated in-memory run MUST NOT be silently replayed with stale process-local step results; a new execution requires a new key or an explicitly designed durable replay policy.
 - The exported in-memory `TaskExecutor` is a development/test adapter only. It MUST fail closed in production and MUST NOT be described as durable or exactly-once execution. Production workflows require Trigger.dev 4.x and separately verified idempotent side-effect steps.

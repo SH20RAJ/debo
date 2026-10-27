@@ -6,7 +6,7 @@ import {
   ValidationError,
 } from '@debo/types';
 import { createDeboEvent, DeboEventSchema, SourceCreatedPayload } from '../src/events';
-import { TaskExecutor } from '../src/executor';
+import { cloneBoundedJsonRecord, TaskExecutor } from '../src/executor';
 import { TaskContext, WorkflowTask } from '../src/task';
 import { createTriggerDevTask } from '../src/trigger';
 
@@ -523,6 +523,76 @@ describe('@debo/workflows engine', () => {
 
   it('fails closed when the in-memory executor is selected for production', () => {
     expect(() => new TaskExecutor('production')).toThrow(/not supported in production/);
+  });
+
+
+  it('rejects proxied workflow inputs before any reflection or callback', async () => {
+    let trapCalls = 0;
+    const makeProxy = <T extends object>(target: T): T =>
+      new Proxy(target, {
+        getPrototypeOf() {
+          trapCalls += 1;
+          throw new Error('proxy trap executed');
+        },
+        ownKeys() {
+          trapCalls += 1;
+          throw new Error('proxy trap executed');
+        },
+        getOwnPropertyDescriptor() {
+          trapCalls += 1;
+          throw new Error('proxy trap executed');
+        },
+        get() {
+          trapCalls += 1;
+          throw new Error('proxy trap executed');
+        },
+      });
+
+    const proxiedRecord = makeProxy({ value: 1 });
+    const proxiedArray = makeProxy([{ value: 1 }]);
+
+    expect(() => cloneBoundedJsonRecord(proxiedRecord)).toThrow(ValidationError);
+
+    const executor = new TaskExecutor();
+    let executions = 0;
+    executor.registerTask({
+      id: 'proxy.input',
+      run: async () => {
+        executions += 1;
+        return 'must not execute';
+      },
+    });
+
+    await expect(executor.execute({
+      taskId: 'proxy.input',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'proxy_top_level_record',
+      input: proxiedRecord,
+    })).rejects.toThrow(ValidationError);
+
+    await expect(executor.execute({
+      taskId: 'proxy.input',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'proxy_nested_record',
+      input: { nested: proxiedRecord },
+    })).rejects.toThrow(ValidationError);
+
+    await expect(executor.execute({
+      taskId: 'proxy.input',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'proxy_top_level_array',
+      input: proxiedArray,
+    })).rejects.toThrow(ValidationError);
+
+    await expect(executor.execute({
+      taskId: 'proxy.input',
+      workspaceId: 'ws_123',
+      idempotencyKey: 'proxy_nested_array',
+      input: { nested: proxiedArray },
+    })).rejects.toThrow(ValidationError);
+
+    expect(trapCalls).toBe(0);
+    expect(executions).toBe(0);
   });
 
 });
