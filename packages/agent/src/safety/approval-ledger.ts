@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { types as utilTypes } from 'node:util';
 import type { DeboDatabase } from '@debo/db';
 import { sql } from '@debo/db';
 import { canonicalizeApprovalParameters, hashParameters, type RiskTier } from './approval';
@@ -92,7 +93,14 @@ export class ApprovalLedgerUnavailableError extends Error {
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    utilTypes.isProxy(value) ||
+    Array.isArray(value)
+  ) {
+    return false;
+  }
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -109,10 +117,106 @@ function assertIdentifier(value: unknown, field: string): asserts value is strin
   }
 }
 
-function assertActor(actor: ApprovalActorContext): void {
-  if (!actor || typeof actor !== 'object') throw new Error('Authenticated actor context is required.');
-  assertIdentifier(actor.workspaceId, 'workspace ID');
-  assertIdentifier(actor.userId, 'user ID');
+function snapshotOwnDataRecord(
+  value: unknown,
+  allowedKeys: readonly string[],
+  requiredKeys: readonly string[],
+): Record<string, unknown> {
+  // Reject proxies before any reflection: even getPrototypeOf/ownKeys/descriptor
+  // operations can execute attacker-controlled traps on a Proxy.
+  if (!isPlainRecord(value)) throw new Error('Expected a safe plain data object.');
+
+  const names = Object.getOwnPropertyNames(value);
+  if (
+    Object.getOwnPropertySymbols(value).length > 0 ||
+    names.some(name => !allowedKeys.includes(name))
+  ) {
+    throw new Error('Unexpected properties in approval request.');
+  }
+
+  const snapshot: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+  for (const name of names) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, name);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new Error('Approval request fields must be own data properties.');
+    }
+    snapshot[name] = descriptor.value;
+  }
+
+  for (const key of requiredKeys) {
+    if (!Object.prototype.hasOwnProperty.call(snapshot, key)) {
+      throw new Error('Missing required approval request field.');
+    }
+  }
+  return snapshot;
+}
+
+function normalizeActor(value: unknown): ApprovalActorContext {
+  const snapshot = snapshotOwnDataRecord(
+    value,
+    ['workspaceId', 'userId'],
+    ['workspaceId', 'userId'],
+  );
+  const workspaceId = snapshot.workspaceId;
+  const userId = snapshot.userId;
+  assertIdentifier(workspaceId, 'workspace ID');
+  assertIdentifier(userId, 'user ID');
+  return { workspaceId, userId };
+}
+
+function normalizeIssueInput(value: unknown): IssueApprovalInput {
+  const snapshot = snapshotOwnDataRecord(
+    value,
+    ['agentRunId', 'toolName', 'parameters', 'ttlMs'],
+    ['agentRunId', 'toolName', 'parameters'],
+  );
+  const agentRunId = snapshot.agentRunId;
+  const toolName = snapshot.toolName;
+  const parameters = snapshot.parameters;
+  assertIdentifier(agentRunId, 'agent run ID');
+  assertIdentifier(toolName, 'tool name');
+  assertToolName(toolName);
+  if (!isPlainRecord(parameters)) throw new Error('Approval parameters must be a plain JSON object.');
+  return {
+    agentRunId,
+    toolName,
+    parameters,
+    ...(Object.prototype.hasOwnProperty.call(snapshot, 'ttlMs') ? { ttlMs: snapshot.ttlMs as number } : {}),
+  };
+}
+
+function normalizeResolveInput(value: unknown): ResolveApprovalInput {
+  const snapshot = snapshotOwnDataRecord(
+    value,
+    ['approvalId', 'toolName', 'decision'],
+    ['approvalId', 'toolName', 'decision'],
+  );
+  const approvalId = snapshot.approvalId;
+  const toolName = snapshot.toolName;
+  const decision = snapshot.decision;
+  assertIdentifier(approvalId, 'approval ID');
+  assertApprovalId(approvalId);
+  assertIdentifier(toolName, 'tool name');
+  assertToolName(toolName);
+  if (decision !== 'approved' && decision !== 'rejected') throw new Error('Invalid approval decision.');
+  return { approvalId, toolName, decision };
+}
+
+function normalizeConsumeInput(value: unknown): ConsumeApprovalInput {
+  const snapshot = snapshotOwnDataRecord(
+    value,
+    ['approvalId', 'toolName', 'parameters'],
+    ['approvalId', 'toolName', 'parameters'],
+  );
+  const approvalId = snapshot.approvalId;
+  const toolName = snapshot.toolName;
+  const parameters = snapshot.parameters;
+  assertIdentifier(approvalId, 'approval ID');
+  assertApprovalId(approvalId);
+  assertIdentifier(toolName, 'tool name');
+  assertToolName(toolName);
+  if (!isPlainRecord(parameters)) throw new Error('Approval parameters must be a plain JSON object.');
+  return { approvalId, toolName, parameters };
 }
 
 function assertApprovalId(value: string): void {
@@ -275,18 +379,15 @@ export class ApprovalLedgerService {
     actor: ApprovalActorContext,
     input: IssueApprovalInput,
   ): Promise<ApprovalLifecycleRecord> {
-    assertActor(actor);
-    assertIdentifier(input.agentRunId, 'agent run ID');
-    assertToolName(input.toolName);
-    if (!isPlainRecord(input.parameters)) throw new Error('Approval parameters must be a plain JSON object.');
-
-    const policy = this.policyFor(input.toolName);
-    const ttlMs = input.ttlMs ?? MAX_APPROVAL_TTL_MS;
+    const safeActor = normalizeActor(actor);
+    const safeInput = normalizeIssueInput(input);
+    const policy = this.policyFor(safeInput.toolName);
+    const ttlMs = safeInput.ttlMs ?? MAX_APPROVAL_TTL_MS;
     if (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > MAX_APPROVAL_TTL_MS) {
       throw new Error('Approval expiry must be between 1 ms and 15 minutes.');
     }
 
-    const { parameters, parametersHash, serialized } = cloneParameters(input.parameters);
+    const { parameters, parametersHash, serialized } = cloneParameters(safeInput.parameters);
     // Keep a local reference to the validated clone; never re-read caller-owned objects.
     void parameters;
     const approvalId = `app_${randomUUID().replace(/-/g, '')}`;
@@ -300,17 +401,17 @@ export class ApprovalLedgerService {
           risk_tier, parameters_hash, idempotency_key, status, expires_at, created_at, updated_at
         )
         SELECT
-          ${approvalId}, ${actor.workspaceId}, ${input.agentRunId}, ${actor.userId},
-          ${input.toolName}, ${serialized}::jsonb, ${policy.riskTier}, ${parametersHash},
+          ${approvalId}, ${safeActor.workspaceId}, ${safeInput.agentRunId}, ${safeActor.userId},
+          ${safeInput.toolName}, ${serialized}::jsonb, ${policy.riskTier}, ${parametersHash},
           ${idempotencyKey}, 'pending', now() + (${ttlMs} * interval '1 millisecond'), now(), now()
-        WHERE ${membershipPredicate(actor, policy.requestRole)}
+        WHERE ${membershipPredicate(safeActor, policy.requestRole)}
         RETURNING id, workspace_id, requested_by, agent_run_id, tool_name, risk_tier,
                   parameters_hash, status, expires_at, created_at
       ), logged AS (
         INSERT INTO tool_approval_events (
           id, approval_id, workspace_id, actor_id, event_type, parameters_hash, metadata, created_at
         )
-        SELECT ${eventId}, i.id, i.workspace_id, ${actor.userId}, 'issued',
+        SELECT ${eventId}, i.id, i.workspace_id, ${safeActor.userId}, 'issued',
                i.parameters_hash, '{}'::jsonb, now()
         FROM inserted i
         RETURNING approval_id
@@ -334,37 +435,33 @@ export class ApprovalLedgerService {
     actor: ApprovalActorContext,
     input: ResolveApprovalInput,
   ): Promise<ApprovalLifecycleRecord | null> {
-    assertActor(actor);
-    assertApprovalId(input.approvalId);
-    assertToolName(input.toolName);
-    if (input.decision !== 'approved' && input.decision !== 'rejected') {
-      throw new Error('Invalid approval decision.');
-    }
-    const policy = this.policyFor(input.toolName);
+    const safeActor = normalizeActor(actor);
+    const safeInput = normalizeResolveInput(input);
+    const policy = this.policyFor(safeInput.toolName);
     const eventId = `taev_${randomUUID().replace(/-/g, '')}`;
 
     const rows = await this.executeRows(sql`
       WITH changed AS (
         UPDATE tool_approvals a
-        SET status = ${input.decision},
-            approved_by = CASE WHEN ${input.decision} = 'approved' THEN ${actor.userId} ELSE NULL END,
-            approved_at = CASE WHEN ${input.decision} = 'approved' THEN now() ELSE NULL END,
+        SET status = ${safeInput.decision},
+            approved_by = CASE WHEN ${safeInput.decision} = 'approved' THEN ${safeActor.userId} ELSE NULL END,
+            approved_at = CASE WHEN ${safeInput.decision} = 'approved' THEN now() ELSE NULL END,
             updated_at = now()
-        WHERE a.id = ${input.approvalId}
-          AND a.workspace_id = ${actor.workspaceId}
-          AND a.tool_name = ${input.toolName}
+        WHERE a.id = ${safeInput.approvalId}
+          AND a.workspace_id = ${safeActor.workspaceId}
+          AND a.tool_name = ${safeInput.toolName}
           AND a.risk_tier = ${policy.riskTier}
           AND a.status = 'pending'
           AND a.expires_at > now()
-          AND ${membershipPredicate(actor, policy.approvalRole)}
+          AND ${membershipPredicate(safeActor, policy.approvalRole)}
         RETURNING a.id, a.workspace_id, a.requested_by, a.agent_run_id, a.tool_name,
                   a.risk_tier, a.parameters_hash, a.status, a.expires_at, a.created_at
       ), logged AS (
         INSERT INTO tool_approval_events (
           id, approval_id, workspace_id, actor_id, event_type, parameters_hash, metadata, created_at
         )
-        SELECT ${eventId}, c.id, c.workspace_id, ${actor.userId}, ${input.decision},
-               c.parameters_hash, jsonb_build_object('decision', ${input.decision}), now()
+        SELECT ${eventId}, c.id, c.workspace_id, ${safeActor.userId}, ${safeInput.decision},
+               c.parameters_hash, jsonb_build_object('decision', ${safeInput.decision}), now()
         FROM changed c
         RETURNING approval_id
       )
@@ -375,7 +472,7 @@ export class ApprovalLedgerService {
     `);
 
     if (rows.length === 1) return lifecycleRecord(rows[0]!);
-    return this.expireIfDue(actor, input.approvalId, input.toolName, policy, policy.approvalRole);
+    return this.expireIfDue(safeActor, safeInput.approvalId, safeInput.toolName, policy, policy.approvalRole);
   }
 
   /**
@@ -388,23 +485,20 @@ export class ApprovalLedgerService {
     actor: ApprovalActorContext,
     input: ConsumeApprovalInput,
   ): Promise<ConsumedApproval | null> {
-    assertActor(actor);
-    assertApprovalId(input.approvalId);
-    assertToolName(input.toolName);
-    if (!isPlainRecord(input.parameters)) throw new Error('Approval parameters must be a plain JSON object.');
-
-    const policy = this.policyFor(input.toolName);
-    const { parametersHash } = cloneParameters(input.parameters);
+    const safeActor = normalizeActor(actor);
+    const safeInput = normalizeConsumeInput(input);
+    const policy = this.policyFor(safeInput.toolName);
+    const { parametersHash } = cloneParameters(safeInput.parameters);
     const eventId = `taev_${randomUUID().replace(/-/g, '')}`;
 
     const rows = await this.executeRows(sql`
       WITH consumed AS (
         UPDATE tool_approvals a
         SET status = 'consumed', consumed_at = now(), updated_at = now()
-        WHERE a.id = ${input.approvalId}
-          AND a.workspace_id = ${actor.workspaceId}
-          AND a.requested_by = ${actor.userId}
-          AND a.tool_name = ${input.toolName}
+        WHERE a.id = ${safeInput.approvalId}
+          AND a.workspace_id = ${safeActor.workspaceId}
+          AND a.requested_by = ${safeActor.userId}
+          AND a.tool_name = ${safeInput.toolName}
           AND a.risk_tier = ${policy.riskTier}
           AND a.parameters_hash = ${parametersHash}
           AND a.status = 'approved'
@@ -413,7 +507,7 @@ export class ApprovalLedgerService {
           AND a.consumed_at IS NULL
           AND a.approved_at < a.expires_at
           AND a.expires_at > now()
-          AND ${membershipPredicate(actor, policy.executeRole)}
+          AND ${membershipPredicate(safeActor, policy.executeRole)}
         RETURNING a.id, a.workspace_id, a.requested_by, a.agent_run_id, a.tool_name,
                   a.arguments, a.risk_tier, a.parameters_hash, a.idempotency_key,
                   a.status, a.expires_at, a.created_at, a.consumed_at
@@ -421,7 +515,7 @@ export class ApprovalLedgerService {
         INSERT INTO tool_approval_events (
           id, approval_id, workspace_id, actor_id, event_type, parameters_hash, metadata, created_at
         )
-        SELECT ${eventId}, c.id, c.workspace_id, ${actor.userId}, 'consumed',
+        SELECT ${eventId}, c.id, c.workspace_id, ${safeActor.userId}, 'consumed',
                c.parameters_hash, '{}'::jsonb, now()
         FROM consumed c
         RETURNING approval_id
@@ -434,7 +528,7 @@ export class ApprovalLedgerService {
     `);
 
     if (rows.length !== 1) {
-      await this.expireIfDue(actor, input.approvalId, input.toolName, policy, policy.executeRole);
+      await this.expireIfDue(safeActor, safeInput.approvalId, safeInput.toolName, policy, policy.executeRole);
       return null;
     }
 

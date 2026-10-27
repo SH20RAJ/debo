@@ -17,6 +17,8 @@
 
 Approval parameter canonicalization inherits the existing utility bounds: at most 256 KiB of aggregate UTF-8 JSON, 20,000 nodes and nesting depth 32. Read-only actions MUST NOT receive approval records or approval tokens. The persisted argument snapshot MUST be parsed from the descriptor-aware canonical JSON string; implementations MUST NOT re-serialize the caller-owned object with `JSON.stringify` after validation, because inherited serialization hooks must not execute.
 
+Public actor contexts and issue/resolve/consume request envelopes MUST also be validated and snapshotted through own data-property descriptors before field access. Proxy objects, accessor-backed fields, symbol properties and unexpected fields MUST be rejected without invoking getters or Proxy traps and before any database statement. Top-level parameter records MUST be rejected if proxied before prototype inspection.
+
 ## Lifecycle
 
 Allowed lifecycle states are `pending`, `approved`, `rejected`, `expired` and `consumed`.

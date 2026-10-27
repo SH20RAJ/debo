@@ -151,11 +151,12 @@ function canonicalizeJson(
     chargeCanonicalFragment('[', budget);
     const items: string[] = [];
     for (let index = 0; index < value.length; index += 1) {
-      if (!Object.prototype.hasOwnProperty.call(value, index)) {
-        throw new Error('Sparse arrays are not valid approval parameters');
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+        throw new Error('Accessor array elements are not valid approval parameters');
       }
       if (index > 0) chargeCanonicalFragment(',', budget);
-      items.push(canonicalizeJson(value[index], ancestors, budget, depth + 1));
+      items.push(canonicalizeJson(descriptor.value, ancestors, budget, depth + 1));
     }
     chargeCanonicalFragment(']', budget);
     ancestors.delete(value);

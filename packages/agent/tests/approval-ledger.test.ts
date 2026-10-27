@@ -98,6 +98,181 @@ describe('@debo/agent durable approval ledger primitives', () => {
     expect(fake.statements).toHaveLength(0);
   });
 
+  it(
+    'rejects proxied actors, request envelopes, and top-level parameter records before traps or SQL',
+    async () => {
+      let trapCalls = 0;
+      const trap = () => {
+        trapCalls += 1;
+        throw new Error('approval request proxy trap must not execute');
+      };
+      const proxied = <T extends object>(value: T): T =>
+        new Proxy(value, {
+          get: trap,
+          getPrototypeOf: trap,
+          ownKeys: trap,
+          getOwnPropertyDescriptor: trap,
+        });
+      const fake = dbWithRows([row()]);
+      const ledger = new ApprovalLedgerService(fake.db, policies);
+
+      await expect(
+        ledger.issueApproval(proxied({ ...actor }) as never, {
+          agentRunId: 'run_123',
+          toolName: 'delete_resource',
+          parameters,
+        }),
+      ).rejects.toThrow();
+      await expect(
+        ledger.issueApproval(
+          actor,
+          proxied({ agentRunId: 'run_123', toolName: 'delete_resource', parameters }) as never,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        ledger.issueApproval(actor, {
+          agentRunId: 'run_123',
+          toolName: 'delete_resource',
+          parameters: proxied({ resourceId: 'repo-123' }),
+        }),
+      ).rejects.toThrow();
+      await expect(
+        ledger.issueApproval(actor, {
+          agentRunId: 'run_123',
+          toolName: 'delete_resource',
+          parameters: { nested: proxied({ value: 'secret' }) },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        ledger.resolveApproval(
+          actor,
+          proxied({
+            approvalId: 'app_server_generated',
+            toolName: 'delete_resource',
+            decision: 'approved',
+          }) as never,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        ledger.consumeApprovedApproval(
+          actor,
+          proxied({ approvalId: 'app_server_generated', toolName: 'delete_resource', parameters }) as never,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        ledger.consumeApprovedApproval(actor, {
+          approvalId: 'app_server_generated',
+          toolName: 'delete_resource',
+          parameters: proxied({ resourceId: 'repo-123' }),
+        }),
+      ).rejects.toThrow();
+
+      expect(trapCalls).toBe(0);
+      expect(fake.statements).toHaveLength(0);
+    },
+  );
+
+  it(
+    'rejects accessor-backed actor and request fields without invoking getters or SQL',
+    async () => {
+      let getterCalls = 0;
+      const getter = () => {
+        getterCalls += 1;
+        return 'must-not-be-read';
+      };
+      const accessorActor = Object.defineProperty({ userId: actor.userId }, 'workspaceId', {
+        enumerable: true,
+        configurable: true,
+        get: getter,
+      });
+      const issueInput = Object.defineProperty({ toolName: 'delete_resource', parameters }, 'agentRunId', {
+        enumerable: true,
+        configurable: true,
+        get: getter,
+      });
+      const resolveInput = Object.defineProperty(
+        { approvalId: 'app_server_generated', toolName: 'delete_resource' },
+        'decision',
+        {
+          enumerable: true,
+          configurable: true,
+          get: getter,
+        },
+      );
+      const consumeInput = Object.defineProperty(
+        { approvalId: 'app_server_generated', toolName: 'delete_resource' },
+        'parameters',
+        {
+          enumerable: true,
+          configurable: true,
+          get: getter,
+        },
+      );
+      const nestedAccessor = Object.defineProperty({}, 'secret', {
+        enumerable: true,
+        configurable: true,
+        get: getter,
+      });
+      const accessorArray = new Array(1);
+      Object.defineProperty(accessorArray, 0, {
+        enumerable: true,
+        configurable: true,
+        get: getter,
+      });
+      const fake = dbWithRows([row()]);
+      const ledger = new ApprovalLedgerService(fake.db, policies);
+
+      await expect(
+        ledger.issueApproval(accessorActor as never, {
+          agentRunId: 'run_123',
+          toolName: 'delete_resource',
+          parameters,
+        }),
+      ).rejects.toThrow();
+      await expect(ledger.issueApproval(actor, issueInput as never)).rejects.toThrow();
+      await expect(ledger.resolveApproval(actor, resolveInput as never)).rejects.toThrow();
+      await expect(ledger.consumeApprovedApproval(actor, consumeInput as never)).rejects.toThrow();
+      await expect(
+        ledger.issueApproval(actor, {
+          agentRunId: 'run_123',
+          toolName: 'delete_resource',
+          parameters: { nested: nestedAccessor },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        ledger.issueApproval(actor, {
+          agentRunId: 'run_123',
+          toolName: 'delete_resource',
+          parameters: { values: accessorArray },
+        }),
+      ).rejects.toThrow();
+
+      expect(getterCalls).toBe(0);
+      expect(fake.statements).toHaveLength(0);
+    },
+  );
+
+  it('rejects unknown and symbol-bearing approval envelopes before database access', async () => {
+    const fake = dbWithRows([row()]);
+    const ledger = new ApprovalLedgerService(fake.db, policies);
+    const unknownField = {
+      agentRunId: 'run_123',
+      toolName: 'delete_resource',
+      parameters,
+      riskTier: 'read',
+    };
+    const symbolField = {
+      approvalId: 'app_server_generated',
+      toolName: 'delete_resource',
+      decision: 'approved',
+    };
+    Object.defineProperty(symbolField, Symbol('untrusted-policy'), { value: 'read' });
+
+    await expect(ledger.issueApproval(actor, unknownField as never)).rejects.toThrow();
+    await expect(ledger.resolveApproval(actor, symbolField as never)).rejects.toThrow();
+    expect(fake.statements).toHaveLength(0);
+  });
+
   it('does not invoke inherited toJSON hooks while snapshotting approval parameters', async () => {
     const previous = Object.getOwnPropertyDescriptor(Object.prototype, 'toJSON');
     let invoked = 0;
@@ -194,6 +369,16 @@ describe('@debo/agent durable approval ledger primitives', () => {
     expect(source).toContain('a.parameters_hash = ${parametersHash}');
     expect(source).toContain("a.status = 'approved'");
     expect(source).toContain('FROM workspace_members wm');
+    const publicMethods = source.slice(
+      source.indexOf('async issueApproval'),
+      source.indexOf('private async expireIfDue'),
+    );
+    expect(publicMethods).toContain('membershipPredicate(safeActor, policy.requestRole)');
+    expect(publicMethods).toContain('membershipPredicate(safeActor, policy.approvalRole)');
+    expect(publicMethods).toContain('membershipPredicate(safeActor, policy.executeRole)');
+    expect(publicMethods).not.toContain('membershipPredicate(actor,');
+    expect(publicMethods).not.toContain('actor.workspaceId');
+    expect(publicMethods).not.toContain('actor.userId');
     expect(source).not.toContain('.transaction(');
   });
 });

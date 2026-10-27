@@ -190,8 +190,20 @@ describe('ActionExecutor production safety', () => {
     const cyclicResult = await safeExecutor.execute(
       request({ toolName: 'lookup', parameters: cyclic }),
     );
+    const accessorArray = new Array(1);
+    Object.defineProperty(accessorArray, 0, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterCalls += 1;
+        return 'must-not-be-read';
+      },
+    });
+    const accessorArrayResult = await safeExecutor.execute(
+      request({ toolName: 'lookup', parameters: { values: accessorArray } }),
+    );
 
-    for (const result of [accessorResult, hookResult, oversizedResult, cyclicResult]) {
+    for (const result of [accessorResult, hookResult, oversizedResult, cyclicResult, accessorArrayResult]) {
       expect(result.success).toBe(false);
       expect(result.output).toBeNull();
     }

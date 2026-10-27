@@ -83,6 +83,22 @@ describe('approval token envelope hardening', () => {
     expect(trapCalls).toBe(0);
   });
 
+  it('rejects accessor-backed array elements without invoking their getters', () => {
+    let getterCalls = 0;
+    const values = new Array(1);
+    Object.defineProperty(values, 0, {
+      enumerable: true,
+      configurable: true,
+      get() {
+        getterCalls += 1;
+        return 'must-not-be-read';
+      },
+    });
+
+    expect(() => hashParameters({ values })).toThrow(/safe, acyclic JSON object/);
+    expect(getterCalls).toBe(0);
+  });
+
   it('bounds approval parameter hashing by UTF-8 bytes, depth, and node count', () => {
     expect(() => hashParameters({ body: 'x'.repeat(256 * 1024) })).toThrow(/safe, acyclic JSON object/);
     expect(() => hashParameters({ body: '💥'.repeat(70_000) })).toThrow(/safe, acyclic JSON object/);
