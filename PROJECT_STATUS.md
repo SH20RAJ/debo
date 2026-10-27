@@ -1,3 +1,17 @@
+## Current audit override — approval-boundary descriptor hardening (2026-10-27)
+
+- Live `main` was rechecked at base SHA [`5ff3bfa2a5192f46ea34b1e96f8776405ee8de77`](https://github.com/SH20RAJ/debo/commit/5ff3bfa2a5192f46ea34b1e96f8776405ee8de77). The cohesive implementation, adversarial regression tests, and normative contract/spec update are in [`52c1b4925dd41822248b1ae83e54a777592cff1a`](https://github.com/SH20RAJ/debo/commit/52c1b4925dd41822248b1ae83e54a777592cff1a), now on `main`.
+- Finding 1: `ApprovalLedgerService` dereferenced caller-provided actor context and issue/resolve/consume envelopes before safely validating their shape. Its local plain-record guard inspected prototypes without rejecting Proxy objects first, and SQL membership predicates could still receive the original actor object.
+- Finding 2: the shared approval-parameter canonicalizer read array elements through `value[index]`. An own enumerable accessor at an array index passed the existing array-shape checks and could execute its getter during validation, before authorization or database access.
+- Fix: public approval-ledger envelopes are now copied from own data-property descriptors; Proxy records, accessor-backed fields, symbol properties, and unexpected fields are rejected before policy lookup or SQL. All issue/resolve/consume membership predicates and lazy-expiry paths use the normalized actor snapshot. The recursive parameter canonicalizer now reads each array index through its own property descriptor and rejects accessor elements without evaluating them.
+- Regression coverage was added for proxied actors and envelopes, proxied top-level/nested parameters, request getters, nested object and array accessors, unknown/symbol envelope fields, and normalized-actor SQL source invariants. The approval token utility and action executor tests also cover accessor-backed array elements.
+- Verification evidence: 13 source assertions passed during patch review; a separate source-review pass found no further actionable findings after the array-descriptor fix. A standalone Node `v22.16.0` runtime probe confirmed that own-descriptor inspection detects array accessors without invoking getters and `util.types.isProxy` detects a Proxy before reflection. These are static assertions and a runtime semantics probe, **not executed repository tests**.
+- GitHub check-runs query for `52c1b4925dd41822248b1ae83e54a777592cff1a` returned **0 checks**; the commit-filtered workflow-run query returned **0 runs**. This is absence of CI evidence, not a pass.
+- Environment recheck: Node `v22.16.0`, Python `3.13.5`; Bun remains unavailable and local `git ls-remote` fails because GitHub DNS cannot resolve. Bun tests, Python tests, full typecheck, lint, production build, PostgreSQL integration, browser/security smoke tests, and deployment verification are **NOT RUN**.
+- No live database or external provider was contacted; nothing was deployed. **Production readiness remains NOT VERIFIED.**
+
+---
+
 ## Current audit override — OAuth consent-generation binding (2026-10-27)
 
 - Live `main` was rechecked at base SHA [`ce5a837166f268152a505c0e1bcb46ba6ae8ae78`](https://github.com/SH20RAJ/debo/commit/ce5a837166f268152a505c0e1bcb46ba6ae8ae78). The cohesive implementation, migration, regression-test and contract commit is [`8ac441b9adc56f3b2fa669b26410d0569b972b7a`](https://github.com/SH20RAJ/debo/commit/8ac441b9adc56f3b2fa669b26410d0569b972b7a); it is the direct child of that base.
