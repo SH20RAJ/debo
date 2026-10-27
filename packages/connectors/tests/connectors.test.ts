@@ -89,13 +89,48 @@ describe('@debo/connectors subsystem', () => {
       expect(result.data?.tool).toBe('get_issue');
     });
 
-    it('does not advertise high-risk tools while approval consumption is unavailable', async () => {
+    it('does not advertise non-read tools while approval consumption is unavailable', async () => {
       const github = new ComposioConnector('github', 'GitHub', 'developer');
       const tools = await github.listTools('con_test');
 
       expect(tools.map((tool) => tool.name)).toContain('get_issue');
       expect(tools.map((tool) => tool.name)).not.toContain('create_issue');
       expect(tools.map((tool) => tool.name)).not.toContain('delete_repo');
+    });
+
+    it('blocks and hides risk-tier-1 actions until approval consumption is wired', async () => {
+      let dispatchCalls = 0;
+      const connector = new ComposioConnector(
+        'custom',
+        'Custom',
+        'developer',
+        {
+          apiKey: 'test-composio-key',
+          fetchFn: async () => {
+            dispatchCalls += 1;
+            return new Response(JSON.stringify({ success: true }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          },
+        },
+        [{
+          name: 'low_risk_write',
+          description: 'A low-risk external mutation',
+          riskTier: 1,
+          inputSchema: { type: 'object' },
+        }],
+      );
+
+      const tools = await connector.listTools('con_test');
+      expect(tools.map((tool) => tool.name)).not.toContain('low_risk_write');
+      await expect(connector.executeAction({
+        context,
+        connectionId: 'con_test',
+        toolName: 'low_risk_write',
+        parameters: {},
+      })).rejects.toThrow(/server-owned approval consumption/);
+      expect(dispatchCalls).toBe(0);
     });
 
     it('fails closed without Composio credentials instead of returning synthetic success', async () => {

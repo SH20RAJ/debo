@@ -23,4 +23,4 @@ This document is a normative specification using RFC 2119 language.
 
 - Connector adapters MUST NOT return synthetic successful records or dry-run action results when provider credentials are absent. Missing configuration MUST fail closed before dispatch.
 - Provider requests MUST use HTTPS, a bounded timeout, and actual streamed-response size limits; malformed/non-JSON responses and inconsistent tenant markers MUST fail closed. Provider error bodies MUST NOT be exposed to callers.
-- High-risk actions MUST NOT be dispatched based only on the presence of `approvalId`. Until server-owned atomic approval consumption and idempotent action execution are wired, such actions MUST remain unavailable.
+- High-risk actions MUST NOT be dispatched based only on the presence of `approvalId`. All non-read actions (risk tiers 1–3) MUST remain unavailable until server-owned atomic approval consumption and idempotent action execution are wired.

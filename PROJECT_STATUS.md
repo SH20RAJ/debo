@@ -1,3 +1,15 @@
+## Post-commit review correction — all non-read connector actions fail closed (2026-10-27)
+
+- **Base `main` SHA reviewed:** [`835bbf8eb8fa875dfe1e556d774502755f5395fc`](https://github.com/SH20RAJ/debo/commit/835bbf8eb8fa875dfe1e556d774502755f5395fc); this correction is a direct child on `main`.
+- **Additional finding:** the initial connector hardening hid risk tiers 2/3 and blocked their execution, but risk tier 1 could still be advertised and dispatched without consuming a server-owned approval. The approval-ledger contract classifies every non-read action as approval-bearing, so leaving tier 1 executable would contradict the normative contract.
+- **Correction:** only risk-tier-0 tools are advertised; all risk tiers 1–3 fail closed until the durable approval ledger and idempotent executor are wired. Added a regression case proving a custom risk-tier-1 action is hidden and never dispatched.
+- **Verification:** source-level assertions only. Repository tests, typecheck, lint, build, Python tests, provider/database integration, browser/security smoke tests, and deployment checks remain **NOT RUN** because Bun/PostgreSQL/Docker are unavailable and local GitHub DNS resolution fails. The current commit will be reported with its exact SHA after ref verification.
+- **Implementation completion estimate:** **56–61%** (low-confidence source estimate; production integrations remain incomplete).
+- **Production readiness:** **0% verified (0/112 requirements verified)**; no checklist item is newly verified.
+- **Have all listed libraries been completely utilized? No.** Composio/Nango remain custom REST adapters; official SDKs and end-to-end production evidence are absent or unverified. No live provider/database was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — fail-closed connector provider boundary (2026-10-27)
 
 - **Live `main` reviewed before this change:** [`45a8e92ce602789004eb11f3a773d9e53ffbd46a`](https://github.com/SH20RAJ/debo/commit/45a8e92ce602789004eb11f3a773d9e53ffbd46a). The new implementation, regression tests, provider contract/spec updates, and audit record are prepared as one cohesive direct-child commit on `main`.

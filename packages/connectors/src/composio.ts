@@ -128,7 +128,7 @@ export class ComposioConnector implements ActionConnector {
   async listTools(_connectionId: string): Promise<ConnectorToolDefinition[]> {
     // Do not advertise actions that executeAction deliberately keeps unavailable
     // until a server-owned approval consumer and idempotent executor are wired.
-    return Array.from(this.tools.values()).filter((tool) => tool.riskTier < 2);
+    return Array.from(this.tools.values()).filter((tool) => tool.riskTier === 0);
   }
 
   async executeAction(params: ExecuteActionParams): Promise<ExecuteActionResult> {
@@ -142,8 +142,8 @@ export class ComposioConnector implements ActionConnector {
 
     // A caller-supplied ID string is not proof of a persisted, unexpired, one-time
     // approval. The durable ledger is not yet wired to this provider adapter, so
-    // every high-risk action stays disabled rather than accepting a forgeable marker.
-    if (tool.riskTier >= 2) {
+    // every non-read action stays disabled rather than accepting a forgeable marker.
+    if (tool.riskTier > 0) {
       if (!params.approvalId) {
         throw new ForbiddenError(
           `Action '${params.toolName}' requires server-owned approval consumption before execution`,
