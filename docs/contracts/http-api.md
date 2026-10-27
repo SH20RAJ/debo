@@ -213,3 +213,8 @@ API-key creation MUST recheck the canonical workspace plan and current owner/adm
 ## Better Auth API-key plugin routes
 
 The built-in Better Auth `/api/auth/api-key/*` HTTP route family is intentionally disabled at the web catch-all boundary and returns a generic HTTP 404 with `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. API-key lifecycle operations MUST use the Debo-owned workspace-scoped `/api/auth/api-keys` and `/api/auth/api-keys/:id` endpoints; clients MUST NOT call the plugin's default user-owned CRUD endpoints.
+
+
+## Better Auth catch-all path normalization
+
+The catch-all route MUST reject the built-in `/api/auth/api-key/*` family before calling Better Auth. Its path policy MUST detect nested percent-encoded aliases, reject encoded slash/backslash separators and malformed escapes, and fail closed when a path segment cannot be normalized within a bounded number of decoding passes. This prevents router-dependent decoding from bypassing the route boundary. The plural Debo-owned `/api/auth/api-keys` routes remain distinct and supported.

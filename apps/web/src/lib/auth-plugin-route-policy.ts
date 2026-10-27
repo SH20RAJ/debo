@@ -12,14 +12,37 @@ export function isDisabledBetterAuthApiKeyPluginRoute(requestUrl: string): boole
   }
 
   for (const rawSegment of pathname.split('/').filter(Boolean)) {
-    let segment: string;
-    try {
-      segment = decodeURIComponent(rawSegment).toLowerCase();
-    } catch {
-      // Malformed path encoding should not fall through to an auth handler.
-      return true;
+    let segment = rawSegment;
+    let stable = false;
+
+    // Framework and downstream routers may normalize encoded path segments at
+    // different layers. Decode to a stable representation so nested encoding
+    // cannot hide a disabled route from this boundary.
+    for (let pass = 0; pass < 8; pass += 1) {
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        // Malformed or ambiguously encoded paths must not reach auth dispatch.
+        return true;
+      }
+
+      const normalized = decoded.toLowerCase();
+      if (normalized === 'api-key') return true;
+
+      // Encoded separators can turn one inspected segment into multiple path
+      // segments downstream. Reject them rather than guessing router behavior.
+      if (decoded.includes('/') || decoded.includes('\\')) return true;
+
+      if (decoded === segment) {
+        stable = true;
+        break;
+      }
+      segment = decoded;
     }
-    if (segment === 'api-key') return true;
+
+    // Do not pass deeply nested encodings whose final path meaning is unclear.
+    if (!stable) return true;
   }
 
   return false;

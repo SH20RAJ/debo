@@ -167,3 +167,8 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - The built-in Better Auth API-key CRUD route family under `/api/auth/api-key/*` MUST NOT be exposed as a public HTTP management API. The catch-all route MUST return a generic HTTP 404 with private/no-store security headers before invoking the Better Auth handler.
 - API-key lifecycle operations MUST use Debo's workspace-scoped `/api/auth/api-keys` and `/api/auth/api-keys/:id` routes and `DeboApiKeyService`, which enforce canonical workspace role and quota policy. Session authentication or plugin-level user ownership alone is not sufficient for the workspace authorization contract.
 - Encoded path segments and malformed path encodings MUST NOT create a route around this containment boundary.
+
+
+## 8. Better Auth catch-all path canonicalization
+
+The web Better Auth catch-all MUST block the built-in `/api/auth/api-key/*` route family before invoking the plugin handler. Route containment MUST normalize percent-encoded path segments across nested encoding layers and MUST reject encoded path separators, malformed escapes, or encodings that do not reach a stable representation within a bounded number of decoding passes. A single decoding pass is insufficient: double-encoded aliases MUST NOT reach the plugin's user-owned CRUD handlers. Debo's workspace-scoped plural API-key routes remain the only supported key-management surface. Regression coverage MUST include nested encodings and encoded slash/backslash separators; repository tests must be executed before claiming the boundary is verified.

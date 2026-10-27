@@ -13,6 +13,12 @@ describe('Better Auth API-key plugin route containment', () => {
       '/api/auth/api-key/verify',
       '/api/auth/api-key/delete-all-expired-api-keys',
       '/api/auth/%61pi-key/create',
+      '/api/auth/%2561pi-key/create',
+      '/api/auth/%252561pi-key/create',
+      '/api/auth/%2Fapi-key/create',
+      '/api/auth/%252Fapi-key/create',
+      '/api/auth/%5Capi-key/create',
+      '/api/auth/%255Capi-key/create',
     ];
 
     for (const path of paths) {
