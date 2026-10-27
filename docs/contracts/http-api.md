@@ -136,7 +136,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 
 ### `GET/POST/DELETE /api/oauth/clients`
 
-- All methods require a canonical tenant context. Registration requires at least the `member` role; deletion requires the `admin` role.
+- All methods require a canonical tenant context. Listing requires at least the `member` role; `viewer` and `guest` are denied. Owners/admins may list all applications in the active workspace. Ordinary members may list only applications whose canonical `ownerUserId` matches their authenticated user ID, and the owner predicate MUST be enforced in the database query. Registration requires at least the `member` role; deletion requires the `admin` role.
 - `POST` MUST accept `application/json` only and MUST cap the actual streamed body at 16 KiB. `Content-Length` is only an early-rejection hint.
 - Registration MUST reject non-object bodies, unknown fields, invalid types, duplicate redirect URIs/scopes, unsupported scopes, and invalid or oversized values before database writes.
 - Client names are limited to 100 characters; descriptions to 500; URLs and each exact redirect URI to 2,048 characters; redirect URI count to 1–10. Redirect URIs MUST reject wildcards, credentials and fragments; HTTPS is required except for loopback HTTP development clients. Logo and website URLs MUST be HTTPS.

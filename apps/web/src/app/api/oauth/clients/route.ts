@@ -161,7 +161,7 @@ function safeClientService() {
 export async function GET(request: Request) {
   let tenantCtx;
   try {
-    tenantCtx = await resolveTenantContext(request);
+    tenantCtx = await resolveTenantContext(request, { requiredRole: 'member' });
   } catch (error) {
     return authFailure(error);
   }
@@ -172,7 +172,12 @@ export async function GET(request: Request) {
   }
 
   try {
-    const clients = await clientService.listClients(tenantCtx.workspaceId);
+    // OAuth applications are developer-owned. Workspace admins can audit all
+    // registrations; ordinary members can only enumerate their own clients.
+    const ownerUserId = tenantCtx.role === 'owner' || tenantCtx.role === 'admin'
+      ? undefined
+      : tenantCtx.userId;
+    const clients = await clientService.listClients(tenantCtx.workspaceId, ownerUserId);
     return privateJson({ clients: clients.map(safeClient) });
   } catch {
     return privateJson({ error: 'Unable to load OAuth clients' }, { status: 503 });

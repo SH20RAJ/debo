@@ -5,12 +5,16 @@ const state = {
   serviceAvailable: true,
   authStatus: 0,
   listFails: false,
+  role: 'owner' as 'owner' | 'admin' | 'member' | 'viewer' | 'guest',
+  userId: 'usr_test',
+  listCalls: [] as Array<{ workspaceId: string; ownerUserId?: string }>,
   registrations: [] as Array<Record<string, unknown>>,
   deletedClientIds: [] as string[],
 };
 
 const mockClientService = {
-  listClients: async (workspaceId: string) => {
+  listClients: async (workspaceId: string, ownerUserId?: string) => {
+    state.listCalls.push({ workspaceId, ownerUserId });
     if (state.listFails) throw new Error('database detail must not be returned');
     return [{
       id: 'client_test',
@@ -21,7 +25,7 @@ const mockClientService = {
       redirectUris: ['https://client.example/callback'],
       allowedScopes: ['openid', 'profile'],
       workspaceId,
-      ownerUserId: 'usr_test',
+      ownerUserId: ownerUserId ?? 'usr_test',
       isPublic: false,
       secretHash: 'never-return-this-hash',
       createdAt: new Date('2026-10-26T00:00:00.000Z'),
@@ -58,11 +62,18 @@ const mockClientService = {
 mock.module('@/lib/auth', () => ({
   ...actualAuth,
   getOAuthClientService: () => state.serviceAvailable ? mockClientService : null,
-  resolveTenantContext: async (_request: Request, _options?: unknown) => {
+  resolveTenantContext: async (
+    _request: Request,
+    options?: { requiredRole?: 'owner' | 'admin' | 'member' | 'viewer' | 'guest },
+  ) => {
     if (state.authStatus) {
       throw Object.assign(new Error('synthetic auth failure'), { statusCode: state.authStatus });
     }
-    return { workspaceId: 'wsp_test', userId: 'usr_test', role: 'owner' as const };
+    const hierarchy = { guest: 0, viewer: 0, member: 1, admin: 2, owner: 3 };
+    if (options?.requiredRole && hierarchy[state.role] < hierarchy[options.requiredRole]) {
+      throw Object.assign(new Error('insufficient role'), { statusCode: 403 });
+    }
+    return { workspaceId: 'wsp_test', userId: state.userId, role: state.role };
   },
 }));
 
@@ -76,6 +87,9 @@ function resetState() {
   state.serviceAvailable = true;
   state.authStatus = 0;
   state.listFails = false;
+  state.role = 'owner';
+  state.userId = 'usr_test';
+  state.listCalls.length = 0;
   state.registrations.length = 0;
   state.deletedClientIds.length = 0;
 }
@@ -116,6 +130,22 @@ describe('OAuth developer client registration boundary', () => {
     const payload = await response.json();
     expect(payload.clients).toHaveLength(1);
     expect(payload.clients[0].secretHash).toBeUndefined();
+  });
+
+  it('limits client listing to members and scopes ordinary members to their own apps', async () => {
+    state.role = 'member';
+    state.userId = 'usr_member';
+
+    const response = await GET(new Request('https://web.debo.life/api/oauth/clients'));
+    expect(response.status).toBe(200);
+    expect(state.listCalls).toEqual([{ workspaceId: 'wsp_test', ownerUserId: 'usr_member' }]);
+
+    state.role = 'viewer';
+    state.userId = 'usr_viewer';
+    state.listCalls.length = 0;
+    const denied = await GET(new Request('https://web.debo.life/api/oauth/clients'));
+    expect(denied.status).toBe(403);
+    expect(state.listCalls).toHaveLength(0);
   });
 
   it('returns a one-time client secret but never the stored secret hash', async () => {

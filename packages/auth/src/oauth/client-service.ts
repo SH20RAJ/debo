@@ -244,7 +244,19 @@ export class OAuthClientService {
 
   async listClients(
     workspaceId: string,
+    ownerUserId?: string,
   ): Promise<Omit<typeof oauthClients.$inferSelect, 'secretHash'>[]> {
+    if (!workspaceId.trim()) {
+      throw new OAuthClientRegistrationError('A canonical workspace is required to list OAuth clients');
+    }
+    if (ownerUserId !== undefined && !ownerUserId.trim()) {
+      throw new OAuthClientRegistrationError('A canonical owner is required when scoping OAuth clients');
+    }
+
+    const workspacePredicate = eq(oauthClients.workspaceId, workspaceId);
+    const visibilityPredicate = ownerUserId
+      ? and(workspacePredicate, eq(oauthClients.ownerUserId, ownerUserId))
+      : workspacePredicate;
     const clients = await this.db
       .select({
         id: oauthClients.id,
@@ -261,7 +273,7 @@ export class OAuthClientService {
         updatedAt: oauthClients.updatedAt,
       })
       .from(oauthClients)
-      .where(eq(oauthClients.workspaceId, workspaceId));
+      .where(visibilityPredicate);
 
     return clients;
   }

@@ -91,9 +91,9 @@ The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS conf
 - `GET /api/auth/oauth2/jwks`: Returns JSON Web Key Set.
 
 ### 5. Developer Application Management
-- `GET /api/oauth/clients`: Lists developer's registered OAuth applications.
-- `POST /api/oauth/clients`: Registers a new OAuth application and generates `client_id` and one-time `client_secret`.
-- `DELETE /api/oauth/clients/:id`: Deletes/revokes an OAuth application.
+- `GET /api/oauth/clients`: Requires member-or-higher access. Workspace owners/admins may audit all registered applications; ordinary members see only applications whose canonical `owner_user_id` matches their authenticated user ID. Viewers/guests are denied. Owner filtering MUST happen in the database query, not only in response mapping.
+- `POST /api/oauth/clients`: Registers an OAuth application for the authenticated developer in the active workspace and generates `client_id` plus a one-time `client_secret`.
+- `DELETE /api/oauth/clients?clientId=...`: Deletes/revokes an OAuth application and requires admin-or-higher access.
 
 
 ## UserInfo and authentication-time claim semantics

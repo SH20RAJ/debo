@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { oauthConsents, oauthTokens, workspaceMembers } from '@debo/db';
+import { oauthClients, oauthConsents, oauthTokens, workspaceMembers } from '@debo/db';
 import {
   base64UrlDecode,
   base64UrlEncode,
@@ -168,6 +168,33 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(insertedRecords[0].secretHash).toBeDefined();
       expect(insertedRecords[0].secretHash).not.toBe(res.clientSecret); // Never store plaintext!
       expect('secretHash' in res.client).toBe(false);
+    });
+
+    it('scopes developer client listings to workspace and optional canonical owner', async () => {
+      const dialect = new PgDialect();
+      const statements: Array<{ sql: string; params: unknown[] }> = [];
+      const mockDb: any = {
+        select: () => ({
+          from: () => ({
+            where: async (predicate: any) => {
+              statements.push(dialect.sqlToQuery(predicate));
+              return [];
+            },
+          }),
+        }),
+      };
+      const service = new OAuthClientService(mockDb);
+
+      await service.listClients('wsp_main', 'usr_member');
+      expect(statements[0]!.sql).toContain('"workspace_id" = $1');
+      expect(statements[0]!.sql).toContain('"owner_user_id" = $2');
+      expect(statements[0]!.params).toEqual(['wsp_main', 'usr_member']);
+
+      statements.length = 0;
+      await service.listClients('wsp_main');
+      expect(statements[0]!.sql).toContain('"workspace_id" = $1');
+      expect(statements[0]!.sql).not.toContain('"owner_user_id"');
+      expect(statements[0]!.params).toEqual(['wsp_main']);
     });
 
     it('rejects oversized and ambiguous client registrations before database access', async () => {
