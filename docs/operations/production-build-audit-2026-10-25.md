@@ -1,3 +1,14 @@
+## Current audit override — checkpoint snapshot Proxy-trap hardening (2026-10-27)
+
+- Live `main` was rechecked at base SHA [`250ff9dc1fd5ca96b4a391c9a34cc1948d8fb99e`](https://github.com/SH20RAJ/debo/commit/250ff9dc1fd5ca96b4a391c9a34cc1948d8fb99e) immediately before this change. The implementation, adversarial regression coverage, contract/spec updates, and audit record are intended as one direct-child commit on `main`; the resulting commit SHA is recorded in live Git history.
+- Finding: `canonicalizeCheckpointValue` reflected over checkpoint state without first rejecting Proxy objects or arrays. Calls such as `Object.getPrototypeOf`, `Object.keys`, `Object.getOwnPropertyNames`, and descriptor reads can invoke caller-controlled Proxy traps before a malformed snapshot is rejected.
+- Fix: use Node's non-trapping `util.types.isProxy` check at the start of every recursive serialization call, before shape checks or reflection. The existing strict JSON, byte/node/depth bounds, descriptor checks, identity validation, and production checkpoint gate remain unchanged.
+- Regression coverage added for proxied top-level state, nested record values, and nested arrays; each case asserts that no Proxy trap executes. The agent-state contract and normative security specification now explicitly require Proxy rejection before reflection.
+- Verification evidence: static source assertions confirm that the recursive Proxy guard precedes reflection and that adversarial regression cases and normative requirements are present. A standalone Node `v22.16.0` runtime probe confirmed that `util.types.isProxy` detects proxied objects and arrays without invoking traps. These checks are not repository tests. Python `3.13.5` is available; Bun is unavailable and local `git ls-remote` fails because DNS cannot resolve `github.com`. Repository tests, typecheck, lint, build, database integration, browser/security smoke tests, and deployment checks are **NOT RUN**. The pre-change head has zero GitHub check runs, zero commit statuses, and zero associated workflow runs; this is absence of verification, not a pass.
+- No live database or external provider was contacted; nothing was deployed. The native LangGraph saver remains unverified and production readiness remains **NOT VERIFIED**.
+
+---
+
 ## Current audit override — MCP source-wrapper delimiter breakout hardening (2026-10-27)
 
 - Live `main` was rechecked immediately before this patch at base SHA [`3163b7f41942d116eb982879f8badcb11d63cc7f`](https://github.com/SH20RAJ/debo/commit/3163b7f41942d116eb982879f8badcb11d63cc7f). The implementation, regression test, normative contract/spec changes, and audit record are included together in one cohesive mainline commit directly after that base.

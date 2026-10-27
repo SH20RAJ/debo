@@ -1,3 +1,4 @@
+import { types as utilTypes } from 'node:util';
 import {
   DeboError,
   ForbiddenError,
@@ -86,6 +87,12 @@ function canonicalizeCheckpointValue(
   budget: CheckpointSerializationBudget,
   depth = 0,
 ): string {
+  // util.types.isProxy does not invoke user-defined traps. Reject proxies before
+  // Array.isArray or any reflective operation can execute attacker-controlled code.
+  if (utilTypes.isProxy(value)) {
+    throw new ValidationError('Agent checkpoint state must not contain Proxy values.');
+  }
+
   budget.nodes += 1;
   if (budget.nodes > MAX_CHECKPOINT_STATE_NODES || depth > MAX_CHECKPOINT_STATE_DEPTH) {
     throw new ValidationError('Agent checkpoint state exceeds the complexity limit.');

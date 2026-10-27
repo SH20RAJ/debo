@@ -48,6 +48,7 @@ export type AskDeboStateType = typeof AskDeboAnnotation.State;
 ## 2. Checkpoint persistence and identity requirements
 
 - Every checkpoint MUST bind canonical `workspaceId`, `userId`, and `threadId`; reads and writes MUST verify all three and validate identity fields inside the serialized state.
+- Snapshot serialization MUST reject Proxy objects and arrays using non-trapping proxy detection before reflection; no Proxy trap may execute during checkpoint validation.
 - `MemoryCheckpointer` is an ephemeral development/test adapter only. Every production graph entry point MUST reject construction with HTTP 503 until a verified Neon-backed LangGraph saver exists.
 - The `durability: "durable"` marker is not proof of persistence or authorization. The shared resolver rejects all production adapters until the repository contains a specifically implemented and verified production saver.
 - Both `DeboAgentGraph` and `DeboSupervisorGraph` MUST use the shared resolver; no graph may bypass the production gate by directly constructing `MemoryCheckpointer`.

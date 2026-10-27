@@ -77,7 +77,50 @@ describe('MemoryCheckpointer snapshot serialization', () => {
     expect(calls).toBe(0);
   });
 
-  it('rejects payloads above the byte budget and still saves ordinary states', async () => {
+  it('rejects proxied state, nested records, and arrays before invoking any proxy trap', async () => {
+    let trapCalls = 0;
+    const trap = () => {
+      trapCalls += 1;
+      throw new Error('checkpoint proxy trap must not execute');
+    };
+    const proxyHandler: ProxyHandler<object> = {
+      get: trap,
+      getPrototypeOf: trap,
+      ownKeys: trap,
+      getOwnPropertyDescriptor: trap,
+    };
+    const checkpointer = new MemoryCheckpointer();
+
+    const topLevel = createInitialAgentState({
+      workspaceId: 'wsp_test',
+      userId: 'usr_test',
+      query: 'safe',
+    });
+    await expect(checkpointer.save(new Proxy(topLevel, proxyHandler) as never))
+      .rejects.toThrow(/Proxy values/);
+
+    const nestedRecord = createInitialAgentState({
+      workspaceId: 'wsp_test',
+      userId: 'usr_test',
+      query: 'safe',
+    });
+    nestedRecord.retrievedChunks = [
+      new Proxy({ id: 'chunk_test', content: 'untrusted' }, proxyHandler),
+    ];
+    await expect(checkpointer.save(nestedRecord)).rejects.toThrow(/Proxy values/);
+
+    const nestedArray = createInitialAgentState({
+      workspaceId: 'wsp_test',
+      userId: 'usr_test',
+      query: 'safe',
+    });
+    nestedArray.plan = new Proxy(['safe'], proxyHandler);
+    await expect(checkpointer.save(nestedArray)).rejects.toThrow(/Proxy values/);
+
+    expect(trapCalls).toBe(0);
+  });
+
+  it('rejects payloads above the byte budget and still saves ordinary states', async () =>
     const checkpointer = new MemoryCheckpointer();
     const tooLarge = createInitialAgentState({
       workspaceId: 'wsp_test',
