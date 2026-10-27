@@ -639,7 +639,9 @@ describe('@debo/auth engine', () => {
         }),
         update: () => ({
           set: () => ({
-            where: () => [],
+            where: () => ({
+              returning: async () => [{ id: 'key_mw' }],
+            }),
           }),
         }),
       };

@@ -159,6 +159,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Creation accepts only name, scopes and expiresInDays. Updates accept only name, enabled and scopes, and require at least one field. Rotation accepts only expiresInDays; an absent body or empty JSON object preserves the existing absolute expiry. Disabled or expired keys MUST NOT be reactivated by rotation.
 - Creation and rotation may return the new plaintext key once. Listing, updating and revoking MUST NOT return plaintext key material. Internal service/database errors MUST NOT be exposed in response bodies.
 - Rotation MUST perform deletion of the active key and insertion of its replacement in one atomic SQL statement (or an equivalent proven transaction); if insertion fails, the old key MUST remain valid. The statement MUST recheck current admin/owner membership, workspace plan and active-key quota.
+- Per-key request counting and rate-limit admission MUST be performed by one atomic conditional database update that rechecks enabled state, expiry, current workspace membership, and the active-window counter; a read/compute/write sequence MUST NOT be used.
 - If expiresInDays is omitted, rotation MUST preserve the key's existing absolute expiry; it MUST NOT silently convert an expiring key into a non-expiring key. Explicit expiry MUST be an integer from 1 through 3650 days.
 
 ## 9. First-party API-key resource scopes

@@ -5,7 +5,7 @@ import {
   UnauthorizedError,
 } from '@debo/types';
 import type { TenantContext, TenantRole } from '@debo/types';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { apiKeys, workspaceMembers, workspaces } from '@debo/db';
 import { sha256Hex } from './hash';
@@ -644,70 +644,131 @@ export class DeboApiKeyService {
     }
 
     const keyHash = await sha256Hex(rawKey);
-
     const [keyRecord] = await this.db
       .select()
       .from(apiKeys)
       .where(eq(apiKeys.key, keyHash))
       .limit(1);
 
-    if (!keyRecord) {
-      throw new UnauthorizedError('Invalid API key');
-    }
-
-    if (!keyRecord.enabled) {
-      throw new UnauthorizedError('API key has been revoked');
-    }
-
-    if (keyRecord.expiresAt && keyRecord.expiresAt.getTime() < Date.now()) {
+    if (!keyRecord) throw new UnauthorizedError('Invalid API key');
+    if (!keyRecord.enabled) throw new UnauthorizedError('API key has been revoked');
+    if (keyRecord.expiresAt && keyRecord.expiresAt.getTime() <= Date.now()) {
       throw new UnauthorizedError('API key has expired');
     }
 
     const scopes = normalizeStoredApiKeyScopes(keyRecord.scopes);
-    if (scopes === null) {
-      throw new ForbiddenError('API key has invalid scope metadata');
-    }
+    if (scopes === null) throw new ForbiddenError('API key has invalid scope metadata');
     if (requiredScope && !apiKeyScopeAllows(scopes, requiredScope)) {
       throw new ForbiddenError(
         `API key missing required scope '${requiredScope}'. Granted: [${scopes.join(', ')}]`,
       );
     }
 
-    // Rate limiting check
     const now = new Date();
     const windowStart = new Date(now.getTime() - keyRecord.rateLimitTimeWindow);
+    const windowExpired = !keyRecord.lastRequest || keyRecord.lastRequest < windowStart;
+    const nextRequestCount = windowExpired ? 1 : keyRecord.requestCount + 1;
 
-    let nextRequestCount = keyRecord.requestCount + 1;
-    if (keyRecord.lastRequest && keyRecord.lastRequest < windowStart) {
-      nextRequestCount = 1; // Reset counter for new window
-    }
-
+    // Fast rejection avoids a write for an already-exhausted key. This read is
+    // advisory only: the conditional UPDATE below is authoritative under concurrency.
     if (keyRecord.rateLimitEnabled && nextRequestCount > keyRecord.rateLimitMax) {
       throw new RateLimitError(
         `API key rate limit exceeded (${keyRecord.rateLimitMax} requests per minute)`,
       );
     }
 
-    // Update request count and lastUsedAt
-    await this.db
+    // Reserve the request atomically. A read/compute/write counter lets parallel
+    // requests all observe the same count and exceed the configured quota. The
+    // UPDATE predicate rechecks active status, expiry, membership and quota in SQL.
+    const [updated] = await this.db
       .update(apiKeys)
       .set({
-        requestCount: nextRequestCount,
+        requestCount: sql<number>`CASE
+          WHEN ${apiKeys.lastRequest} IS NULL OR ${apiKeys.lastRequest} < ${windowStart} THEN 1
+          ELSE ${apiKeys.requestCount} + 1
+        END`,
         lastRequest: now,
         lastUsedAt: now,
       })
-      .where(eq(apiKeys.id, keyRecord.id));
+      .where(and(
+        eq(apiKeys.id, keyRecord.id),
+        eq(apiKeys.enabled, true),
+        or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now)),
+        sql`EXISTS (
+          SELECT 1
+          FROM ${workspaceMembers}
+          WHERE ${workspaceMembers.workspaceId} = ${apiKeys.workspaceId}
+            AND ${workspaceMembers.userId} = ${apiKeys.referenceId}
+        )`,
+        or(
+          eq(apiKeys.rateLimitEnabled, false),
+          isNull(apiKeys.lastRequest),
+          lt(apiKeys.lastRequest, windowStart),
+          sql`${apiKeys.requestCount} < ${apiKeys.rateLimitMax}`,
+        ),
+      ))
+      .returning({ id: apiKeys.id });
 
-    // Verify user is still an active member of the workspace
+    if (!updated) {
+      // A concurrent request may have consumed the last slot. Re-read canonical
+      // state only to classify the denial; never retry an unbounded increment.
+      const [current] = await this.db
+        .select({
+          enabled: apiKeys.enabled,
+          expiresAt: apiKeys.expiresAt,
+          rateLimitEnabled: apiKeys.rateLimitEnabled,
+          rateLimitMax: apiKeys.rateLimitMax,
+          rateLimitTimeWindow: apiKeys.rateLimitTimeWindow,
+          requestCount: apiKeys.requestCount,
+          lastRequest: apiKeys.lastRequest,
+        })
+        .from(apiKeys)
+        .where(eq(apiKeys.id, keyRecord.id))
+        .limit(1);
+
+      if (!current || !current.enabled || (current.expiresAt && current.expiresAt.getTime() <= now.getTime())) {
+        throw new UnauthorizedError('API key is no longer valid');
+      }
+
+      const [currentMember] = await this.db
+        .select()
+        .from(workspaceMembers)
+        .where(and(
+          eq(workspaceMembers.workspaceId, keyRecord.workspaceId),
+          eq(workspaceMembers.userId, keyRecord.referenceId),
+        ))
+        .limit(1);
+
+      if (!currentMember) {
+        throw new ForbiddenError(
+          `User '${keyRecord.referenceId}' is no longer a member of workspace '${keyRecord.workspaceId}'`,
+        );
+      }
+
+      const currentWindowStart = new Date(now.getTime() - current.rateLimitTimeWindow);
+      if (
+        current.rateLimitEnabled &&
+        current.lastRequest &&
+        current.lastRequest >= currentWindowStart &&
+        current.requestCount >= current.rateLimitMax
+      ) {
+        throw new RateLimitError(
+          `API key rate limit exceeded (${current.rateLimitMax} requests per minute)`,
+        );
+      }
+
+      throw new Error('API key state changed during request admission; retry authentication.');
+    }
+
+    // Re-read the canonical role after the atomic admission update. The EXISTS
+    // predicate also prevents admission if membership was already revoked.
     const [member] = await this.db
       .select()
       .from(workspaceMembers)
-      .where(
-        and(
-          eq(workspaceMembers.workspaceId, keyRecord.workspaceId),
-          eq(workspaceMembers.userId, keyRecord.referenceId),
-        ),
-      )
+      .where(and(
+        eq(workspaceMembers.workspaceId, keyRecord.workspaceId),
+        eq(workspaceMembers.userId, keyRecord.referenceId),
+      ))
       .limit(1);
 
     if (!member) {

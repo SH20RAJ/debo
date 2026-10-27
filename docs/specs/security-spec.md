@@ -146,3 +146,10 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Every OAuth access/refresh token record MUST be bound to the exact consent row ID that authorized it. The database foreign key MUST use `ON DELETE SET NULL`; verification and refresh MUST reject a null or mismatched consent ID even when a later consent grants identical scopes.
 - Consent revocation MUST invalidate the old consent generation. Re-granting consent MUST NOT reactivate tokens from a prior generation. Migration MUST bind legacy tokens only when a matching consent exists and revoke unbound legacy rows.
 - Token insertion MUST retain a database-enforced foreign-key relationship to the consent row so a concurrent revocation cannot leave a token that can become valid after re-consent.
+
+
+## API-key rate-limit atomicity
+
+- Per-key request admission MUST use one atomic conditional database update to increment/reset the request counter and check the current window. A read/compute/write sequence is not sufficient because concurrent requests can all observe the same count and exceed the configured quota.
+- The conditional update MUST recheck key identity, enabled state, expiry, current workspace membership, and the active-window counter condition. If no row is updated, the request MUST fail closed; stale preflight state MUST NOT be used to admit the request.
+- A follow-up read may classify a failed reservation as revoked/expired, removed membership, or rate-limit exhaustion, but MUST NOT retry an unbounded counter update.
