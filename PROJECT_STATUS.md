@@ -1,3 +1,19 @@
+## Current audit override — atomic first-party API-key rate limiting (2026-10-27)
+
+- **Main ref reviewed at start of this round:** [`6de51618167be288fa41baf7b37d5db43705cc65`](https://github.com/SH20RAJ/debo/commit/6de51618167be288fa41baf7b37d5db43705cc65).
+- **Implementation commit pushed directly to main:** [`3e3f6aa974a265a112a8d583aabdde35afd442f0`](https://github.com/SH20RAJ/debo/commit/3e3f6aa974a265a112a8d583aabdde35afd442f0). The live ref was re-fetched after push and matched this implementation SHA before this documentation-only follow-up.
+- **Finding:** `DeboApiKeyService.verifyApiKey()` used a read/compute/write counter. Parallel requests could read the same `requestCount`, each pass the quota check, and overwrite the same next count, admitting more requests than the configured per-key rate limit. The previous update also did not atomically recheck key enablement, expiry, or current workspace membership.
+- **Fix:** per-request admission now uses a single conditional Drizzle/PostgreSQL `UPDATE ... RETURNING` that increments or resets the counter with a SQL `CASE` expression and rechecks key ID, enabled state, expiry, current membership via `EXISTS`, and the active-window quota. A failed reservation re-reads current key/membership state only to classify the denial and fails closed otherwise. The canonical membership role is re-read after successful reservation. The normative security spec and HTTP API contract now prohibit non-atomic read/compute/write rate-limit admission.
+- **Regression coverage authored:** `packages/auth/tests/api-key-rate-limit-atomicity.test.ts` inspects the generated conditional SQL and models a concurrent request consuming the final quota slot. The existing middleware mock was adjusted for the new `UPDATE ... RETURNING` path. These tests were authored but **NOT EXECUTED**.
+- **Implementation completion estimate:** **56–61%** (unchanged; source correctness improved, but no end-to-end subsystem became production-complete).
+- **Production readiness:** **0% verified (0/112 checklist requirements verified)**. This is the verification score, not a claim that no code exists.
+- **Have all listed libraries been completely utilized? No.** Drizzle is used to construct the atomic update, but this code path has not been tested against PostgreSQL. Existing planned-but-absent or unverified integrations remain: official MCP TypeScript SDK v2, Composio/Nango SDKs, Supermemory SDK, OpenUI Lang/CopilotKit/assistant-ui, and direct OpenTelemetry/LangSmith/Sentry instrumentation. The previously identified Better Auth schema/migration mismatch remains unresolved.
+- **Verification evidence:** pre-commit source assertions passed for the SQL counter expression, quota/membership/status predicates, removal of the old read-modify-write sequence, regression-test presence, and contract alignment. The post-push live diff was inspected. These assertions are not repository test results.
+- **Environment and gates:** Node `v22.16.0`, Python `3.13.5`; Bun, PostgreSQL tooling, and Docker unavailable. Local `git ls-remote` fails because DNS cannot resolve `github.com`. Repository tests, typecheck, lint, build, Python tests, PostgreSQL integration, browser/security smoke tests, and deployment checks are **NOT RUN**. GitHub reported zero check runs, zero workflow runs, and zero status entries for the implementation commit (combined status `pending`); CI success is not established.
+- No live database/provider was contacted; nothing was deployed. Production readiness remains **NOT VERIFIED**.
+
+---
+
 ## Post-commit review correction — all non-read connector actions fail closed (2026-10-27)
 
 - **Base `main` SHA reviewed:** [`835bbf8eb8fa875dfe1e556d774502755f5395fc`](https://github.com/SH20RAJ/debo/commit/835bbf8eb8fa875dfe1e556d774502755f5395fc); this correction is a direct child on `main`.
