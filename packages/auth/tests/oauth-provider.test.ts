@@ -173,25 +173,31 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
     it('scopes developer client listings to workspace and optional canonical owner', async () => {
       const dialect = new PgDialect();
       const statements: Array<{ sql: string; params: unknown[] }> = [];
+      const selectedTables: unknown[] = [];
       const mockDb: any = {
         select: () => ({
-          from: () => ({
-            where: async (predicate: any) => {
-              statements.push(dialect.sqlToQuery(predicate));
-              return [];
-            },
-          }),
+          from: (table: unknown) => {
+            selectedTables.push(table);
+            return {
+              where: async (predicate: any) => {
+                statements.push(dialect.sqlToQuery(predicate));
+                return [];
+              },
+            };
+          },
         }),
       };
       const service = new OAuthClientService(mockDb);
 
       await service.listClients('wsp_main', 'usr_member');
+      expect(selectedTables[0]).toBe(oauthClients);
       expect(statements[0]!.sql).toContain('"workspace_id" = $1');
       expect(statements[0]!.sql).toContain('"owner_user_id" = $2');
       expect(statements[0]!.params).toEqual(['wsp_main', 'usr_member']);
 
       statements.length = 0;
       await service.listClients('wsp_main');
+      expect(selectedTables[1]).toBe(oauthClients);
       expect(statements[0]!.sql).toContain('"workspace_id" = $1');
       expect(statements[0]!.sql).not.toContain('"owner_user_id"');
       expect(statements[0]!.params).toEqual(['wsp_main']);
