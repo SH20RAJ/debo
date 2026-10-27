@@ -4,7 +4,30 @@ import type { TenantContext } from '@debo/types';
 import { ComposioConnector } from '../src/composio';
 import { decryptCredential, encryptCredential } from '../src/crypto';
 import { NangoConnector } from '../src/nango';
+import { MAX_CONNECTOR_RESPONSE_BYTES } from '../src/http';
+import type { ConnectorCategory } from '../src/types';
 import { ConnectorRegistry } from '../src/registry';
+
+function createTestComposioConnector(
+  slug: string,
+  displayName: string,
+  category: ConnectorCategory,
+): ComposioConnector {
+  return new ComposioConnector(slug, displayName, category, {
+    apiKey: 'test-composio-key',
+    fetchFn: async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        executed: true,
+        tool: body.action,
+        connectionId: body.connectedAccountId,
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  });
+}
 
 describe('@debo/connectors subsystem', () => {
   const secretKey = 'a-very-secret-encryption-key-32b!'; // 32 bytes
@@ -44,8 +67,8 @@ describe('@debo/connectors subsystem', () => {
       role: 'member',
     };
 
-    it('allows low-risk (tier 0) actions without human approval', async () => {
-      const github = new ComposioConnector('github', 'GitHub', 'developer');
+    it('dispatches low-risk actions through the configured provider adapter', async () => {
+      const github = createTestComposioConnector('github', 'GitHub', 'developer');
       const registry = new ConnectorRegistry();
       registry.registerActionConnector(github);
 
@@ -66,8 +89,46 @@ describe('@debo/connectors subsystem', () => {
       expect(result.data?.tool).toBe('get_issue');
     });
 
-    it('enforces Non-LLM Authority: blocks high-risk (tier 2/3) actions without approvalId', async () => {
+    it('does not advertise high-risk tools while approval consumption is unavailable', async () => {
       const github = new ComposioConnector('github', 'GitHub', 'developer');
+      const tools = await github.listTools('con_test');
+
+      expect(tools.map((tool) => tool.name)).toContain('get_issue');
+      expect(tools.map((tool) => tool.name)).not.toContain('create_issue');
+      expect(tools.map((tool) => tool.name)).not.toContain('delete_repo');
+    });
+
+    it('fails closed without Composio credentials instead of returning synthetic success', async () => {
+      let fetchCalls = 0;
+      const github = new ComposioConnector('github', 'GitHub', 'developer', {
+        apiKey: '',
+        fetchFn: async () => {
+          fetchCalls += 1;
+          throw new Error('Fetch must not run without credentials');
+        },
+      });
+
+      await expect(github.executeAction({
+        context,
+        connectionId: 'con_test',
+        toolName: 'get_issue',
+        parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 1 },
+      })).rejects.toThrow(/not configured/);
+      expect(fetchCalls).toBe(0);
+    });
+
+    it('never treats an approvalId string as proof of approval or dispatches high-risk actions', async () => {
+      let dispatchCalls = 0;
+      const github = new ComposioConnector('github', 'GitHub', 'developer', {
+        apiKey: 'test-composio-key',
+        fetchFn: async () => {
+          dispatchCalls += 1;
+          return new Response(JSON.stringify({ success: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        },
+      });
       const registry = new ConnectorRegistry();
       registry.registerActionConnector(github);
 
@@ -76,27 +137,22 @@ describe('@debo/connectors subsystem', () => {
         externalAccountId: 'acc_ext_github_123',
       });
 
-      // Tier 2: create_issue without approvalId must throw ForbiddenError
-      await expect(
-        registry.executeAction({
-          context,
-          connectionId: conn.id,
-          toolName: 'create_issue',
-          parameters: { owner: 'SH20RAJ', repo: 'debo', title: 'Bug' },
-        }),
-      ).rejects.toThrow(ForbiddenError);
-
-      // Tier 2: with valid approvalId must succeed
-      const approvedResult = await registry.executeAction({
+      await expect(registry.executeAction({
         context,
         connectionId: conn.id,
         toolName: 'create_issue',
         parameters: { owner: 'SH20RAJ', repo: 'debo', title: 'Bug' },
-        approvalId: 'appr_998877',
-      });
+      })).rejects.toThrow(/server-owned approval consumption/);
 
-      expect(approvedResult.success).toBe(true);
-      expect(approvedResult.data?.approvalId).toBe('appr_998877');
+      await expect(registry.executeAction({
+        context,
+        connectionId: conn.id,
+        toolName: 'create_issue',
+        parameters: { owner: 'SH20RAJ', repo: 'debo', title: 'Bug' },
+        approvalId: 'app_forged_marker',
+      })).rejects.toThrow(/idempotent executor are wired/);
+
+      expect(dispatchCalls).toBe(0);
     });
 
     it('strictly isolates connections between workspaces', async () => {
@@ -165,6 +221,46 @@ describe('@debo/connectors subsystem', () => {
       expect(res.data?.data?.issue_id).toBe(101);
     });
 
+    it('rejects malformed Composio success bodies instead of returning success', async () => {
+      const connector = new ComposioConnector('github', 'GitHub', 'developer', {
+        apiKey: 'test-composio-key',
+        fetchFn: async () => new Response('{', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      });
+
+      await expect(connector.executeAction({
+        context,
+        connectionId: 'con_test',
+        toolName: 'get_issue',
+        parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 1 },
+      })).rejects.toThrow(/invalid JSON/);
+    });
+
+    it('does not convert a provider-level unsuccessful response into success', async () => {
+      const connector = new ComposioConnector('github', 'GitHub', 'developer', {
+        apiKey: 'test-composio-key',
+        fetchFn: async () => new Response(JSON.stringify({
+          successful: false,
+          error: 'provider-private-detail',
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      });
+
+      const result = await connector.executeAction({
+        context,
+        connectionId: 'con_test',
+        toolName: 'get_issue',
+        parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 1 },
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.errorMessage).not.toContain('provider-private-detail');
+    });
+
     it('rejects execution on disconnected/revoked connections', async () => {
       const cal = new ComposioConnector('google-calendar', 'Google Calendar', 'productivity');
       const registry = new ConnectorRegistry();
@@ -191,17 +287,24 @@ describe('@debo/connectors subsystem', () => {
   });
 
   describe('Nango Sync Connectors', () => {
-    it('performs incremental synchronization using sync provider', async () => {
-      const nango = new NangoConnector('slack', 'Slack');
+    it('fails closed without Nango credentials instead of fabricating records', async () => {
+      let fetchCalls = 0;
+      const nango = new NangoConnector('slack', 'Slack', {
+        secretKey: '',
+        fetchFn: async () => {
+          fetchCalls += 1;
+          throw new Error('Fetch must not run without credentials');
+        },
+      });
       const context: TenantContext = {
         workspaceId: 'ws_alpha',
         userId: 'usr_alice',
         role: 'member',
       };
 
-      const syncResult = await nango.sync(context, 'con_slack_123', 'messages');
-      expect(syncResult.recordsFetched).toBeGreaterThan(0);
-      expect(syncResult.data[0]?.workspaceId).toBe('ws_alpha');
+      await expect(nango.sync(context, 'con_slack_123', 'messages'))
+        .rejects.toThrow(/NANGO_SECRET_KEY/);
+      expect(fetchCalls).toBe(0);
     });
 
     it('dispatches real HTTP requests to Nango API when secretKey is provided', async () => {
@@ -246,6 +349,74 @@ describe('@debo/connectors subsystem', () => {
       expect(res.nextCursor).toBe('cur_next_page');
       expect(res.data[0]?.workspaceId).toBe('ws_prod');
     });
+
+
+    it('rejects malformed Nango JSON rather than reporting an empty successful sync', async () => {
+      const nango = new NangoConnector('slack', 'Slack', {
+        secretKey: 'test-nango-key',
+        fetchFn: async () => new Response('{', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      });
+      const context: TenantContext = { workspaceId: 'ws_alpha', userId: 'usr_alice', role: 'member' };
+
+      await expect(nango.sync(context, 'con_slack_123', 'messages'))
+        .rejects.toThrow(/invalid JSON/);
+    });
+
+    it('rejects Nango records carrying a foreign workspace marker', async () => {
+      const nango = new NangoConnector('slack', 'Slack', {
+        secretKey: 'test-nango-key',
+        fetchFn: async () => new Response(JSON.stringify({
+          records: [{ id: 'msg_foreign', workspaceId: 'ws_bravo' }],
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      });
+      const context: TenantContext = { workspaceId: 'ws_alpha', userId: 'usr_alice', role: 'member' };
+
+      await expect(nango.sync(context, 'con_slack_123', 'messages'))
+        .rejects.toThrow(/inconsistent workspace metadata/);
+    });
+
+    it('enforces the Nango response limit from declared and streamed bytes', async () => {
+      const nango = new NangoConnector('slack', 'Slack', {
+        secretKey: 'test-nango-key',
+        fetchFn: async () => new Response(new Uint8Array(MAX_CONNECTOR_RESPONSE_BYTES + 1), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': String(MAX_CONNECTOR_RESPONSE_BYTES + 1),
+          },
+        }),
+      });
+      const context: TenantContext = { workspaceId: 'ws_alpha', userId: 'usr_alice', role: 'member' };
+
+      await expect(nango.sync(context, 'con_slack_123', 'messages'))
+        .rejects.toThrow(/exceeded the 2 MiB limit/);
+    });
+
+    it('enforces the Nango streamed-byte limit when Content-Length is absent', async () => {
+      const nango = new NangoConnector('slack', 'Slack', {
+        secretKey: 'test-nango-key',
+        fetchFn: async () => new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new Uint8Array(MAX_CONNECTOR_RESPONSE_BYTES + 1));
+            controller.close();
+          },
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      });
+      const context: TenantContext = { workspaceId: 'ws_alpha', userId: 'usr_alice', role: 'member' };
+
+      await expect(nango.sync(context, 'con_slack_123', 'messages'))
+        .rejects.toThrow(/exceeded the 2 MiB limit/);
+    });
+
   });
 
   describe('Stagehand Browser Automation Fallback (Phase 13)', () => {

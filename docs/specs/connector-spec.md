@@ -17,3 +17,10 @@ This document is a normative specification using RFC 2119 language.
 - When an agent invokes a tool that interacts with an external service, the connector package MUST verify that the connection status is `CONNECTED`.
 - External mutations (sending emails, modifying calendars, pushing code commits) MUST require explicit user authorization recorded in the `Approval` ledger prior to dispatch.
 - If an upstream API returns an authentication error (HTTP 401/403), the connection status MUST transition to `EXPIRED`, and the user MUST be prompted to re-authenticate.
+
+
+## 4. Production adapter failure semantics
+
+- Connector adapters MUST NOT return synthetic successful records or dry-run action results when provider credentials are absent. Missing configuration MUST fail closed before dispatch.
+- Provider requests MUST use HTTPS, a bounded timeout, and actual streamed-response size limits; malformed/non-JSON responses and inconsistent tenant markers MUST fail closed. Provider error bodies MUST NOT be exposed to callers.
+- High-risk actions MUST NOT be dispatched based only on the presence of `approvalId`. Until server-owned atomic approval consumption and idempotent action execution are wired, such actions MUST remain unavailable.

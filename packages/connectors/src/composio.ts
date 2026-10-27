@@ -1,5 +1,12 @@
 import { ForbiddenError } from '@debo/types';
 import {
+  cancelResponseBody,
+  CONNECTOR_REQUEST_TIMEOUT_MS,
+  isJsonRecord,
+  normalizeHttpsBaseUrl,
+  readBoundedJsonResponse,
+} from './http';
+import type {
   ActionConnector,
   ConnectorCategory,
   ConnectorToolDefinition,
@@ -119,7 +126,9 @@ export class ComposioConnector implements ActionConnector {
   }
 
   async listTools(_connectionId: string): Promise<ConnectorToolDefinition[]> {
-    return Array.from(this.tools.values());
+    // Do not advertise actions that executeAction deliberately keeps unavailable
+    // until a server-owned approval consumer and idempotent executor are wired.
+    return Array.from(this.tools.values()).filter((tool) => tool.riskTier < 2);
   }
 
   async executeAction(params: ExecuteActionParams): Promise<ExecuteActionResult> {
@@ -131,61 +140,87 @@ export class ComposioConnector implements ActionConnector {
       };
     }
 
-    // Enforce Non-LLM Authority on Tier 2 / Tier 3 actions
-    if (tool.riskTier >= 2 && !params.approvalId) {
+    // A caller-supplied ID string is not proof of a persisted, unexpired, one-time
+    // approval. The durable ledger is not yet wired to this provider adapter, so
+    // every high-risk action stays disabled rather than accepting a forgeable marker.
+    if (tool.riskTier >= 2) {
+      if (!params.approvalId) {
+        throw new ForbiddenError(
+          `Action '${params.toolName}' requires server-owned approval consumption before execution`,
+        );
+      }
       throw new ForbiddenError(
-        `Action '${params.toolName}' has risk tier ${tool.riskTier} and requires human approvalId before execution`,
+        `Action '${params.toolName}' is disabled until server-owned approval consumption and an idempotent executor are wired`,
       );
     }
 
-    // Dispatch to real Composio API when apiKey is provided, otherwise run local dry-run
-    const apiKey = this.clientConfig.apiKey || process.env.COMPOSIO_API_KEY;
-    if (apiKey) {
-      const baseUrl = (this.clientConfig.baseUrl || 'https://backend.composio.dev/api/v1').replace(/\/+$/, '');
-      const res = await this.fetch(`${baseUrl}/actions/execute`, {
+    const configuredApiKey = this.clientConfig.apiKey ?? process.env.COMPOSIO_API_KEY;
+    const apiKey = configuredApiKey?.trim();
+    if (!apiKey) {
+      throw new Error(
+        'Composio is not configured; refusing to report a synthetic external-action success.',
+      );
+    }
+
+    const baseUrl = normalizeHttpsBaseUrl(
+      this.clientConfig.baseUrl || 'https://backend.composio.dev/api/v1',
+      'Composio',
+    );
+    let requestBody: string;
+    try {
+      requestBody = JSON.stringify({
+        action: params.toolName,
+        params: params.parameters,
+        connectedAccountId: params.connectionId,
+      });
+    } catch {
+      throw new Error('Composio action parameters are not JSON-serializable.');
+    }
+    if (new TextEncoder().encode(requestBody).byteLength > 256 * 1024) {
+      throw new Error('Composio action parameters exceed the 256 KiB request limit.');
+    }
+
+    let res: Response;
+    try {
+      res = await this.fetch(`${baseUrl}/actions/execute`, {
         method: 'POST',
         headers: {
           'x-api-key': apiKey,
           'Content-Type': 'application/json',
           'User-Agent': 'Debo-Connector-Composio/1.0',
         },
-        body: JSON.stringify({
-          action: params.toolName,
-          params: params.parameters,
-          connectedAccountId: params.connectionId,
-        }),
+        body: requestBody,
+        signal: AbortSignal.timeout(CONNECTOR_REQUEST_TIMEOUT_MS),
       });
+    } catch {
+      throw new Error('Composio action request failed before a response was received.');
+    }
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => 'Composio dispatch failed');
-        return {
-          success: false,
-          errorMessage: `Composio API error (${res.status}): ${errText}`,
-          rawResponseStatus: res.status,
-        };
-      }
-
-      const resData = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      await cancelResponseBody(res);
       return {
-        success: true,
-        data: resData,
+        success: false,
+        errorMessage: `Composio action request failed with HTTP ${res.status}.`,
         rawResponseStatus: res.status,
       };
     }
 
+    const responseData = await readBoundedJsonResponse(res, 'Composio', 'action execution');
+    if (!isJsonRecord(responseData)) {
+      throw new Error('Composio action execution returned an invalid response shape.');
+    }
+    const hasProviderError = responseData.error !== undefined && responseData.error !== null && responseData.error !== false && responseData.error !== '';
+    if (responseData.success === false || responseData.successful === false || hasProviderError) {
+      return {
+        success: false,
+        errorMessage: 'Composio reported that the action did not complete successfully.',
+        rawResponseStatus: res.status,
+      };
+    }
     return {
       success: true,
-      data: {
-        executed: true,
-        dryRun: true,
-        connector: this.slug,
-        tool: params.toolName,
-        connectionId: params.connectionId,
-        workspaceId: params.context.workspaceId,
-        approvalId: params.approvalId,
-        output: params.parameters,
-      },
-      rawResponseStatus: 200,
+      data: responseData,
+      rawResponseStatus: res.status,
     };
   }
 }

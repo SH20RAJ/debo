@@ -1,3 +1,18 @@
+## Current audit override — fail-closed connector provider boundary (2026-10-27)
+
+- **Live `main` reviewed before this change:** [`45a8e92ce602789004eb11f3a773d9e53ffbd46a`](https://github.com/SH20RAJ/debo/commit/45a8e92ce602789004eb11f3a773d9e53ffbd46a). The new implementation, regression tests, provider contract/spec updates, and audit record are prepared as one cohesive direct-child commit on `main`.
+- **Finding:** `ComposioConnector.executeAction()` treated a non-empty caller-supplied `approvalId` as enough to dispatch tier 2/3 external mutations, even though the connector did not verify or consume a server-owned approval. Without `COMPOSIO_API_KEY`, it returned a synthetic `success: true` dry-run result. `NangoConnector.sync()` fabricated a record when `NANGO_SECRET_KEY` was absent; with credentials, malformed JSON could be converted to an empty successful sync, response bodies were unbounded, tenant markers could be overwritten, and raw provider error bodies were exposed.
+- **Fix:** tier 2/3 Composio actions now fail closed even if an approval-shaped string is supplied, until atomic server-owned approval consumption and an idempotent executor are wired. Missing Composio/Nango credentials no longer produce success. Both custom REST adapters use HTTPS-only base URLs, 15-second request timeouts, a 2 MiB streamed JSON response ceiling, strict UTF-8/JSON/shape validation, and sanitized provider errors. Nango rejects inconsistent top-level workspace markers instead of relabeling them.
+- **Regression tests authored/updated:** no-credential Composio/Nango behavior, high-risk action non-dispatch with and without an approval marker, malformed provider JSON, foreign workspace markers, and oversized Nango response rejection. These tests were authored but **NOT EXECUTED** because Bun is unavailable.
+- **Implementation completion estimate:** **56–61%** (low-confidence source-presence estimate; this round removes misleading success paths but does not complete provider SDK integrations or durable execution).
+- **Production readiness:** **0% verified (0/112 checklist requirements verified)**. No production checklist item is newly verified; repository test/build/CI/browser/deployment evidence remains absent.
+- **Have all listed libraries been completely utilized? No.** Composio and Nango remain custom REST adapters; their official SDKs are absent. This patch hardens the adapters but does not count them as fully integrated or production verified. OpenUI Lang/CopilotKit/assistant-ui, official MCP SDK v2, and direct OpenTelemetry/LangSmith/Sentry runtime instrumentation remain absent or unverified.
+- **Verification environment:** Node `v22.16.0`, Python `3.13.5`; Bun, PostgreSQL tooling, and Docker are unavailable. Local `git ls-remote` fails because DNS cannot resolve `github.com`. Repository tests, typecheck, lint, build, Python tests, database/provider integration, browser/security smoke tests, and deployment checks are **NOT RUN**.
+- **CI at reviewed base SHA:** 0 check runs, 0 workflow runs, and 0 status entries (combined state `pending`). This is absence of verification, not a pass.
+- No live database or external provider was contacted; nothing was deployed. Production readiness remains **NOT VERIFIED**.
+
+---
+
 ## Current audit override — Better Auth schema/migration drift (2026-10-27)
 
 - **Live main reviewed at start:** [`48acea632c8fec462a6a9103d1621b745a2a0a6e`](https://github.com/SH20RAJ/debo/commit/48acea632c8fec462a6a9103d1621b745a2a0a6e). The three commits after the previous checkpoint include the workflow Proxy-trap fix and two audit-documentation corrections; the earlier checkpoint Proxy fix is an ancestor of current `main`, not a missing commit.
