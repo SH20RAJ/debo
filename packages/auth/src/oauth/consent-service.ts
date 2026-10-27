@@ -2,6 +2,8 @@ import type { DeboDatabase } from '@debo/db';
 import { oauthConsents, oauthTokens } from '@debo/db';
 import { and, eq, sql } from 'drizzle-orm';
 import { generateRandomToken } from './crypto';
+import { SUPPORTED_SCOPES } from './types';
+import type { OAuthScope } from './types';
 
 export class OAuthConsentService {
   constructor(private readonly db: DeboDatabase) {}
@@ -44,43 +46,18 @@ export class OAuthConsentService {
     workspaceId: string,
     scopes: string[],
   ): Promise<typeof oauthConsents.$inferSelect> {
-    const [existing] = await this.db
-      .select()
-      .from(oauthConsents)
-      .where(
-        and(
-          eq(oauthConsents.userId, userId),
-          eq(oauthConsents.clientId, clientId),
-          eq(oauthConsents.workspaceId, workspaceId),
-        ),
-      )
-      .limit(1);
-
-    const now = new Date();
-
-    if (existing) {
-      const mergedScopes = Array.from(
-        new Set([...(existing.grantedScopes as string[]), ...scopes]),
-      );
-
-      const [updated] = await this.db
-        .update(oauthConsents)
-        .set({
-          grantedScopes: mergedScopes,
-          updatedAt: now,
-        })
-        .where(eq(oauthConsents.id, existing.id))
-        .returning();
-
-      if (!updated) {
-        throw new Error('Failed to update OAuth consent');
-      }
-
-      return updated;
+    if (
+      !Array.isArray(scopes) ||
+      scopes.length === 0 ||
+      new Set(scopes).size !== scopes.length ||
+      scopes.some(scope => !SUPPORTED_SCOPES.includes(scope as OAuthScope))
+    ) {
+      throw new Error('OAuth consent scopes must be a non-empty, unique supported scope set');
     }
 
+    const now = new Date();
     const consentId = `cst_${generateRandomToken('', 16)}`;
-    const [created] = await this.db
+    const [consent] = await this.db
       .insert(oauthConsents)
       .values({
         id: consentId,
@@ -91,13 +68,32 @@ export class OAuthConsentService {
         createdAt: now,
         updatedAt: now,
       })
+      .onConflictDoUpdate({
+        target: [oauthConsents.userId, oauthConsents.clientId, oauthConsents.workspaceId],
+        set: {
+          grantedScopes: sql`(
+            SELECT COALESCE(jsonb_agg(merged.scope), '[]'::jsonb)
+            FROM (
+              SELECT DISTINCT candidate.scope
+              FROM jsonb_array_elements_text(
+                (CASE
+                  WHEN jsonb_typeof(${oauthConsents.grantedScopes}) = 'array'
+                    THEN ${oauthConsents.grantedScopes}
+                  ELSE '[]'::jsonb
+                END) || ${JSON.stringify(scopes)}::jsonb
+              ) AS candidate(scope)
+              WHERE candidate.scope IN ('openid', 'profile', 'email', 'offline_access', 'memory:read', 'memory:write')
+            ) AS merged
+          )`,
+          updatedAt: now,
+        },
+      })
       .returning();
 
-    if (!created) {
-      throw new Error('Failed to create OAuth consent');
+    if (!consent) {
+      throw new Error('Failed to persist OAuth consent');
     }
-
-    return created;
+    return consent;
   }
 
   /**

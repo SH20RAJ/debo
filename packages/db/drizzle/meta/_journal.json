@@ -36,6 +36,13 @@
       "when": 1793059200000,
       "tag": "0004_agent_checkpoint_store",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793060619738,
+      "tag": "0005_oauth_token_consent_binding",
+      "breakpoints": true
     }
   ]
 }

@@ -86,6 +86,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Request bodies are limited to 16 KiB using both an early `Content-Length` check and an actual streamed-byte ceiling. Duplicate form parameter names are rejected.
 - Client authentication uses exactly one method: HTTP Basic for confidential clients, body `client_id` + `client_secret` for confidential clients, or `client_id` only for public clients. Public clients MUST NOT submit a secret.
 - Responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Invalid grants do not reveal whether a code or refresh token exists.
+- Token records are bound to the exact consent record that authorized them. Revocation detaches that binding; access-token verification and refresh reject missing or mismatched consent IDs, so re-granting identical scopes cannot revive tokens from a prior consent generation.
 
 ## 6. OAuth token revocation
 

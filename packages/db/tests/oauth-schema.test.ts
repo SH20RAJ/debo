@@ -19,6 +19,7 @@ describe('@debo/db OAuth 2.0 schema definition', () => {
     expect(oauthAuthorizationCodes.workspaceId).toBeDefined();
     expect(oauthConsents.workspaceId).toBeDefined();
     expect(oauthTokens.workspaceId).toBeDefined();
+    expect(oauthTokens.consentId).toBeDefined();
   });
 
   it('verifies primary key and foreign key structures', () => {

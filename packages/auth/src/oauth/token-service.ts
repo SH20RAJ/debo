@@ -39,22 +39,22 @@ export class OAuthTokenService {
    * still grants every scope embedded in that token. This makes consent revocation
    * effective for already-issued access and refresh tokens, not only future grants.
    */
-  private async hasCurrentConsent(
+  private async getCurrentConsentId(
     userId: string,
     clientId: string,
     workspaceId: string,
     scopes: readonly string[],
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     if (
       scopes.length === 0 ||
       new Set(scopes).size !== scopes.length ||
       scopes.some(scope => !SUPPORTED_SCOPES.includes(scope as OAuthScope))
     ) {
-      return false;
+      return null;
     }
 
     const [consent] = await this.db
-      .select({ grantedScopes: oauthConsents.grantedScopes })
+      .select({ id: oauthConsents.id, grantedScopes: oauthConsents.grantedScopes })
       .from(oauthConsents)
       .where(and(
         eq(oauthConsents.userId, userId),
@@ -63,16 +63,19 @@ export class OAuthTokenService {
       ))
       .limit(1);
 
+    const consentId = consent?.id;
     const grantedScopes = consent?.grantedScopes;
     if (
+      typeof consentId !== 'string' ||
+      consentId.length === 0 ||
       !Array.isArray(grantedScopes) ||
       grantedScopes.some(scope =>
         typeof scope !== 'string' || !SUPPORTED_SCOPES.includes(scope as OAuthScope)
       )
     ) {
-      return false;
+      return null;
     }
-    return scopes.every(scope => grantedScopes.includes(scope));
+    return scopes.every(scope => grantedScopes.includes(scope)) ? consentId : null;
   }
 
   /** Issues opaque access/refresh tokens and an externally verifiable RS256 OIDC ID token. */
@@ -91,7 +94,10 @@ export class OAuthTokenService {
       throw new Error('Invalid OAuth scope set');
     }
     const scope = scopes.join(' ');
-    if (!(await this.hasCurrentConsent(params.userId, params.clientId, params.workspaceId, scopes))) {
+    const consentId = await this.getCurrentConsentId(
+      params.userId, params.clientId, params.workspaceId, scopes,
+    );
+    if (!consentId) {
       throw new Error('OAuth consent is missing or no longer grants all requested scopes');
     }
     const hasOfflineAccess = scopes.includes('offline_access');
@@ -146,6 +152,7 @@ export class OAuthTokenService {
       clientId: params.clientId,
       userId: params.userId,
       workspaceId: params.workspaceId,
+      consentId,
       accessTokenHash,
       refreshTokenHash,
       scope,
@@ -180,8 +187,11 @@ export class OAuthTokenService {
     const existingScopes = typeof existing.scope === 'string'
       ? existing.scope.split(/\s+/).filter(Boolean)
       : [];
-    if (!(await this.hasCurrentConsent(existing.userId, existing.clientId, existing.workspaceId, existingScopes))) {
-      throw new Error('Refresh token consent has been revoked or no longer grants all scopes');
+    const currentConsentId = await this.getCurrentConsentId(
+      existing.userId, existing.clientId, existing.workspaceId, existingScopes,
+    );
+    if (!existing.consentId || currentConsentId !== existing.consentId) {
+      throw new Error('Refresh token consent is missing, changed, or no longer grants all scopes');
     }
     const [membership] = await this.db
       .select()
@@ -238,7 +248,10 @@ export class OAuthTokenService {
     const tokenScopes = typeof record.scope === 'string'
       ? record.scope.split(/\s+/).filter(Boolean)
       : [];
-    if (!(await this.hasCurrentConsent(record.userId, record.clientId, record.workspaceId, tokenScopes))) {
+    const currentConsentId = await this.getCurrentConsentId(
+      record.userId, record.clientId, record.workspaceId, tokenScopes,
+    );
+    if (!record.consentId || currentConsentId !== record.consentId) {
       return null;
     }
 

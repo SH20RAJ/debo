@@ -305,10 +305,18 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         }),
         insert: () => ({
           values: (val: any) => ({
-            returning: async () => {
-              consentStore.set(val.id, val);
-              return [val];
-            },
+            onConflictDoUpdate: ({ set }: any) => ({
+              returning: async () => {
+                const existing = Array.from(consentStore.values())[0];
+                if (existing) {
+                  existing.grantedScopes = [...new Set([...existing.grantedScopes, ...val.grantedScopes])];
+                  existing.updatedAt = set.updatedAt;
+                  return [existing];
+                }
+                consentStore.set(val.id, val);
+                return [val];
+              },
+            }),
           }),
         }),
         update: () => ({
@@ -335,6 +343,13 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(consent.id.startsWith('cst_')).toBe(true);
       expect(consent.grantedScopes).toEqual(['openid', 'profile', 'email']);
 
+      const mergedConsent = await consentService.grantConsent(
+        'usr_test', 'client_test', 'wsp_test', ['memory:read'],
+      );
+      expect(mergedConsent.id).toBe(consent.id);
+      expect(mergedConsent.grantedScopes).toEqual(['openid', 'profile', 'email', 'memory:read']);
+      expect(consentStore.size).toBe(1);
+
       const hasConsent = await consentService.hasConsent(
         'usr_test',
         'client_test',
@@ -350,6 +365,22 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         ['memory:write'],
       );
       expect(hasUnrequestedScope).toBe(false);
+    });
+
+    it('rejects duplicate or unsupported scope grants before database writes', async () => {
+      let insertCalls = 0;
+      const mockDb: any = {
+        insert: () => {
+          insertCalls += 1;
+          throw new Error('invalid scope set must be rejected before insert');
+        },
+      };
+      const service = new OAuthConsentService(mockDb);
+      await expect(service.grantConsent('usr_test', 'client_test', 'wsp_test', ['openid', 'openid']))
+        .rejects.toThrow(/non-empty, unique supported scope set/);
+      await expect(service.grantConsent('usr_test', 'client_test', 'wsp_test', ['root:admin']))
+        .rejects.toThrow(/non-empty, unique supported scope set/);
+      expect(insertCalls).toBe(0);
     });
   });
 
@@ -376,7 +407,7 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         insert: () => ({ values: async (data: any) => { inserted.push(data); return [data]; } }),
         select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
           if (table === workspaceMembers) return [{ role: 'member' }];
-          if (table === oauthConsents) return [{ grantedScopes: ['openid', 'profile', 'email', 'offline_access'] }];
+          if (table === oauthConsents) return [{ id: 'cst_current', grantedScopes: ['openid', 'profile', 'email', 'offline_access'] }];
           return [{
             id: 'usr_123', email: 'dev@example.com', name: 'Debo Developer', emailVerified: true,
             image: 'https://cdn.example.com/avatar.png', updatedAt: new Date(),
@@ -394,6 +425,7 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       expect(inserted[0].refreshToken).toBeUndefined();
       expect(inserted[0].accessTokenHash).toBeDefined();
       expect(inserted[0].refreshTokenHash).toBeDefined();
+      expect(inserted[0].consentId).toBe('cst_current');
       expect(inserted[0].refreshExpiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 60 * 60 * 1000);
       const decoded = await verifyRs256Jwt<Record<string, unknown>>(response.id_token!, keys.publicJwk);
       expect(decoded?.sub).toBe('usr_123');
@@ -474,7 +506,7 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       const refreshHash = await (await import('../src/hash')).sha256Hex(refreshToken);
       const existing: any = {
         id: 'tok_old', clientId: 'client_abc', userId: 'usr_123', workspaceId: 'wsp_main',
-        refreshTokenHash: refreshHash, scope: 'memory:read', expiresAt: new Date(Date.now() - 1000),
+        consentId: 'cst_current', refreshTokenHash: refreshHash, scope: 'memory:read', expiresAt: new Date(Date.now() - 1000),
         refreshExpiresAt: new Date(Date.now() + 60000), revokedAt: null, createdAt: new Date(),
       };
       const inserted: any[] = [];
@@ -482,7 +514,7 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
           if (table === workspaceMembers) return [{ role: 'member' }];
           if (table === oauthTokens) return existing.revokedAt ? [] : [{ ...existing }];
-          if (table === oauthConsents) return [{ grantedScopes: ['memory:read'] }];
+          if (table === oauthConsents) return [{ id: 'cst_current', grantedScopes: ['memory:read'] }];
           return [];
         } }) }) }),
         update: () => ({ set: (patch: any) => ({ where: () => ({ returning: async () => {
@@ -512,6 +544,57 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         signingPublicJwk: keys.publicJwk, issuer: 'https://auth.debo.life',
       })).rejects.toThrow(/expired/);
     });
+    it('does not revive an access token after consent is revoked and re-granted', async () => {
+      const rawToken = 'debo_oat_prior-consent-generation';
+      const tokenHash = await (await import('../src/hash')).sha256Hex(rawToken);
+      const tokenRecord: any = {
+        id: 'tok_prior_consent', accessTokenHash: tokenHash, clientId: 'client_abc',
+        userId: 'usr_user', workspaceId: 'wsp_main', consentId: 'cst_old',
+        scope: 'memory:read', expiresAt: new Date(Date.now() + 60_000), revokedAt: null,
+      };
+      const mockDb: any = {
+        select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+          if (table === oauthTokens) return [tokenRecord];
+          if (table === workspaceMembers) return [{ role: 'member' }];
+          if (table === oauthConsents) return [{ id: 'cst_new', grantedScopes: ['memory:read'] }];
+          return [];
+        } }) }) }),
+      };
+
+      expect(await new OAuthTokenService(mockDb).verifyAccessToken(rawToken)).toBeNull();
+    });
+
+    it('rejects refresh tokens bound to a prior consent generation before rotation', async () => {
+      const refreshToken = 'debo_ort_prior-consent-generation';
+      const refreshHash = await (await import('../src/hash')).sha256Hex(refreshToken);
+      const existing: any = {
+        id: 'tok_prior_refresh', clientId: 'client_abc', userId: 'usr_user',
+        workspaceId: 'wsp_main', consentId: 'cst_old', refreshTokenHash: refreshHash,
+        scope: 'memory:read', expiresAt: new Date(Date.now() + 60_000),
+        refreshExpiresAt: new Date(Date.now() + 60_000), revokedAt: null,
+      };
+      let updateCalls = 0;
+      const mockDb: any = {
+        select: () => ({ from: (table: any) => ({ where: () => ({ limit: async () => {
+          if (table === oauthTokens) return [existing];
+          if (table === oauthConsents) return [{ id: 'cst_new', grantedScopes: ['memory:read'] }];
+          return [];
+        } }) }) }),
+        update: () => ({ set: () => ({ where: () => ({ returning: async () => {
+          updateCalls += 1;
+          return [{ ...existing, revokedAt: new Date() }];
+        } }) }) }),
+        insert: () => ({ values: async () => { throw new Error('must not issue tokens after consent changes'); } }),
+      };
+
+      await expect(new OAuthTokenService(mockDb).refreshTokens({
+        refreshToken, clientId: 'client_abc', signingPrivateKeyPem: 'unused',
+        signingPublicJwk: { kty: 'RSA', use: 'sig', alg: 'RS256', kid: 'test', n: 'n', e: 'AQAB' },
+        issuer: 'https://auth.debo.life',
+      })).rejects.toThrow(/consent is missing, changed/);
+      expect(updateCalls).toBe(0);
+    });
+
     it('rejects access tokens after workspace membership is revoked', async () => {
       const rawToken = 'debo_oat_membership-test';
       const tokenHash = await (await import('../src/hash')).sha256Hex(rawToken);

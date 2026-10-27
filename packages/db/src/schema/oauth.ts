@@ -60,6 +60,7 @@ export const oauthConsents = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   table => [
+    uniqueIndex('oauth_consents_user_client_workspace_unique').on(table.userId, table.clientId, table.workspaceId),
     index('oauth_consents_user_client_idx').on(table.userId, table.clientId),
     index('oauth_consents_workspace_idx').on(table.workspaceId),
   ],
@@ -72,6 +73,7 @@ export const oauthTokens = pgTable(
     clientId: text('client_id').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     workspaceId: text('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+    consentId: text('consent_id').references(() => oauthConsents.id, { onDelete: 'set null' }),
     accessTokenHash: text('access_token_hash').notNull(),
     refreshTokenHash: text('refresh_token_hash'),
     scope: text('scope').notNull(),
