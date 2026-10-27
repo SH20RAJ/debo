@@ -41,8 +41,12 @@ function makeFixture(options: {
   denyAsConcurrentLimit?: boolean;
   initialCount?: number;
   lastRequest?: Date | null;
+  workspacePlan?: 'free' | 'pro' | 'enterprise';
+  storedRateLimitMax?: number;
 } = {}) {
   const rawKey = 'debo_live_atomic_rate_limit_test_key';
+  const workspacePlan = options.workspacePlan ?? 'free';
+  const planRateLimit = workspacePlan === 'free' ? 100 : workspacePlan === 'pro' ? 600 : 3000;
   const row: ApiKeyRow = {
     id: 'key_atomic',
     name: 'Atomic key',
@@ -52,7 +56,7 @@ function makeFixture(options: {
     scopes: ['memory.read'],
     enabled: true,
     rateLimitEnabled: true,
-    rateLimitMax: 2,
+    rateLimitMax: options.storedRateLimitMax ?? 2,
     rateLimitTimeWindow: 60_000,
     requestCount: options.initialCount ?? 0,
     lastRequest: options.lastRequest ?? null,
@@ -63,6 +67,7 @@ function makeFixture(options: {
   };
   const member = { id: 'wmb_atomic', workspaceId: 'wsp_atomic', userId: 'usr_member', role: 'member' };
   let admissionSql = '';
+  let admissionParams: unknown[] = [];
   let counterExpression = '';
   const db = {
     select: () => ({
@@ -72,6 +77,7 @@ function makeFixture(options: {
             const name = tableName(table);
             if (name === 'api_keys') return [{ ...row }];
             if (name === 'workspace_members') return [member];
+            if (name === 'workspaces') return [{ id: 'wsp_atomic', plan: workspacePlan }];
             return [];
           },
         }),
@@ -81,12 +87,14 @@ function makeFixture(options: {
       set: (values: { requestCount: SQL<unknown>; lastRequest: Date; lastUsedAt: Date }) => ({
         where: (condition: SQL<unknown>) => ({
           returning: async () => {
-            admissionSql = dialect.sqlToQuery(
+            const rendered = dialect.sqlToQuery(
               sql`UPDATE api_keys SET request_count = ${values.requestCount} WHERE ${condition}`,
-            ).sql;
+            );
+            admissionSql = rendered.sql;
+            admissionParams = rendered.params;
             counterExpression = dialect.sqlToQuery(sql`${values.requestCount}`).sql;
             if (options.denyAsConcurrentLimit) {
-              row.requestCount = 2;
+              row.requestCount = planRateLimit;
               row.lastRequest = new Date();
               return [];
             }
@@ -107,6 +115,7 @@ function makeFixture(options: {
     row,
     db: db as never,
     get admissionSql() { return admissionSql; },
+    get admissionParams() { return admissionParams; },
     get counterExpression() { return counterExpression; },
   };
 }
@@ -122,8 +131,11 @@ describe('API-key rate-limit atomicity', () => {
     expect(fixture.counterExpression).toContain('request_count');
     const query = fixture.admissionSql.toLowerCase();
     expect(query).toContain('request_count');
-    expect(query).toContain('rate_limit_max');
     expect(query).toContain('rate_limit_enabled');
+    expect(query).toContain('workspaces');
+    expect(query).toContain('plan');
+    expect(fixture.admissionParams).toContain('free');
+    expect(fixture.admissionParams).toContain(100);
     expect(query).toContain('expires_at');
     expect(query).toContain('enabled');
     expect(query).toContain('workspace_members');
@@ -132,7 +144,7 @@ describe('API-key rate-limit atomicity', () => {
 
   it('rejects when a concurrent request consumes the final slot after preflight', async () => {
     const fixture = makeFixture({
-      initialCount: 1,
+      initialCount: 99,
       lastRequest: new Date(Date.now() - 1_000),
       denyAsConcurrentLimit: true,
     });
@@ -141,6 +153,38 @@ describe('API-key rate-limit atomicity', () => {
     await expect(new DeboApiKeyService(fixture.db).verifyApiKey(fixture.rawKey))
       .rejects.toThrow(/rate limit exceeded/i);
     expect(fixture.admissionSql.toLowerCase()).toContain('request_count');
-    expect(fixture.admissionSql.toLowerCase()).toContain('rate_limit_max');
+    expect(fixture.admissionSql.toLowerCase()).toContain('workspaces');
+    expect(fixture.admissionSql.toLowerCase()).toContain('plan');
+    expect(fixture.admissionParams).toContain(100);
+  });
+
+  it('enforces the downgraded workspace plan instead of a stale stored Enterprise RPM', async () => {
+    const fixture = makeFixture({
+      workspacePlan: 'free',
+      storedRateLimitMax: 3000,
+      initialCount: 100,
+      lastRequest: new Date(),
+    });
+    fixture.row.key = await sha256Hex(fixture.rawKey);
+
+    await expect(new DeboApiKeyService(fixture.db).verifyApiKey(fixture.rawKey))
+      .rejects.toThrow(/100 requests per minute/i);
+    expect(fixture.admissionSql).toBe('');
+  });
+
+  it('uses the upgraded workspace plan instead of a stale stored Free RPM', async () => {
+    const fixture = makeFixture({
+      workspacePlan: 'enterprise',
+      storedRateLimitMax: 100,
+      initialCount: 100,
+      lastRequest: new Date(),
+    });
+    fixture.row.key = await sha256Hex(fixture.rawKey);
+
+    const context = await new DeboApiKeyService(fixture.db).verifyApiKey(fixture.rawKey);
+
+    expect(context.workspaceId).toBe('wsp_atomic');
+    expect(fixture.admissionParams).toContain('enterprise');
+    expect(fixture.admissionParams).toContain(3000);
   });
 });

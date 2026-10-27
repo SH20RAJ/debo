@@ -44,6 +44,12 @@ This document specifies the normative quotas, rate limits, feature availability,
 The code implementation lives in `@debo/auth/plans` and is verified by `packages/auth/tests/auth.test.ts`.
 
 
+## API-key RPM must follow the current workspace plan
+
+A key's persisted `rate_limit_max` is not authoritative after a workspace changes plan. Every verification MUST derive the effective RPM from the canonical current `workspaces.plan`, recheck that plan in the conditional request-counter UPDATE, and enforce the current plan cap in that same statement. Successful admissions normalize legacy per-key rate metadata. Unknown plan values fail closed. Administrative key listings MUST report the current plan RPM rather than stale row metadata.
+
+This does not resolve the separate active-key quota race or quota-safe re-enablement; those require an atomic reservation and database concurrency tests.
+
 ## Historical implementation discrepancy — resolved in source, runtime verification pending (2026-10-27)
 
 The prior implementation used Free/Pro values of 3/15 API keys and 60/300 RPM, workspace limits of 2/5, and 90-day Free audit retention. Accepted ADR-0017 and this normative table specify 5/25 keys, 100/600 RPM, workspace limits of 3/15, and 30-day Free retention. Commit [`2e015b9a6aed9565cac1c4589776a1c418c20399`](https://github.com/SH20RAJ/debo/commit/2e015b9a6aed9565cac1c4589776a1c418c20399) aligned `packages/auth/src/plans.ts` and its regression expectations with the accepted values, including 3,000 RPM and unlimited audit retention for Enterprise.

@@ -86,6 +86,11 @@ const MAX_API_KEY_SCOPES = 20;
 const MAX_API_KEY_SCOPE_LENGTH = 64;
 const MAX_API_KEY_EXPIRY_DAYS = 3650;
 const MAX_API_KEY_NAME_LENGTH = 100;
+const API_KEY_RATE_LIMIT_WINDOW_MS = 60_000;
+
+function isPlanType(value: unknown): value is PlanType {
+  return value === 'free' || value === 'pro' || value === 'enterprise';
+}
 
 /**
  * API-key administration is a privileged workspace operation. Check the
@@ -319,6 +324,17 @@ export class DeboApiKeyService {
       throw new UnauthorizedError('workspaceId and userId are required');
     }
 
+    const [workspace] = await this.db
+      .select({ plan: workspaces.plan })
+      .from(workspaces)
+      .where(eq(workspaces.id, ctx.workspaceId))
+      .limit(1);
+    if (!workspace) throw new NotFoundError('Workspace', ctx.workspaceId);
+    if (!isPlanType(workspace.plan)) {
+      throw new ForbiddenError('Workspace has an unsupported plan; API key listing is disabled.');
+    }
+    const effectiveRateLimit = getPlanQuotas(workspace.plan).apiKeyRateLimitRpm;
+
     // Workspace-wide key metadata is privileged. Ordinary members may inspect
     // only keys created by their canonical user identity.
     const canListWorkspaceKeys = ctx.role === 'owner' || ctx.role === 'admin';
@@ -350,8 +366,8 @@ export class DeboApiKeyService {
       userId: r.referenceId,
       scopes: r.scopes as string[],
       enabled: r.enabled,
-      rateLimitMax: r.rateLimitMax,
-      rateLimitTimeWindow: r.rateLimitTimeWindow,
+      rateLimitMax: effectiveRateLimit,
+      rateLimitTimeWindow: API_KEY_RATE_LIMIT_WINDOW_MS,
       requestCount: r.requestCount,
       lastUsedAt: r.lastUsedAt?.toISOString(),
       expiresAt: r.expiresAt?.toISOString(),
@@ -398,7 +414,22 @@ export class DeboApiKeyService {
       throw new ForbiddenError('At least one valid API key update is required.');
     }
 
-    const setValues: Partial<typeof apiKeys.$inferInsert> = { updatedAt: new Date() };
+    const [workspace] = await this.db
+      .select({ plan: workspaces.plan })
+      .from(workspaces)
+      .where(eq(workspaces.id, ctx.workspaceId))
+      .limit(1);
+    if (!workspace) throw new NotFoundError('Workspace', ctx.workspaceId);
+    if (!isPlanType(workspace.plan)) {
+      throw new ForbiddenError('Workspace has an unsupported plan; API key updates are disabled.');
+    }
+    const effectiveRateLimit = getPlanQuotas(workspace.plan).apiKeyRateLimitRpm;
+
+    const setValues: Partial<typeof apiKeys.$inferInsert> = {
+      updatedAt: new Date(),
+      rateLimitMax: effectiveRateLimit,
+      rateLimitTimeWindow: API_KEY_RATE_LIMIT_WINDOW_MS,
+    };
     if (updates.name !== undefined) setValues.name = updates.name.trim();
     if (updates.enabled !== undefined) setValues.enabled = updates.enabled;
     if (normalizedScopes !== undefined) {
@@ -414,6 +445,11 @@ export class DeboApiKeyService {
           eq(apiKeys.id, keyId),
           eq(apiKeys.workspaceId, ctx.workspaceId),
           currentWorkspaceAdminPredicate(ctx),
+          sql`EXISTS (
+            SELECT 1 FROM workspaces w
+            WHERE w.id = ${apiKeys.workspaceId}
+              AND w.plan = ${workspace.plan}
+          )`,
         ),
       )
       .returning();
@@ -432,8 +468,8 @@ export class DeboApiKeyService {
       userId: updated.referenceId,
       scopes: updated.scopes as string[],
       enabled: updated.enabled,
-      rateLimitMax: updated.rateLimitMax,
-      rateLimitTimeWindow: updated.rateLimitTimeWindow,
+      rateLimitMax: effectiveRateLimit,
+      rateLimitTimeWindow: API_KEY_RATE_LIMIT_WINDOW_MS,
       requestCount: updated.requestCount,
       lastUsedAt: updated.lastUsedAt?.toISOString(),
       expiresAt: updated.expiresAt?.toISOString(),
@@ -668,6 +704,16 @@ export class DeboApiKeyService {
       throw new UnauthorizedError('API key has expired');
     }
 
+    const [workspace] = await this.db
+      .select({ plan: workspaces.plan })
+      .from(workspaces)
+      .where(eq(workspaces.id, keyRecord.workspaceId))
+      .limit(1);
+    if (!workspace || !isPlanType(workspace.plan)) {
+      throw new UnauthorizedError('API key workspace plan is unavailable');
+    }
+    const effectiveRateLimit = getPlanQuotas(workspace.plan).apiKeyRateLimitRpm;
+
     const scopes = normalizeStoredApiKeyScopes(keyRecord.scopes);
     if (scopes === null) throw new ForbiddenError('API key has invalid scope metadata');
     if (requiredScope && !apiKeyScopeAllows(scopes, requiredScope)) {
@@ -677,15 +723,15 @@ export class DeboApiKeyService {
     }
 
     const now = new Date();
-    const windowStart = new Date(now.getTime() - keyRecord.rateLimitTimeWindow);
+    const windowStart = new Date(now.getTime() - API_KEY_RATE_LIMIT_WINDOW_MS);
     const windowExpired = !keyRecord.lastRequest || keyRecord.lastRequest < windowStart;
     const nextRequestCount = windowExpired ? 1 : keyRecord.requestCount + 1;
 
     // Fast rejection avoids a write for an already-exhausted key. This read is
     // advisory only: the conditional UPDATE below is authoritative under concurrency.
-    if (keyRecord.rateLimitEnabled && nextRequestCount > keyRecord.rateLimitMax) {
+    if (keyRecord.rateLimitEnabled && nextRequestCount > effectiveRateLimit) {
       throw new RateLimitError(
-        `API key rate limit exceeded (${keyRecord.rateLimitMax} requests per minute)`,
+        `API key rate limit exceeded (${effectiveRateLimit} requests per minute)`,
       );
     }
 
@@ -701,11 +747,19 @@ export class DeboApiKeyService {
         END`,
         lastRequest: now,
         lastUsedAt: now,
+        rateLimitMax: effectiveRateLimit,
+        rateLimitTimeWindow: API_KEY_RATE_LIMIT_WINDOW_MS,
       })
       .where(and(
         eq(apiKeys.id, keyRecord.id),
         eq(apiKeys.enabled, true),
         or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now)),
+        sql`EXISTS (
+          SELECT 1
+          FROM ${workspaces} w
+          WHERE w.id = ${apiKeys.workspaceId}
+            AND w.plan = ${workspace.plan}
+        )`,
         sql`EXISTS (
           SELECT 1
           FROM ${workspaceMembers}
@@ -716,7 +770,7 @@ export class DeboApiKeyService {
           eq(apiKeys.rateLimitEnabled, false),
           isNull(apiKeys.lastRequest),
           lt(apiKeys.lastRequest, windowStart),
-          sql`${apiKeys.requestCount} < ${apiKeys.rateLimitMax}`,
+          sql`${apiKeys.requestCount} < ${effectiveRateLimit}`,
         ),
       ))
       .returning({ id: apiKeys.id });
@@ -757,15 +811,24 @@ export class DeboApiKeyService {
         );
       }
 
-      const currentWindowStart = new Date(now.getTime() - current.rateLimitTimeWindow);
+      const [currentWorkspace] = await this.db
+        .select({ plan: workspaces.plan })
+        .from(workspaces)
+        .where(eq(workspaces.id, keyRecord.workspaceId))
+        .limit(1);
+      if (!currentWorkspace || !isPlanType(currentWorkspace.plan)) {
+        throw new UnauthorizedError('API key workspace plan is unavailable');
+      }
+      const currentRateLimit = getPlanQuotas(currentWorkspace.plan).apiKeyRateLimitRpm;
+      const currentWindowStart = new Date(now.getTime() - API_KEY_RATE_LIMIT_WINDOW_MS);
       if (
         current.rateLimitEnabled &&
         current.lastRequest &&
         current.lastRequest >= currentWindowStart &&
-        current.requestCount >= current.rateLimitMax
+        current.requestCount >= currentRateLimit
       ) {
         throw new RateLimitError(
-          `API key rate limit exceeded (${current.rateLimitMax} requests per minute)`,
+          `API key rate limit exceeded (${currentRateLimit} requests per minute)`,
         );
       }
 
