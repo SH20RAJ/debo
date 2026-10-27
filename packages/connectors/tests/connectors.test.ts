@@ -455,17 +455,11 @@ describe('@debo/connectors subsystem', () => {
   });
 
   describe('Stagehand Browser Automation Fallback (Phase 13)', () => {
-    const { StagehandBrowserManager, validateSafeUrl } = require('../src/stagehand');
+    const { StagehandBrowserManager, StagehandBrowserSession, validateSafeUrl } = require('../src/stagehand');
 
     const contextA: TenantContext = {
       workspaceId: 'ws_browser_a',
       userId: 'usr_alice',
-      role: 'member',
-    };
-
-    const contextB: TenantContext = {
-      workspaceId: 'ws_browser_b',
-      userId: 'usr_bob',
       role: 'member',
     };
 
@@ -479,67 +473,41 @@ describe('@debo/connectors subsystem', () => {
         'file:///etc/hosts',
         'ftp://internal.backup/data',
       ];
-
-      for (const url of maliciousUrls) {
-        expect(() => validateSafeUrl(url)).toThrow();
-      }
+      for (const url of maliciousUrls) expect(() => validateSafeUrl(url)).toThrow();
     });
 
-    it('allows navigation to valid public HTTPS targets and extracts DOM data safely', async () => {
+    it('fails closed instead of fabricating navigation or extraction results', async () => {
       const manager = new StagehandBrowserManager();
-      const session = await manager.createSession(contextA);
-
-      const navResult = await session.navigate('https://docs.debo.life/specs');
-      expect(navResult.status).toBe(200);
-      expect(session.getCurrentUrl()).toBe('https://docs.debo.life/specs');
-
-      const extracted = await session.extract('Summarize platform architecture');
-      expect(extracted.url).toBe('https://docs.debo.life/specs');
-      expect(extracted.groundedSourceEnvelope).toContain('<untrusted_source_data');
-      expect(extracted.groundedSourceEnvelope).toContain('</untrusted_source_data>');
-
+      await expect(manager.createSession(contextA)).rejects.toMatchObject({
+        code: 'DEGRADED_MODE', statusCode: 503,
+      });
+      const session = new StagehandBrowserSession(contextA);
+      await expect(session.navigate('https://docs.debo.life/specs')).rejects.toMatchObject({
+        code: 'DEGRADED_MODE', statusCode: 503,
+      });
+      expect(session.getCurrentUrl()).toBeNull();
+      await expect(session.extract('Summarize platform architecture')).rejects.toMatchObject({
+        code: 'DEGRADED_MODE', statusCode: 503,
+      });
       await session.close();
       expect(session.isClosed).toBe(true);
     });
 
-    it('enforces Non-LLM Authority: blocks high-risk browser mutations without human approval', async () => {
-      const manager = new StagehandBrowserManager();
-      const session = await manager.createSession(contextA);
-      await session.navigate('https://example.com/checkout');
-
-      // Attempt high-risk action without approval
-      await expect(session.act('Click "Submit Order" button')).rejects.toThrow('approval');
-
-      // Providing explicit approvalId permits execution
-      const approvedResult = await session.act('Click "Submit Order" button', {
+    it('never treats an approvalId string as authorization or reports a fake action success', async () => {
+      const session = new StagehandBrowserSession(contextA);
+      await expect(session.act('Click Submit Order', {
         approvalId: 'appr_browser_001',
-      });
-      expect(approvedResult.success).toBe(true);
-      expect(approvedResult.approvalId).toBe('appr_browser_001');
-
+      })).rejects.toMatchObject({ code: 'DEGRADED_MODE', statusCode: 503 });
       await session.close();
     });
 
-    it('enforces tenant isolation and session concurrency limits', async () => {
+    it('does not allocate or expose fake in-memory browser sessions', async () => {
       const manager = new StagehandBrowserManager({ maxConcurrentPerWorkspace: 2 });
-
-      const s1 = await manager.createSession(contextA);
-      const s2 = await manager.createSession(contextA);
-
-      // Exceed quota
-      await expect(manager.createSession(contextA)).rejects.toThrow('limit reached');
-
-      // Tenant B can still create session (tenant isolation)
-      const sB = await manager.createSession(contextB);
-      expect(sB.workspaceId).toBe('ws_browser_b');
-
-      // Context A cannot access Tenant B session
-      expect(manager.getSession(contextA, sB.sessionId)).toBeNull();
-
-      // Clean up
-      await s1.close();
-      await s2.close();
-      await sB.close();
+      await expect(manager.createSession(contextA)).rejects.toMatchObject({
+        code: 'DEGRADED_MODE', statusCode: 503,
+      });
+      expect(manager.getSession(contextA, 'brw_forged')).toBeNull();
+      expect(await manager.closeSession(contextA, 'brw_forged')).toBe(false);
     });
   });
 });

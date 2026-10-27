@@ -102,6 +102,30 @@ export function validateSafeUrl(rawUrl: string, allowedDomains?: string[], block
   return parsed;
 }
 
+function browserAutomationUnavailable(): DeboError {
+  return new DeboError({
+    code: 'DEGRADED_MODE',
+    message: 'Browser automation is unavailable because no real Stagehand/browser runtime is wired. No navigation, extraction, or action was performed.',
+    statusCode: 503,
+  });
+}
+
+function assertBrowserTenantContext(context: TenantContext): void {
+  if (
+    !context ||
+    typeof context.workspaceId !== 'string' ||
+    !context.workspaceId.trim() ||
+    typeof context.userId !== 'string' ||
+    !context.userId.trim()
+  ) {
+    throw new DeboError({
+      code: 'UNAUTHENTICATED',
+      message: 'Browser automation requires a canonical tenant context.',
+      statusCode: 401,
+    });
+  }
+}
+
 export class StagehandBrowserSession {
   public readonly sessionId: string;
   public readonly workspaceId: string;
@@ -135,18 +159,15 @@ export class StagehandBrowserSession {
       });
     }
 
-    const validatedUrl = validateSafeUrl(url, this.config.allowedDomains, this.config.blockedDomains);
-    this.currentUrl = validatedUrl.toString();
-
-    return {
-      url: this.currentUrl,
-      status: 200,
-    };
+    // URL validation is defense in depth, not proof that a browser navigated.
+    // No real Stagehand/browser driver is wired, so never fabricate HTTP 200.
+    validateSafeUrl(url, this.config.allowedDomains, this.config.blockedDomains);
+    throw browserAutomationUnavailable();
   }
 
   async extract(
-    instruction: string,
-    schema?: Record<string, unknown>,
+    _instruction: string,
+    _schema?: Record<string, unknown>,
   ): Promise<BrowserExtractResult> {
     if (this.closed) {
       throw new DeboError({
@@ -155,35 +176,13 @@ export class StagehandBrowserSession {
         statusCode: 400,
       });
     }
-    if (!this.currentUrl) {
-      throw new DeboError({
-        code: 'VALIDATION_FAILED',
-        message: 'Cannot extract data: No page is loaded. Call navigate() first.',
-        statusCode: 400,
-      });
-    }
-
-    // Extraction simulation / adapter implementation
-    const sanitizedText = `Extracted web content for instruction: "${instruction}" from ${this.currentUrl}`;
-    const extractedData = schema
-      ? { result: 'structured_data', schemaMatched: true, target: this.currentUrl }
-      : { summary: sanitizedText };
-
-    // Strict prompt injection wrapping
-    const groundedSourceEnvelope = `<untrusted_source_data source="${this.currentUrl}">\n${sanitizedText}\n</untrusted_source_data>`;
-
-    return {
-      url: this.currentUrl,
-      instruction,
-      extractedData,
-      sanitizedText,
-      groundedSourceEnvelope,
-    };
+    // Never return fabricated source text or schema-matched data.
+    throw browserAutomationUnavailable();
   }
 
   async act(
-    action: string,
-    options: { approvalId?: string; isDestructive?: boolean } = {},
+    _action: string,
+    _options: { approvalId?: string; isDestructive?: boolean } = {},
   ): Promise<BrowserActionResult> {
     if (this.closed) {
       throw new DeboError({
@@ -192,41 +191,9 @@ export class StagehandBrowserSession {
         statusCode: 400,
       });
     }
-    if (!this.currentUrl) {
-      throw new DeboError({
-        code: 'VALIDATION_FAILED',
-        message: 'Cannot perform action: No page is loaded. Call navigate() first.',
-        statusCode: 400,
-      });
-    }
-
-    const lower = action.toLowerCase();
-    const isMutationAction =
-      options.isDestructive ||
-      lower.includes('submit') ||
-      lower.includes('purchase') ||
-      lower.includes('buy') ||
-      lower.includes('delete') ||
-      lower.includes('checkout') ||
-      lower.includes('pay');
-
-    // Non-LLM Authority: High-risk actions strictly require explicit approvalId
-    if (isMutationAction && !options.approvalId) {
-      throw new DeboError({
-        code: 'FORBIDDEN',
-        message: `Non-LLM Authority: Action '${action}' requires verified human approval before browser execution.`,
-        statusCode: 403,
-      });
-    }
-
-    const startTime = Date.now();
-    return {
-      action,
-      success: true,
-      statusText: `Action '${action}' executed successfully on ${this.currentUrl}`,
-      approvalId: options.approvalId,
-      executionTimeMs: Date.now() - startTime,
-    };
+    // An approval ID string is not proof of ledger consumption, and there is
+    // no real browser executor to perform the requested operation.
+    throw browserAutomationUnavailable();
   }
 
   async close(): Promise<void> {
@@ -236,52 +203,23 @@ export class StagehandBrowserSession {
 }
 
 export class StagehandBrowserManager {
-  private activeSessions = new Map<string, StagehandBrowserSession>();
-  private readonly maxConcurrentPerWorkspace: number;
-
-  constructor(options: { maxConcurrentPerWorkspace?: number } = {}) {
-    this.maxConcurrentPerWorkspace = options.maxConcurrentPerWorkspace ?? 3;
-  }
+  constructor(_options: { maxConcurrentPerWorkspace?: number } = {}) {}
 
   async createSession(
     context: TenantContext,
-    config: StagehandBrowserConfig = {},
+    _config: StagehandBrowserConfig = {},
   ): Promise<StagehandBrowserSession> {
-    // Count active sessions in this workspace
-    let count = 0;
-    for (const session of this.activeSessions.values()) {
-      if (session.workspaceId === context.workspaceId && !session.isClosed) {
-        count++;
-      }
-    }
-
-    if (count >= this.maxConcurrentPerWorkspace) {
-      throw new DeboError({
-        code: 'RATE_LIMITED',
-        message: `Workspace session limit reached (max: ${this.maxConcurrentPerWorkspace} concurrent browser sessions).`,
-        statusCode: 429,
-      });
-    }
-
-    const session = new StagehandBrowserSession(context, config);
-    this.activeSessions.set(session.sessionId, session);
-    return session;
+    assertBrowserTenantContext(context);
+    // endpointUrl is only a reserved configuration field. It does not create
+    // a browser connection, so session creation must not imply readiness.
+    throw browserAutomationUnavailable();
   }
 
-  getSession(context: TenantContext, sessionId: string): StagehandBrowserSession | null {
-    const session = this.activeSessions.get(sessionId);
-    if (!session || session.workspaceId !== context.workspaceId) {
-      return null;
-    }
-    return session;
+  getSession(_context: TenantContext, _sessionId: string): StagehandBrowserSession | null {
+    return null;
   }
 
-  async closeSession(context: TenantContext, sessionId: string): Promise<boolean> {
-    const session = this.getSession(context, sessionId);
-    if (!session) return false;
-
-    await session.close();
-    this.activeSessions.delete(sessionId);
-    return true;
+  async closeSession(_context: TenantContext, _sessionId: string): Promise<boolean> {
+    return false;
   }
 }
