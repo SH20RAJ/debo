@@ -118,7 +118,7 @@ describe('API-key rate-limit atomicity', () => {
     const context = await new DeboApiKeyService(fixture.db).verifyApiKey(fixture.rawKey);
 
     expect(context).toMatchObject({ workspaceId: 'wsp_atomic', userId: 'usr_member', role: 'member' });
-    expect(fixture.counterExpression.toUpperCase()).toContain('CASE WHEN');
+    expect(fixture.counterExpression).toMatch(/CASE\\s+WHEN/i);
     expect(fixture.counterExpression).toContain('request_count');
     const query = fixture.admissionSql.toLowerCase();
     expect(query).toContain('request_count');

@@ -1,3 +1,17 @@
+## Post-commit test review correction — multiline SQL CASE assertion (2026-10-27)
+
+- **Main ref reviewed at start of this correction:** [`91381f85b19ee9f43d58e1f2bd131976d2dc52f4`](https://github.com/SH20RAJ/debo/commit/91381f85b19ee9f43d58e1f2bd131976d2dc52f4).
+- **Finding:** the new rate-limit regression test searched for the literal contiguous text `CASE WHEN`, but the production SQL template intentionally places a newline and indentation between those words. The assertion would therefore fail on correctly formatted SQL.
+- **Correction:** changed the assertion to the whitespace-tolerant regular expression `/CASE\\s+WHEN/i`. No production behavior changed.
+- **Verification:** source assertion confirms the brittle literal is absent and the whitespace-tolerant assertion is present. The Bun test itself remains **NOT EXECUTED** because Bun is unavailable; no test pass is claimed.
+- **Implementation completion:** **56–61%** (unchanged; no additional production capability completed).
+- **Production readiness:** **0% verified (0/112 requirements verified)**.
+- **Have all listed libraries been completely utilized? No.** The prior inventory remains unchanged; this correction does not add dependencies or establish end-to-end integration.
+- **Environment:** Node `v22.16.0`, Python `3.13.5`; Bun, PostgreSQL tooling, and Docker unavailable; local GitHub DNS resolution still fails. Repository tests, typecheck, lint, build, Python tests, database integration, browser/security smoke tests, and deployment checks remain **NOT RUN**.
+- No database/provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — atomic first-party API-key rate limiting (2026-10-27)
 
 - **Main ref reviewed at start of this round:** [`6de51618167be288fa41baf7b37d5db43705cc65`](https://github.com/SH20RAJ/debo/commit/6de51618167be288fa41baf7b37d5db43705cc65).
