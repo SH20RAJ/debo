@@ -1,3 +1,19 @@
+## Current audit override — privacy-purge origin guard and CSRF edge coverage (2026-10-28)
+
+- **Main SHA audited at start:** `8855983ff401dd25cba59aa2b4a847b02a5b158d`.
+- **Implementation commit pushed directly to main:** [`577606d4e32b24ff242e4bcf918f89e75b7c27b5`](https://github.com/SH20RAJ/debo/commit/577606d4e32b24ff242e4bcf918f89e75b7c27b5).
+- **Finding:** `POST /api/privacy/purge` accepted ambient Better Auth session cookies without the shared same-origin guard, contrary to the normative security specification, even though the endpoint is currently owner-only and returns HTTP 501 without deleting data.
+- **Fix:** applied `rejectCrossOriginSessionMutation()` before owner/session resolution in the purge route. The endpoint remains unavailable and performs no deletion.
+- **Regression coverage:** added the purge route to the cookie-session mutation suite; added cases for same-origin Referer fallback only when Origin is absent, opaque/null Origin taking precedence over Referer, malformed Origin, and missing Origin/Referer. Updated the security spec and HTTP API contract to explicitly include privacy purge in the guarded boundary while it remains unavailable.
+- **Implementation completion estimate:** **50–55%** (low-confidence estimate; one more cookie-authenticated mutation boundary is guarded and origin edge coverage expanded). **Production readiness:** **0–1%**. Existing `0/112` checklist evidence was not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** Workspace declarations/imports do not establish full end-to-end integration, executed tests, or production verification. Custom Supermemory/Composio/Nango adapters are not counted as complete integrations. Official MCP SDK v2, OpenUI Lang, CopilotKit, and assistant-ui remain absent; the Debo-owned renderer remains opt-in; Stagehand's real runtime remains absent/disabled.
+- **Verification:** source/spec/contract diffs were inspected and re-fetched from GitHub. Tests were authored but **not executed**. Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`; Bun `1.4.2`, PostgreSQL client, Docker, local checkout, and `node_modules` unavailable. Frozen install, JS/Python tests, typecheck, lint, build, database integration/concurrency, browser/security tests, and deployment checks **NOT RUN**. No live DB/provider was contacted and nothing was deployed.
+- **CI limitation:** the current implementation commit's combined status endpoint returned no status entries and its workflow connector returned no associated runs; that connector only exposes pull-request-triggered runs. CI success is not established.
+- **Remaining blockers:** repo-wide CSRF-token completeness and protocol-specific protections still need audit; OAuth refresh consumption/replacement is not atomic; personal-workspace provisioning writes are separate and errors are swallowed; Better Auth/Drizzle compatibility and auth migrations remain mismatched; API-key quota creation can race; approval issuance/atomic consumption/idempotent execution, native durable tenant-bound LangGraph checkpoints, measured grounding evaluations, complete multi-store privacy export/erasure, genuine provider integrations, observability, and reproducible release evidence remain unresolved.
+- No deployment or live-provider operation occurred.
+
+---
+
 ## Current audit override — cookie-session mutation origin enforcement (2026-10-28)
 
 - **Main SHA audited at start:** `47fbdc6aeba839c47da84378bfcef90e7fd9f330`.
