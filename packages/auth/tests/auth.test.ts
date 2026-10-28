@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'bun:test';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { userSessions, workspaceMembers } from '@debo/db';
 import {
   assertPlanFeature,
   assertPlanLimit,
@@ -659,6 +660,112 @@ describe('@debo/auth engine', () => {
   });
 
   describe('DeboAuthMiddleware', () => {
+    const createSessionFixture = (
+      memberships: Array<{ workspaceId: string; userId: string; role: string }>,
+      activeWorkspaceId: string | null = null,
+    ) => {
+      const session = {
+        id: 'ses_mw',
+        token: 'session-token',
+        userId: 'usr_session',
+        expiresAt: new Date(Date.now() + 60_000),
+        activeWorkspaceId,
+      };
+      let membershipQueryLimit: number | null = null;
+      let sessionUpdateCount = 0;
+      const mockDb: any = {
+        select: () => ({
+          from: (table: any) => ({
+            where: () => ({
+              limit: async (limit: number) => {
+                if (table === userSessions) return [session];
+                if (table === workspaceMembers) {
+                  membershipQueryLimit = limit;
+                  const rows = activeWorkspaceId
+                    ? memberships.filter((membership) => membership.workspaceId === activeWorkspaceId)
+                    : memberships;
+                  return rows.slice(0, limit);
+                }
+                return [];
+              },
+            }),
+          }),
+        }),
+        update: (table: any) => ({
+          set: (values: any) => ({
+            where: async () => {
+              if (table === userSessions) {
+                sessionUpdateCount += 1;
+                session.activeWorkspaceId = values.activeWorkspaceId;
+              }
+            },
+          }),
+        }),
+      };
+      return {
+        middleware: new DeboAuthMiddleware(mockDb),
+        request: new Request('http://localhost/api/test', {
+          headers: { cookie: 'better-auth.session_token=session-token' },
+        }),
+        session,
+        get membershipQueryLimit() { return membershipQueryLimit; },
+        get sessionUpdateCount() { return sessionUpdateCount; },
+      };
+    };
+
+    it('resolves session identity without requiring an active workspace', async () => {
+      const fixture = createSessionFixture([], null);
+      await expect(fixture.middleware.resolveSessionIdentity(fixture.request)).resolves.toEqual({
+        sessionId: 'ses_mw',
+        userId: 'usr_session',
+        activeWorkspaceId: null,
+      });
+    });
+
+    it('auto-selects and caches the only membership when active workspace is missing', async () => {
+      const fixture = createSessionFixture([
+        { workspaceId: 'wsp_personal', userId: 'usr_session', role: 'owner' },
+      ]);
+      const context = await fixture.middleware.resolveTenantContext(fixture.request);
+
+      expect(context).toEqual({
+        workspaceId: 'wsp_personal',
+        userId: 'usr_session',
+        role: 'owner',
+      });
+      expect(fixture.membershipQueryLimit).toBe(2);
+      expect(fixture.sessionUpdateCount).toBe(1);
+    });
+
+    it('fails closed instead of choosing an arbitrary workspace when membership is ambiguous', async () => {
+      const fixture = createSessionFixture([
+        { workspaceId: 'wsp_personal', userId: 'usr_session', role: 'owner' },
+        { workspaceId: 'wsp_team', userId: 'usr_session', role: 'viewer' },
+      ]);
+
+      await expect(fixture.middleware.resolveTenantContext(fixture.request)).rejects.toThrow(
+        'Active workspace selection required',
+      );
+      expect(fixture.membershipQueryLimit).toBe(2);
+      expect(fixture.sessionUpdateCount).toBe(0);
+    });
+
+    it('honors a valid explicit workspace when the user belongs to multiple workspaces', async () => {
+      const fixture = createSessionFixture([
+        { workspaceId: 'wsp_personal', userId: 'usr_session', role: 'owner' },
+        { workspaceId: 'wsp_team', userId: 'usr_session', role: 'viewer' },
+      ], 'wsp_team');
+      const context = await fixture.middleware.resolveTenantContext(fixture.request);
+
+      expect(context).toEqual({
+        workspaceId: 'wsp_team',
+        userId: 'usr_session',
+        role: 'viewer',
+      });
+      expect(fixture.membershipQueryLimit).toBe(1);
+      expect(fixture.sessionUpdateCount).toBe(0);
+    });
+
     it('resolves TenantContext from API key header', async () => {
       const rawSecret = 'debo_live_mw_test_key_12345';
       const keyHash = await sha256Hex(rawSecret);

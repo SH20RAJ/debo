@@ -10,9 +10,17 @@ Protected `/api/*` endpoints require an active Better Auth session cookie, an un
 - `ctx.workspaceId: string`
 - `ctx.role: 'owner' | 'admin' | 'member' | 'viewer' | 'guest'`
 
+If `active_workspace_id` is missing, the server may auto-select a workspace only when the authenticated user has exactly one membership. If membership is ambiguous, tenant resolution returns HTTP 403 without caching a choice; the user must explicitly select a workspace. The workspace-switch route authenticates the session independently of the active workspace, derives the user ID from that session record, and verifies membership in the requested target workspace before changing the session.
+
 ---
 
 ## 2. Core Endpoints
+
+### `POST /api/workspaces/switch`
+- Requires a valid session credential; API keys and OAuth bearer tokens are not accepted for workspace switching.
+- Accepts `targetWorkspaceId` as a non-empty string. The server derives the user and session IDs from the verified session record, never from request fields.
+- The target workspace must have a current membership for that user. Successful requests update the session's active workspace and return the canonical workspace context.
+- This endpoint remains available when the session has no active workspace, allowing recovery from an ambiguous tenant context.
 
 ### `POST /api/chat/ask` (Ask Debo Streaming)
 - **Description**: Streams model thoughts, memory retrieval events, citation markers, and synthesized tokens.

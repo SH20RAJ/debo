@@ -24,6 +24,64 @@ export class DeboAuthMiddleware {
   }
 
   /**
+   * Authenticates a session without requiring an active workspace. This is
+   * intentionally separate from tenant resolution so a user can recover by
+   * explicitly switching workspaces when the session has ambiguous context.
+   */
+  async resolveSessionIdentity(
+    req: Request,
+  ): Promise<{ sessionId: string; userId: string; activeWorkspaceId: string | null }> {
+    const authHeader = req.headers.get('Authorization') || '';
+    const cookieHeader = req.headers.get('cookie') || '';
+    let sessionToken = '';
+
+    if (req.headers.has('x-api-key')) {
+      throw new UnauthorizedError('Session authentication required');
+    }
+
+    if (authHeader) {
+      const bearerMatch = authHeader.match(/^Bearer\\s+(.+)$/i);
+      if (!bearerMatch) {
+        throw new UnauthorizedError('Session authentication required');
+      }
+      const token = bearerMatch[1]!.trim();
+      if (!token || token.startsWith('debo_live_') || token.startsWith('debo_oat_')) {
+        throw new UnauthorizedError('Session authentication required');
+      }
+      sessionToken = token;
+    } else if (cookieHeader) {
+      const match = cookieHeader.match(/better-auth\\.session_token=([^;]+)/);
+      if (match?.[1]) {
+        try {
+          sessionToken = decodeURIComponent(match[1]);
+        } catch {
+          throw new UnauthorizedError('Authentication required: invalid session cookie');
+        }
+      }
+    }
+
+    if (!sessionToken) {
+      throw new UnauthorizedError('Authentication required: provide a valid session');
+    }
+
+    const [sess] = await this.db
+      .select()
+      .from(userSessions)
+      .where(eq(userSessions.token, sessionToken))
+      .limit(1);
+
+    if (!sess || sess.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedError('Authentication required: invalid or expired session');
+    }
+
+    return {
+      sessionId: sess.id,
+      userId: sess.userId,
+      activeWorkspaceId: sess.activeWorkspaceId,
+    };
+  }
+
+  /**
    * Deterministically resolves TenantContext from either:
    * 1. API key ('x-api-key' or 'Authorization: Bearer debo_live_...')
    * 2. OAuth 2.0 Bearer access token ('Authorization: Bearer debo_oat_...')
@@ -117,40 +175,9 @@ export class DeboAuthMiddleware {
       return verified.tenantContext;
     }
 
-    // 2. Authenticate via Session Token
-    const cookieHeader = req.headers.get('cookie') || '';
-    let sessionToken = '';
-
-    // Extract Better Auth session token or Bearer token
-    if (authHeader.startsWith('Bearer ')) {
-      sessionToken = authHeader.replace(/^Bearer\s+/i, '').trim();
-    } else if (cookieHeader) {
-      const match = cookieHeader.match(/better-auth\.session_token=([^;]+)/);
-      if (match && match[1]) {
-        sessionToken = decodeURIComponent(match[1]);
-      }
-    }
-
-    if (!sessionToken) {
-      throw new UnauthorizedError('Authentication required: provide a valid API key or session');
-    }
-
-    // Look up session in DB
-    const [sess] = await this.db
-      .select()
-      .from(userSessions)
-      .where(eq(userSessions.token, sessionToken))
-      .limit(1);
-
-    if (!sess) {
-      throw new UnauthorizedError('Invalid or expired session');
-    }
-
-    if (sess.expiresAt.getTime() < Date.now()) {
-      throw new UnauthorizedError('Session has expired');
-    }
-
-    let activeWorkspaceId = sess.activeWorkspaceId;
+    // 3. Authenticate the session independently from workspace selection.
+    const session = await this.resolveSessionIdentity(req);
+    let activeWorkspaceId = session.activeWorkspaceId;
     let member: typeof workspaceMembers.$inferSelect | undefined;
 
     if (activeWorkspaceId) {
@@ -160,28 +187,34 @@ export class DeboAuthMiddleware {
         .where(
           and(
             eq(workspaceMembers.workspaceId, activeWorkspaceId),
-            eq(workspaceMembers.userId, sess.userId),
+            eq(workspaceMembers.userId, session.userId),
           ),
         )
         .limit(1);
       member = m;
     } else {
-      // Find the user's default workspace
-      const [m] = await this.db
+      // Never select an arbitrary tenant from an unordered membership query.
+      // Auto-select only when the authenticated user has exactly one membership.
+      const memberships = await this.db
         .select()
         .from(workspaceMembers)
-        .where(eq(workspaceMembers.userId, sess.userId))
-        .limit(1);
+        .where(eq(workspaceMembers.userId, session.userId))
+        .limit(2);
 
+      if (memberships.length > 1) {
+        throw new ForbiddenError('Active workspace selection required');
+      }
+
+      const [m] = memberships;
       if (m) {
         member = m;
         activeWorkspaceId = m.workspaceId;
-        // Optionally update the session cache
+        // Cache the unambiguous default; failure does not change this request's identity.
         try {
           await this.db
             .update(userSessions)
             .set({ activeWorkspaceId })
-            .where(eq(userSessions.id, sess.id));
+            .where(eq(userSessions.id, session.sessionId));
         } catch {
           // ignore cache update failure
         }
@@ -190,7 +223,7 @@ export class DeboAuthMiddleware {
 
     if (!activeWorkspaceId || !member) {
       throw new ForbiddenError(
-        `User '${sess.userId}' is not a member of any workspace`,
+        `User '${session.userId}' is not a member of any workspace`,
       );
     }
 
@@ -204,7 +237,7 @@ export class DeboAuthMiddleware {
 
     return {
       workspaceId: activeWorkspaceId,
-      userId: sess.userId,
+      userId: session.userId,
       role,
     };
   }
