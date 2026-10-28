@@ -135,7 +135,7 @@ export function hasBrowserSessionCredential(req: Pick<Request, 'headers'>): bool
   // therefore must not suppress the origin guard.
   const authorization = req.headers.get('authorization') || '';
   if (authorization.startsWith('Bearer ')) {
-    const token = authorization.replace(/^Bearer\\s+/i, '').trim();
+    const token = authorization.replace(/^Bearer\s+/i, '').trim();
     if (token.startsWith('debo_live_') || token.startsWith('debo_oat_')) return false;
   }
 
