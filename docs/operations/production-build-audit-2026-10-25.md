@@ -1,3 +1,17 @@
+## Current audit override — OAuth token service role allowlist follows canonical hierarchy (2026-10-28)
+
+- **Main SHA audited for this documentation update:** `d8da99a1248b61dab39be0f9c27ca524b67a7b03`.
+- **Implementation commit:** [`92ed7e9c05e56489f1e958aca851ef2db72a3aa1`](https://github.com/SH20RAJ/debo/commit/92ed7e9c05e56489f1e958aca851ef2db72a3aa1).
+- **Finding:** `packages/auth/src/oauth/token-service.ts` duplicated the tenant role set in `VALID_TENANT_ROLES`. Current roles included viewer, but a future canonical role addition could leave OAuth token issuance, refresh, and access-token verification out of sync with `@debo/permissions`.
+- **Fix:** derive accepted roles from `ROLE_HIERARCHY` and add a regression test that verifies an access token for every role in the canonical hierarchy.
+- **Whole-project implementation estimate:** **51–56%** (low-confidence engineering estimate). **Production readiness:** **0–1%**. Existing **0/112** checklist evidence was not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** Declared/imported libraries are not all verified end-to-end. Supermemory/Composio/Nango use custom REST adapters without verified end-to-end behavior. Official MCP TypeScript SDK v2, OpenUI Lang, CopilotKit, and assistant-ui remain absent; the Debo-owned renderer remains opt-in; Stagehand simulation is disabled and the real runtime is absent; direct production observability and browser-suite execution remain unverified.
+- **Verification:** regression test authored but **not run**. Runtime recheck: Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`; Bun `1.4.2`, PostgreSQL tooling, Docker, local checkout, and `node_modules` unavailable. Frozen install, JS/Python tests, typecheck, lint, build, PostgreSQL integration/concurrency tests, browser/security tests, and deployment checks **NOT RUN**. GitHub API returned zero visible Actions runs/checks for the audited head; CI success is not established. Branch object reported `protected: false`; branch-protection endpoint returned 403 to this integration.
+- **Remaining blockers:** non-atomic/swallowed personal-workspace provisioning; Better Auth/Drizzle peer mismatch; account/verification/session/API-key migration drift; API-key quota race; approval issuance/atomic consumption and real idempotent executors; native durable tenant-bound LangGraph checkpointing; model-backed grounding/evaluations; complete multi-store privacy export/erasure; genuine provider integrations; observability and reproducible release evidence.
+- No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — MCP viewer role rejected by duplicated runtime allowlists (2026-10-28)
 
 - **Main SHA audited at start:** `f1e62bfb89ecb50c4fb8ad6abb279372d7c0190c`.
