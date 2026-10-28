@@ -1,3 +1,18 @@
+## Current audit override — privacy-purge origin guard and Referer edge coverage (2026-10-28)
+
+- **Main SHA at start of this audit run:** `8855983ff401dd25cba59aa2b4a847b02a5b158d`.
+- **Implementation commits pushed directly to main:** [privacy-purge guard and origin coverage](https://github.com/SH20RAJ/debo/commit/577606d4e32b24ff242e4bcf918f89e75b7c27b5) and [malformed/cross-origin Referer regression cases](https://github.com/SH20RAJ/debo/commit/eb18e1d5581027bdb6008d3816e4bac9c32e3a82).
+- **Finding/fix:** `POST /api/privacy/purge` lacked the shared origin guard despite accepting ambient session cookies. It now rejects invalid/missing browser origin context before owner/session resolution, while remaining HTTP 501 and performing no deletion.
+- **Coverage/docs:** the cookie-session suite now includes privacy purge plus same-origin Referer fallback, opaque Origin precedence, malformed Origin, missing Origin/Referer, cross-origin Referer, and malformed Referer cases. Security specification and HTTP API contract now explicitly include the disabled privacy-purge endpoint in the origin boundary.
+- **Implementation estimate:** **50–55%**; **production readiness:** **0–1%** (low-confidence estimates; no runtime gates passed in this run). Existing `0/112` checklist evidence was not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** Declarations/imports do not prove end-to-end integration, executed tests, or production verification. Custom Supermemory/Composio/Nango adapters are not counted as complete integrations. Official MCP SDK v2, OpenUI Lang, CopilotKit, and assistant-ui remain absent; Debo's renderer remains opt-in; Stagehand's real runtime remains absent/disabled.
+- **Verification:** live source, tests, specs/contracts and diffs were re-fetched from GitHub. Regression tests were authored but **not executed**. Environment recheck: Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`; Bun `1.4.2`, PostgreSQL client, Docker, checkout, and `node_modules` unavailable. Frozen install, JS/Python tests, typecheck, lint, build, DB integration/concurrency, browser/security tests, and deployment verification **NOT RUN**.
+- **CI:** current implementation commits had no recorded combined status entries; the workflow connector returned no associated runs (it only exposes pull-request-triggered runs). CI success is not established.
+- **Unresolved blockers:** repo-wide CSRF-token and protocol-specific protection audit; non-atomic OAuth refresh replacement; swallowed personal-workspace provisioning failures; Better Auth/Drizzle compatibility and auth-migration mismatch; API-key quota races; approval issuance/atomic consumption/idempotent execution; native durable tenant-bound LangGraph checkpoints; measured grounding evaluations; complete multi-store privacy export/erasure; genuine provider integrations; observability; and reproducible release evidence.
+- No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — privacy-purge origin guard and CSRF edge coverage (2026-10-28)
 
 - **Main SHA audited at start:** `8855983ff401dd25cba59aa2b4a847b02a5b158d`.
