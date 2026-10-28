@@ -1,3 +1,19 @@
+## 2026-10-28 — Keep unsupported Authorization values inside the cookie-session CSRF guard
+
+- Audited live `main` at `7b4b05cf833d5247670ec22e9859e87ab607b41d`; implementation commit pushed directly to `main`: [`76e2ae5c0fa3a7edd225398b296936cced4833ce`](https://github.com/SH20RAJ/debo/commit/76e2ae5c0fa3a7edd225398b296936cced4833ce).
+- **Finding (source-level; not runtime-reproduced):** `hasBrowserSessionCredential()` exempted any non-empty Authorization header. `DeboAuthMiddleware` only consumes supported `Bearer debo_live_...` / `Bearer debo_oat_...` values; unsupported or malformed Authorization values fall through to session-cookie authentication. A cross-origin mutation with a valid session cookie and `Authorization: Basic ...` or `Bearer arbitrary` could therefore skip the origin guard while still authenticating by cookie.
+- **Fix:** the origin-guard discriminator now mirrors middleware precedence. A non-empty trimmed `x-api-key` selects API-key verification; otherwise only the exact `Bearer ` prefix with a supported Debo token family suppresses cookie-session origin validation. Unsupported Authorization values remain guarded. Whitespace-only `x-api-key` values that survive parsing also remain guarded because middleware can fall back to the cookie.
+- **Regression coverage authored:** unsupported Bearer, Basic, and lowercase bearer values return HTTP 403; supported first-party API-key/OAuth token formats and non-empty `x-api-key` select their explicit auth path. Tests are authored but **NOT RUN**.
+- **Normative docs:** security spec and HTTP API contract aligned with actual credential precedence.
+- **Implementation completion estimate:** **52–57%**; **production readiness:** **0–1%**. Low-confidence engineering estimates, not measured metrics. Existing `0/112` checklist count not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** Manifest/lockfile declarations and imports do not establish end-to-end integration, executed tests, or production verification. Custom Supermemory/Composio/Nango adapters are not counted as complete integrations. Official MCP SDK v2, OpenUI Lang, CopilotKit, and assistant-ui remain absent; the Debo-owned renderer remains opt-in; Stagehand's real runtime remains absent/disabled.
+- **Environment:** Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`; Bun `1.4.2`, PostgreSQL client, Docker, local checkout, and `node_modules` unavailable. Frozen install, JS/Python tests, typecheck, lint, build, PostgreSQL integration/concurrency, browser/security tests, and deployment verification **NOT RUN**.
+- **CI:** current implementation SHA status/workflow lookups returned zero entries; CI success is not established.
+- **Remaining blockers:** non-atomic OAuth refresh replacement; personal-workspace provisioning failure handling; Better Auth/Drizzle and auth-migration compatibility; API-key quota races; server-owned approval issuance/atomic consumption/idempotent execution; native durable tenant-bound LangGraph checkpoints; measured citation/retrieval evaluations; complete multi-store privacy export/erasure; genuine provider integrations; production observability; broader protocol-specific CSRF/state verification; reproducible release evidence.
+- No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## 2026-10-28 — Fail closed on ambiguous session workspace selection
 
 - Audited live `main` at `605297ad52c120aab1232ab8521c766a5487938c`; final corrected implementation state was re-fetched at `56cca19de4f4ae45ba1700f12edd412c03c6017f`.
