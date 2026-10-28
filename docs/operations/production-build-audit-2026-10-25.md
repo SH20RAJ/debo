@@ -1,3 +1,19 @@
+## 2026-10-28 — Correct Bearer token parsing in the cookie-session CSRF discriminator
+
+- Audited live `main` at `7b4b05cf833d5247670ec22e9859e87ab607b41d`. Credential-precedence implementation: [`76e2ae5c0fa3a7edd225398b296936cced4833ce`](https://github.com/SH20RAJ/debo/commit/76e2ae5c0fa3a7edd225398b296936cced4833ce); post-push regex correction: [`610067475385d3427a2b324fb00a823ea894369f`](https://github.com/SH20RAJ/debo/commit/610067475385d3427a2b324fb00a823ea894369f).
+- **Post-push review correction:** diff inspection caught an over-escaped whitespace regex in the first implementation, which would fail to strip the `Bearer ` prefix and keep recognized explicit credentials inside the CSRF guard. The follow-up corrected it to the intended `/^Bearer\s+/i` pattern. This was a source-review correction; the repository test suite was not run.
+- **Finding/final behavior:** unsupported or malformed Authorization values can fall through to cookie-session authentication in `DeboAuthMiddleware`. The CSRF discriminator now mirrors that behavior: only the actual explicit credential paths recognized by the resolver suppress cookie-session origin validation; empty/unsupported Authorization values remain guarded. A non-empty trimmed `x-api-key` still takes precedence and fails closed through API-key verification rather than session fallback.
+- **Regression coverage:** tests cover unsupported Bearer/Basic/lowercase bearer values returning HTTP 403 and supported `debo_live_` / `debo_oat_` credential shapes selecting their explicit path. Existing empty/whitespace credential and 14 mutation-route checks remain present. Tests are authored but **NOT RUN**.
+- **Normative documentation:** `docs/specs/security-spec.md` and `docs/contracts/http-api.md` reflect the resolver's credential precedence.
+- **Implementation completion estimate:** **52–57%**; **production readiness:** **0–1%**. Low-confidence engineering estimates, not measured metrics; existing `0/112` checklist count was not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** Manifest/lockfile declarations and imports do not establish end-to-end integration, test execution, or production verification. Custom Supermemory/Composio/Nango adapters remain unverified; official MCP SDK v2, OpenUI Lang, CopilotKit, and assistant-ui remain absent; the Debo renderer stays opt-in; Stagehand's real runtime remains absent/disabled.
+- **Verification:** live source, test, security spec, HTTP contract, status and audit records re-fetched. Runtime: Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`; Bun `1.4.2`, PostgreSQL client, Docker, local checkout and `node_modules` unavailable. Frozen install, JS/Python tests, typecheck, lint, build, DB integration/concurrency, browser/security tests and deployment verification **NOT RUN**.
+- **CI:** status and workflow lookups for the implementation commit returned no entries; CI success is not established.
+- **Remaining blockers:** non-atomic OAuth refresh replacement; personal-workspace provisioning failure handling; Better Auth/Drizzle and auth-migration compatibility; API-key quota races; server-owned approval issuance/atomic consumption/idempotent execution; native durable tenant-bound LangGraph checkpoints; measured citation/retrieval evaluations; complete multi-store privacy export/erasure; genuine provider integrations; production observability; protocol-specific CSRF/state verification; reproducible release evidence.
+- No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## 2026-10-28 — Keep unsupported Authorization values inside the cookie-session CSRF guard
 
 - Audited live `main` at `7b4b05cf833d5247670ec22e9859e87ab607b41d`; implementation commit pushed directly to `main`: [`76e2ae5c0fa3a7edd225398b296936cced4833ce`](https://github.com/SH20RAJ/debo/commit/76e2ae5c0fa3a7edd225398b296936cced4833ce).
