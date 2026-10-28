@@ -67,12 +67,55 @@ describe('bounded JSON mutation bodies', () => {
     expect(result).toMatchObject({ ok: false, status: 400, code: 'INVALID_JSON_BODY' });
   });
 
+  it('accepts valid JSON exactly at the byte limit', async () => {
+    const body = '{"a":1}';
+    const result = await readBoundedJsonBody(
+      new Request('https://web.debo.life/api/test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      }),
+      new TextEncoder().encode(body).byteLength,
+    );
+
+    expect(result).toEqual({ ok: true, value: { a: 1 } });
+  });
+
+  it('rejects malformed Content-Length values', async () => {
+    const request = new Request('https://web.debo.life/api/test', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': '12x' },
+      body: '{}',
+    });
+    const result = await readBoundedJsonBody(request, 64);
+
+    expect(result).toMatchObject({ ok: false, status: 400, code: 'INVALID_JSON_BODY' });
+  });
+
+  it('rejects invalid UTF-8 before JSON parsing', async () => {
+    const request = new Request('https://web.debo.life/api/test', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: new Uint8Array([0xff]),
+    });
+    const result = await readBoundedJsonBody(request, 64);
+
+    expect(result).toMatchObject({ ok: false, status: 400, code: 'INVALID_JSON_BODY' });
+  });
+
+  it('rejects a missing request body', async () => {
+    const request = new Request('https://web.debo.life/api/test', { method: 'POST' });
+    const result = await readBoundedJsonBody(request, 64);
+
+    expect(result).toMatchObject({ ok: false, status: 400, code: 'INVALID_JSON_BODY' });
+  });
+
   for (const route of mutationRoutes) {
     it(`bounds ${route.handler} ${route.path} before mutation dispatch`, async () => {
       const source = await readFile(new URL(route.path, import.meta.url), 'utf8');
       const start = source.indexOf(`export async function ${route.handler}`);
       expect(start).toBeGreaterThanOrEqual(0);
-      const next = source.indexOf('\\nexport async function ', start + 1);
+      const next = source.indexOf('\nexport async function ', start + 1);
       const handler = source.slice(start, next === -1 ? undefined : next);
       const parserIndex = handler.indexOf(`readBoundedJsonBody(request, ${route.limit}`);
 
