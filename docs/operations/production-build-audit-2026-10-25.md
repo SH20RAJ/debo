@@ -1,3 +1,20 @@
+## Current audit override — empty credential headers cannot bypass cookie-session origin validation (2026-10-28)
+
+- **Main SHA at start of this audit run:** `aed1b73c3e0120c79a4e6e633d5904630e70b002`.
+- **Implementation commit pushed directly to main:** [`782b4e56c45eac33773e8ccf8c3faf4b4f6b3ac5`](https://github.com/SH20RAJ/debo/commit/782b4e56c45eac33773e8ccf8c3faf4b4f6b3ac5). This was the verified live `main` head immediately before this audit-ledger update.
+- **Finding (source-level; not runtime-reproduced):** `hasBrowserSessionCredential()` treated the mere presence of an `Authorization` or `x-api-key` header as an explicit machine credential. The downstream auth resolver treats an empty header value as absent and can continue with the valid session cookie. Thus a cross-origin request carrying the session cookie plus an empty credential header could skip the origin guard while still using cookie authentication.
+- **Fix:** the browser-session discriminator now exempts a request from the origin guard only when `Authorization` or `x-api-key` has a non-empty trimmed value. Empty/whitespace-only values remain subject to cookie-session origin validation.
+- **Regression coverage authored:** empty and whitespace-only `Authorization` and `x-api-key` headers must still receive HTTP 403 for a cross-origin cookie-session mutation. Existing non-empty explicit-credential behavior remains covered.
+- **Normative docs aligned:** `docs/specs/security-spec.md` and `docs/contracts/http-api.md` now state that empty/whitespace-only credential headers MUST NOT suppress the origin guard.
+- **Implementation completion estimate:** **51–56%**; **production readiness:** **0–1%**. These are low-confidence engineering estimates, not measured metrics. The existing `0/112` checklist count was not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** Workspace declarations/imports do not prove complete end-to-end integration, executed tests, or production verification. Custom Supermemory/Composio/Nango adapters are not counted as complete integrations. Official MCP SDK v2, OpenUI Lang, CopilotKit, and assistant-ui remain absent; Debo's renderer remains opt-in; Stagehand's real runtime remains absent/disabled.
+- **Verification:** implementation, regression tests, security spec and HTTP contract were re-fetched from live GitHub. Tests were authored but **not executed**. Runtime recheck: Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`; Bun `1.4.2`, PostgreSQL client, Docker, local checkout, and `node_modules` unavailable. Frozen install, JS/Python tests, typecheck, lint, build, database integration/concurrency, browser/security tests, and deployment verification **NOT RUN**.
+- **CI:** at the time checked, the implementation SHA had zero check runs and zero workflow runs returned for that exact SHA. CI success is not established.
+- **Unresolved blockers:** broader CSRF-token/protocol-specific protection review; non-atomic OAuth refresh replacement; personal-workspace provisioning failure handling; Better Auth/Drizzle and auth-migration compatibility; API-key quota races; server-owned approval issuance/atomic consumption/idempotent execution; native durable tenant-bound LangGraph checkpoints; measured citation/retrieval evaluations; complete multi-store privacy export/erasure; genuine provider integrations; production observability; and reproducible release evidence.
+- No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — privacy-purge origin guard and Referer edge coverage (2026-10-28)
 
 - **Main SHA at start of this audit run:** `8855983ff401dd25cba59aa2b4a847b02a5b158d`.
