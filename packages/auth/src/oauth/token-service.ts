@@ -1,6 +1,7 @@
 import type { DeboDatabase } from '@debo/db';
 import { oauthConsents, oauthTokens, users, workspaceMembers } from '@debo/db';
 import { and, eq, gt, isNull } from 'drizzle-orm';
+import { ROLE_HIERARCHY } from '@debo/permissions';
 import type { TenantContext, TenantRole } from '@debo/types';
 import { sha256Hex } from '../hash';
 import { generateRandomToken, signRs256Jwt, verifyRs256Jwt } from './crypto';
@@ -10,7 +11,7 @@ import { SUPPORTED_SCOPES } from './types';
 
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const VALID_TENANT_ROLES = ['owner', 'admin', 'member', 'viewer', 'guest'];
+const VALID_TENANT_ROLES: readonly TenantRole[] = Object.keys(ROLE_HIERARCHY) as TenantRole[];
 
 export interface IssueTokensParams {
   clientId: string;

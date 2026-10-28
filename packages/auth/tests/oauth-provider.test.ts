@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { ROLE_HIERARCHY } from '@debo/permissions';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { oauthClients, oauthConsents, oauthTokens, workspaceMembers } from '@debo/db';
 import {
@@ -698,6 +699,36 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
       } }) }) }) };
       expect(await new OAuthTokenService(mockDb).verifyAccessToken(rawToken)).toBeNull();
     });
+    it('accepts all canonical roles for OAuth access-token verification', async () => {
+      const rawToken = 'debo_oat_canonical-role-matrix';
+      const tokenHash = await (await import('../src/hash')).sha256Hex(rawToken);
+      const tokenRecord: any = {
+        id: 'tok_canonical_role', accessTokenHash: tokenHash, clientId: 'client_abc',
+        userId: 'usr_user', workspaceId: 'wsp_main', consentId: 'cst_current',
+        scope: 'memory:read', expiresAt: new Date(Date.now() + 60_000), revokedAt: null,
+      };
+
+      for (const role of Object.keys(ROLE_HIERARCHY)) {
+        const mockDb: any = {
+          select: () => ({
+            from: (table: any) => ({
+              where: () => ({
+                limit: async () => {
+                  if (table === oauthTokens) return [tokenRecord];
+                  if (table === workspaceMembers) return [{ role }];
+                  if (table === oauthConsents) return [{ id: 'cst_current', grantedScopes: ['memory:read'] }];
+                  return [];
+                },
+              }),
+            }),
+          }),
+        };
+
+        const verified = await new OAuthTokenService(mockDb).verifyAccessToken(rawToken);
+        expect(verified?.tenantContext.role).toBe(role);
+      }
+    });
+
     it('publishes a stable HTTPS issuer and RS256 discovery metadata', () => {
       expect(getOAuthIssuer('https://auth.debo.life')).toBe('https://auth.debo.life');
       expect(getOAuthIssuer('http://attacker.example')).toBeNull();
