@@ -43,6 +43,30 @@ describe('cookie-session CSRF boundary', () => {
     expect(isSameOriginRequest(req)).toBe(true);
   });
 
+  it('rejects a cross-origin Referer when Origin is absent', () => {
+    const req = new Request('https://web.debo.life/api/example', {
+      method: 'POST',
+      headers: {
+        cookie: SESSION_COOKIE,
+        referer: 'https://attacker.example/forged',
+      },
+      body: '{}',
+    });
+    expect(isSameOriginRequest(req)).toBe(false);
+  });
+
+  it('rejects a malformed Referer when Origin is absent', () => {
+    const req = new Request('https://web.debo.life/api/example', {
+      method: 'POST',
+      headers: {
+        cookie: SESSION_COOKIE,
+        referer: 'https://[',
+      },
+      body: '{}',
+    });
+    expect(isSameOriginRequest(req)).toBe(false);
+  });
+
   it('rejects opaque Origin even when Referer is same-origin', () => {
     const req = new Request('https://web.debo.life/api/example', {
       method: 'POST',
