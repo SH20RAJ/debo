@@ -1,8 +1,25 @@
 import { NextResponse } from 'next/server';
-import { getAuthMiddleware, getWorkspaceService } from '@/lib/auth';
+import { getAuthMiddleware, getWorkspaceService, hasBrowserSessionCredential } from '@/lib/auth';
+import { isSameOriginRequest } from '@/lib/csrf';
 
 export async function POST(request: Request) {
   try {
+    // Cookie-authenticated mutations require a same-origin browser context.
+    // Explicit Authorization-header credentials are not ambient cookies.
+    if (hasBrowserSessionCredential(request) && !isSameOriginRequest(request)) {
+      return NextResponse.json(
+        { error: 'Cross-origin session mutation rejected' },
+        {
+          status: 403,
+          headers: {
+            'Cache-Control': 'no-store',
+            Pragma: 'no-cache',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        },
+      );
+    }
+
     const service = getWorkspaceService();
     const authMiddleware = getAuthMiddleware();
 

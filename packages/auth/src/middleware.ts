@@ -50,7 +50,7 @@ export class DeboAuthMiddleware {
       }
       sessionToken = token;
     } else if (cookieHeader) {
-      const match = cookieHeader.match(/better-auth\.session_token=([^;]+)/);
+      const match = cookieHeader.match(/(?:^|;\s*)(?:(?:__Secure-|__Host-))?better-auth\.session_token=([^;]+)/);
       if (match?.[1]) {
         try {
           sessionToken = decodeURIComponent(match[1]);

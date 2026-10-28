@@ -21,6 +21,7 @@ If `active_workspace_id` is missing, the server may auto-select a workspace only
 - Accepts `targetWorkspaceId` as a non-empty string. The server derives the user and session IDs from the verified session record, never from request fields.
 - The target workspace must have a current membership for that user. Successful requests update the session's active workspace and return the canonical workspace context.
 - This endpoint remains available when the session has no active workspace, allowing recovery from an ambiguous tenant context.
+- Cookie-authenticated POST requests MUST include an exact same-origin `Origin`, or a same-origin `Referer` when `Origin` is absent. Missing, opaque, malformed, or cross-origin browser context returns HTTP 403 before service/database access. Explicit Authorization-header session credentials are not ambient cookies.
 
 ### `POST /api/chat/ask` (Ask Debo Streaming)
 - **Description**: Streams model thoughts, memory retrieval events, citation markers, and synthesized tokens.

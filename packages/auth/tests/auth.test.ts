@@ -722,6 +722,29 @@ describe('@debo/auth engine', () => {
       });
     });
 
+    it('rejects cookie names that only contain the session-cookie name as a substring', async () => {
+      const fixture = createSessionFixture([], null);
+      const request = new Request('http://localhost/api/test', {
+        headers: { cookie: 'evilbetter-auth.session_token=session-token' },
+      });
+
+      await expect(fixture.middleware.resolveSessionIdentity(request)).rejects.toThrow(
+        'Authentication required: provide a valid session',
+      );
+    });
+
+    it('accepts the secure-prefixed Better Auth session cookie', async () => {
+      const fixture = createSessionFixture([], null);
+      const request = new Request('http://localhost/api/test', {
+        headers: { cookie: '__Secure-better-auth.session_token=session-token' },
+      });
+
+      await expect(fixture.middleware.resolveSessionIdentity(request)).resolves.toMatchObject({
+        sessionId: 'ses_mw',
+        userId: 'usr_session',
+      });
+    });
+
     it('auto-selects and caches the only membership when active workspace is missing', async () => {
       const fixture = createSessionFixture([
         { workspaceId: 'wsp_personal', userId: 'usr_session', role: 'owner' },
