@@ -1,3 +1,43 @@
+## Current audit override — deterministic session workspace selection (2026-10-28)
+
+- **Main SHA audited at start:** `605297ad52c120aab1232ab8521c766a5487938c`.
+- **Implementation state SHA verified after corrective follow-ups:** `56cca19de4f4ae45ba1700f12edd412c03c6017f`.
+- **Implementation commits pushed directly to main:**
+  - [`815a4a7677f4165e64eb0ddadfad0bcff1e25bfe`](https://github.com/SH20RAJ/debo/commit/815a4a7677f4165e64eb0ddadfad0bcff1e25bfe) — middleware guard, regression tests, and normative spec updates.
+  - [`c2e86ca6e32c69b7d4d09c6bb139b9f105978752`](https://github.com/SH20RAJ/debo/commit/c2e86ca6e32c69b7d4d09c6bb139b9f105978752) — made workspace switching independent of active tenant resolution.
+  - [`56cca19de4f4ae45ba1700f12edd412c03c6017f`](https://github.com/SH20RAJ/debo/commit/56cca19de4f4ae45ba1700f12edd412c03c6017f) — corrected over-escaped session credential regexes found during post-push review.
+- **Finding (source-level; not runtime-reproduced):** when `activeWorkspaceId` was null, `packages/auth/src/middleware.ts` queried user memberships with an unordered `LIMIT 1`. A user with multiple memberships could be bound to an arbitrary tenant. The old workspace-switch route called `resolveTenantContext()` first, which would prevent recovery once ambiguous context was rejected.
+- **Fix:** added `resolveSessionIdentity()` to validate the database-backed session without requiring an active workspace; auto-selection now queries at most two memberships, selects/caches only the unique membership, and returns 403 for multiple memberships without mutating session state. `apps/web/src/app/api/workspaces/switch/route.ts` now uses that session-only identity and then calls the existing service method to verify target membership and update the active workspace. Security spec and HTTP contract now explicitly define this behavior.
+- **Regression coverage authored:** session identity without active workspace; single-membership auto-selection/cache; ambiguity rejection with no cache update; explicit active workspace selection. **No test was executed this run.**
+- **Whole-project implementation estimate:** **48–53%** (low-confidence engineering estimate; one important tenant-context ambiguity is addressed, while authentication persistence, integration, and runtime verification remain unresolved). **Production readiness:** **0–1%**. Existing `0/112` checklist evidence was not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** Workspace manifests and `bun.lock` declare/source-use major UI, auth, database, agent, workflow, storage, and document-processing libraries, but end-to-end integration, test execution, and production verification are not established. Custom Supermemory/Composio/Nango REST adapters are not counted as full official integrations. Official MCP SDK v2, OpenUI Lang, CopilotKit, and assistant-ui remain absent; Debo's renderer remains opt-in. Stagehand simulation remains disabled and its real runtime is absent. Direct production observability and browser-suite execution are unverified.
+- **Library inventory:**
+
+| Library/subsystem | Declared | Source use | End-to-end integrated | Tests executed this run | Production verified |
+|---|---|---|---|---|---|
+| Next.js, React, BlockNote, Mantine, Radix UI, Tailwind | Yes | Yes | Browser journeys unverified | No | No |
+| Better Auth + API-key plugin | Yes | Yes | Provisioning, peer compatibility, migration parity unresolved | No | No |
+| Drizzle ORM + Neon | Yes | Yes | Schema/migration and transaction behavior unverified | No | No |
+| LangGraph JS + LangChain Core | Yes | Yes | Native durable tenant-bound checkpointing unverified | No | No |
+| Trigger.dev 4.x | Yes | Yes | Durable execution/scheduling unverified | No | No |
+| AWS S3 SDK / Cloudflare R2 | Yes | Adapter source exists | Full storage lifecycle unverified | No | No |
+| Docling / FastAPI / Pydantic | Python requirements | Worker source exists | Worker/artifact pipeline unverified | No | No |
+| Supermemory | Custom REST adapter; official SDK absent | Yes | Provider operations and tenant isolation unverified | No | No |
+| Composio / Nango | Custom REST adapters; intended official SDK integration absent | Yes | End-to-end operations unverified | No | No |
+| Stagehand | Real runtime absent; simulation disabled | Fail-closed adapter | Not integrated | No | No |
+| Official MCP TypeScript SDK v2 | Absent; custom MCP adapter exists | Custom implementation | Official protocol integration unverified | No | No |
+| OpenUI Lang / CopilotKit / assistant-ui | Absent; Debo-owned renderer exists | Custom renderer | Official runtime absent; renderer opt-in | No | No |
+| OpenTelemetry / LangSmith | Related packages in lockfile; direct instrumentation unverified | Partial/unverified | End-to-end tracing unverified | No | No |
+| Sentry | Not in inspected lockfile | Unverified | Not established | No | No |
+| Playwright | Direct workspace dependency not established; appears as optional peer | Unverified | Browser suite not executed | No | No |
+
+- **Runtime:** Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`. Bun `1.4.2`, PostgreSQL tooling, Docker, local checkout, and `node_modules` are unavailable.
+- **Verification:** `bun install --frozen-lockfile`, `bun run test`, `bun run test:python`, `bun run typecheck`, `bun run lint`, `bun run build`, PostgreSQL integration/concurrency tests, browser/security tests, and deployment checks **NOT RUN**. The current implementation head `56cca19de4f4ae45ba1700f12edd412c03c6017f` has zero check runs and zero commit-status entries; no workflow run is associated with that SHA. The latest visible repository-wide push workflow is a failure dated 2026-09-24. CI success is not established. Branch-protection details could not be retrieved because the endpoint returned HTTP 403.
+- **Remaining blockers:** OAuth refresh rotation still consumes the old token separately from replacement issuance; personal-workspace provisioning uses separate writes and swallows errors; Better Auth/Drizzle peer mismatch and auth schema/migration drift; API-key creation quota race; approval issuance/atomic consumption and real idempotent executors; native durable tenant-bound LangGraph checkpointing; genuine model-backed reasoning and measured citation/retrieval evaluations; complete multi-store privacy export/erasure; end-to-end provider integrations; production observability; reproducible install/test/typecheck/lint/build/CI/browser/deployment evidence.
+- No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — OAuth token service role allowlist follows canonical hierarchy (2026-10-28)
 
 - **Main SHA audited for this documentation update:** `d8da99a1248b61dab39be0f9c27ca524b67a7b03`.

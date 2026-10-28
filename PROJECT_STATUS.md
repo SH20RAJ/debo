@@ -1,3 +1,19 @@
+## Current audit override — deterministic session workspace selection (2026-10-28)
+
+- **Main SHA audited at start:** `605297ad52c120aab1232ab8521c766a5487938c`.
+- **Implementation state SHA verified after corrective follow-ups:** `56cca19de4f4ae45ba1700f12edd412c03c6017f`.
+- **Implementation commits:** [`815a4a7677f4165e64eb0ddadfad0bcff1e25bfe`](https://github.com/SH20RAJ/debo/commit/815a4a7677f4165e64eb0ddadfad0bcff1e25bfe), [`c2e86ca6e32c69b7d4d09c6bb139b9f105978752`](https://github.com/SH20RAJ/debo/commit/c2e86ca6e32c69b7d4d09c6bb139b9f105978752), and [`56cca19de4f4ae45ba1700f12edd412c03c6017f`](https://github.com/SH20RAJ/debo/commit/56cca19de4f4ae45ba1700f12edd412c03c6017f). Source review caught an omitted route update and over-escaped credential regexes in the first two pushes; the later commits corrected those issues. Final source was re-fetched from live `main`.
+- **Finding:** when `activeWorkspaceId` was null, `DeboAuthMiddleware.resolveTenantContext()` used an unordered `LIMIT 1` over memberships. A user with multiple memberships could be bound to an arbitrary workspace without explicit selection.
+- **Fix:** added `resolveSessionIdentity()`, which validates the database-backed session independently of workspace selection. Tenant resolution now auto-selects only when exactly one membership exists and fails closed with `Active workspace selection required` when multiple memberships are returned. The workspace-switch route now authenticates the session independently and verifies target membership through `DeboWorkspaceService`, so users can recover from an ambiguous session.
+- **Regression coverage authored:** sole-membership auto-selection/cache, ambiguous-membership rejection/no cache update, explicit selected workspace, and session identity without an active workspace. **Tests were not executed.**
+- **Whole-project implementation estimate:** **48–53%** (low-confidence estimate; the tenant-context ambiguity is addressed, but critical auth persistence/integration gaps remain). **Production readiness:** **0–1%**. Existing `0/112` checklist evidence was not independently recalculated.
+- **Have all listed libraries been completely utilized? No.** See the detailed library inventory in the production audit. Dependency declarations/source imports do not establish end-to-end integration or production verification.
+- **Verification limitations:** Node `v22.16.0`, Python `3.13.5`, Git `2.47.3`; Bun `1.4.2`, PostgreSQL client, Docker, local checkout, and `node_modules` unavailable. Frozen install, JS/Python tests, typecheck, lint, build, database integration/concurrency tests, browser/security tests, and deployment checks **NOT RUN**. Current implementation head has zero check runs and zero status entries; no workflow run is associated with it. Latest visible repository-wide push workflow remains a failure from 2026-09-24. CI success is not established.
+- **Other blockers:** OAuth refresh consumption/replacement is not atomic; personal-workspace provisioning writes are separate and errors are swallowed; Better Auth/Drizzle peer ranges and auth migrations remain mismatched; active API-key creation can race quotas; approval issuance/consumption and idempotent executors, native durable tenant-bound LangGraph checkpointing, measured model-grounding evaluations, complete multi-store privacy export/erasure, genuine provider integrations, observability, and reproducible release evidence remain unresolved.
+- No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## Current audit override — OAuth token service role allowlist follows canonical hierarchy (2026-10-28)
 
 - **Main SHA audited for this change:** `92ed7e9c05e56489f1e958aca851ef2db72a3aa1`.

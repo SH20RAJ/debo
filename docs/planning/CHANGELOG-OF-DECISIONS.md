@@ -1,3 +1,14 @@
+## 2026-10-28 — Fail closed on ambiguous session workspace selection
+
+- Audited live `main` at `605297ad52c120aab1232ab8521c766a5487938c`; final corrected implementation state was re-fetched at `56cca19de4f4ae45ba1700f12edd412c03c6017f`.
+- Finding: when a valid session lacked `activeWorkspaceId`, middleware used unordered `LIMIT 1` membership selection and could bind the session to an arbitrary tenant.
+- Decision/implementation: permit automatic selection only when exactly one membership exists; reject ambiguous membership and require explicit workspace selection. Authenticate the session independently in the workspace-switch route so the user can recover without an already-selected tenant. Session identity remains derived from the database; target membership is revalidated by the workspace service.
+- Commits: `815a4a7677f4165e64eb0ddadfad0bcff1e25bfe`, `c2e86ca6e32c69b7d4d09c6bb139b9f105978752`, `56cca19de4f4ae45ba1700f12edd412c03c6017f`. Post-push review caught and corrected an omitted route update and over-escaped regexes in follow-up commits; no force-push was used.
+- Regression tests authored for single membership, ambiguous membership, explicit active workspace, and session identity without active workspace. Tests were not run because Bun and workspace dependencies are unavailable.
+- Implementation estimate **48–53%**; production readiness **0–1%**; library utilization **No**. No live database/provider was contacted; nothing was deployed.
+
+---
+
 ## 2026-10-28 — Fail closed on API-key re-enablement until quota reservation exists
 
 - Audited live `main` at `8e43b9f708fe21b79aaca191a9da8df3b8b8b84b` and re-read the current API-key service, mutation regression tests, accepted ADR-0017, the security specification, plan specification, and current audit/status records.
