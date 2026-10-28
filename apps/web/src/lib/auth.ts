@@ -120,7 +120,11 @@ export function getOAuthTokenService(): OAuthTokenService | null {
 export function hasBrowserSessionCredential(req: Pick<Request, 'headers'>): boolean {
   const cookieHeader = req.headers.get('cookie') || '';
   const hasSessionCookie = /(?:^|;\s*)(?:(?:__Secure-|__Host-))?better-auth\.session_token=[^;]+/.test(cookieHeader);
-  return hasSessionCookie && !req.headers.has('authorization') && !req.headers.has('x-api-key');
+  // Empty/whitespace-only headers are not credentials. Do not let them
+  // suppress the origin guard while downstream auth falls back to the cookie.
+  const hasExplicitAuthorization = Boolean(req.headers.get('authorization')?.trim());
+  const hasExplicitApiKey = Boolean(req.headers.get('x-api-key')?.trim());
+  return hasSessionCookie && !hasExplicitAuthorization && !hasExplicitApiKey;
 }
 
 /**

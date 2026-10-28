@@ -95,6 +95,30 @@ describe('cookie-session CSRF boundary', () => {
     expect(isSameOriginRequest(missing)).toBe(false);
   });
 
+  it('does not let an empty Authorization header suppress cookie-origin validation', () => {
+    const response = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      authorization: '',
+    }));
+    expect(response?.status).toBe(403);
+  });
+
+  it('does not let an empty x-api-key header suppress cookie-origin validation', () => {
+    const response = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      'x-api-key': '',
+    }));
+    expect(response?.status).toBe(403);
+  });
+
+  it('does not let whitespace-only credential headers suppress cookie-origin validation', () => {
+    const authorization = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      authorization: '   ',
+    }));
+    const apiKey = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      'x-api-key': '   ',
+    }));
+    expect(authorization?.status).toBe(403);
+    expect(apiKey?.status).toBe(403);
+  });
   it('does not apply the cookie-origin guard to explicit Authorization credentials', () => {
     const response = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
       authorization: 'Bearer explicit-client-credential',
