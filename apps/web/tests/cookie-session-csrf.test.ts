@@ -253,6 +253,12 @@ const mutationRoutes: MutationRoute[] = [
     run: async (req) => (await import('../src/app/api/privacy/purge/route')).POST(req),
   },
   {
+    name: 'OAuth consent submission',
+    path: '/api/auth/oauth2/authorize',
+    method: 'POST',
+    run: async (req) => (await import('../src/app/api/auth/oauth2/authorize/route')).POST(req),
+  },
+  {
     name: 'workspace switching',
     path: '/api/workspaces/switch',
     method: 'POST',

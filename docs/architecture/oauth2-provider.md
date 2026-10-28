@@ -80,7 +80,7 @@ The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS conf
 ### 2. Authorization Flow
 - `GET /api/auth/oauth2/authorize`: Initiates login & scope check. Redirects to consent if needed, or to callback if pre-approved.
 - `GET /oauth/authorize`: Interactive User Consent UI.
-- `POST /api/auth/oauth2/authorize`: User consent submission.
+- `POST /api/auth/oauth2/authorize`: User consent submission. This browser-session mutation MUST enforce a same-origin `Origin`, or a same-origin `Referer` only when `Origin` is absent, before session resolution or body parsing; PKCE and OAuth `state` remain mandatory independent protections. This route-specific check does not blanket-wrap the token, revocation, or discovery protocol endpoints.
 
 ### 3. Token Exchange & Revocation
 - `POST /api/auth/oauth2/token`: Code-to-token or refresh-token exchange.

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
+import { isSameOriginRequest } from '@/lib/csrf';
 import {
   getOAuthClientService,
   getOAuthCodeService,
@@ -147,6 +148,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // This browser-session consent mutation has its own same-origin boundary;
+  // PKCE and OAuth state remain required and are not replaced by this check.
+  if (!isSameOriginRequest(request)) {
+    return badRequest('invalid_request', 403, 'Same-origin browser context is required');
+  }
+
   let tenantCtx;
   try {
     tenantCtx = await resolveBrowserSessionTenantContext(request);
