@@ -10,6 +10,8 @@ Protected `/api/*` endpoints require an active Better Auth session cookie, an un
 - `ctx.workspaceId: string`
 - `ctx.role: 'owner' | 'admin' | 'member' | 'viewer' | 'guest'`
 
+**Cookie-authenticated mutation origin boundary:** State-changing app-owned routes that accept Better Auth session cookies MUST reject opaque, malformed, cross-origin, or missing-both `Origin`/`Referer` context with HTTP 403 before body parsing or service/database access. `Origin` takes precedence; `Referer` is consulted only when `Origin` is absent. This applies to workspace creation/switching, journal create/update, API-key management, chat/UI actions, OAuth client management, and OAuth consent revocation. Explicit `Authorization` and `x-api-key` credentials follow their separate auth/scope policies. Better Auth protocol handlers and OAuth protocol endpoints keep their protocol-specific CSRF/state protections.
+
 If `active_workspace_id` is missing, the server may auto-select a workspace only when the authenticated user has exactly one membership. If membership is ambiguous, tenant resolution returns HTTP 403 without caching a choice; the user must explicitly select a workspace. The workspace-switch route authenticates the session independently of the active workspace, derives the user ID from that session record, and verifies membership in the requested target workspace before changing the session.
 
 ---

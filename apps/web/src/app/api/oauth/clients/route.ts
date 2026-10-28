@@ -3,6 +3,7 @@ import { OAuthClientAuthorizationError, OAuthClientRegistrationError, SUPPORTED_
 import type { OAuthClientRegistration } from '@debo/auth';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
 import { getOAuthClientService, resolveTenantContext } from '@/lib/auth';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_NAME_LENGTH = 100;
@@ -187,6 +188,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   let tenantCtx;
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     tenantCtx = await resolveTenantContext(request, { requiredRole: 'member' });
   } catch (error) {
     return authFailure(error);
@@ -236,6 +239,8 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   let tenantCtx;
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     tenantCtx = await resolveTenantContext(request, { requiredRole: 'admin' });
   } catch (error) {
     return authFailure(error);

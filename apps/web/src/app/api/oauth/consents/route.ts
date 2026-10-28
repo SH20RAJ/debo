@@ -3,6 +3,7 @@ import {
   getOAuthConsentService,
   resolveBrowserSessionTenantContext,
 } from '@/lib/auth';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 
 const PRIVATE_HEADERS: Record<string, string> = {
   'Cache-Control': 'no-store',
@@ -28,6 +29,9 @@ function getConsentServiceSafely() {
  * cannot revoke grants or choose the identity being revoked.
  */
 export async function DELETE(request: Request) {
+  const csrfResponse = rejectCrossOriginSessionMutation(request);
+  if (csrfResponse) return csrfResponse;
+
   let tenantCtx;
   try {
     tenantCtx = await resolveBrowserSessionTenantContext(request);

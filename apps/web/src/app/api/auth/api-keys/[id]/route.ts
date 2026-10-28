@@ -1,4 +1,5 @@
 import { getApiKeyService, resolveTenantContext } from '@/lib/auth';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 import {
   invalidApiKeyInput,
   parseApiKeyRotationInput,
@@ -15,6 +16,8 @@ interface RouteContext {
 
 export async function DELETE(request: Request, context: RouteContext) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'admin' });
     const service = getApiKeyService();
 
@@ -34,6 +37,8 @@ export async function DELETE(request: Request, context: RouteContext) {
 
 export async function PATCH(request: Request, context: RouteContext) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'admin' });
     const service = getApiKeyService();
 
@@ -59,6 +64,8 @@ export async function PATCH(request: Request, context: RouteContext) {
 
 export async function POST(request: Request, context: RouteContext) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'admin' });
     const service = getApiKeyService();
 

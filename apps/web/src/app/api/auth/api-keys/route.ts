@@ -1,4 +1,5 @@
 import { getApiKeyService, resolveTenantContext } from '@/lib/auth';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 import {
   invalidApiKeyInput,
   parseApiKeyCreateInput,
@@ -25,6 +26,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     const tenantCtx = await resolveTenantContext(request, { requiredRole: 'member' });
     const service = getApiKeyService();
 

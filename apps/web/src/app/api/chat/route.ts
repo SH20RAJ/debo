@@ -3,6 +3,7 @@ import { normalizeAssistantPreferences } from '@debo/types';
 import { NextResponse } from 'next/server';
 import { apiErrorResponse } from '@/lib/api-error';
 import { resolveTenantContext } from '@/lib/auth';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
 import { getMemoryService } from '@/lib/memory';
 import { buildServerOwnedConversationMessages } from '@/lib/chat-history';
@@ -54,6 +55,8 @@ function addPrivateResponseHeaders(response: Response): Response {
 
 export async function POST(request: Request) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     // Identity and workspace scope always come from the verified session/API key.
     const tenantCtx = await resolveTenantContext(request);
     const contentType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();

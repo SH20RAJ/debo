@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { resolveTenantContext } from '@/lib/auth';
 import { apiErrorResponse } from '@/lib/api-error';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 import { getMemoryService } from '@/lib/memory';
 import { classifyUIAction } from '@/lib/ui-action-policy';
 import { UIActionPayloadSchema, UIActionEvent } from '@debo/ui';
@@ -28,6 +29,8 @@ function addPrivateResponseHeaders(response: Response): Response {
 
 export async function POST(request: Request) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     // 1. Resolve tenant identity from verified server-side session/API-key context.
     const tenantCtx = await resolveTenantContext(request);
 

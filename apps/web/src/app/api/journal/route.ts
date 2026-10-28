@@ -4,6 +4,7 @@ import { getJournalRepository } from '@/lib/db';
 import { getMemoryService } from '@/lib/memory';
 import { resolveTenantContext } from '@/lib/auth';
 import { apiErrorResponse } from '@/lib/api-error';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 
 export async function GET(request: Request) {
   try {
@@ -20,6 +21,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     const tenantCtx = await resolveTenantContext(request);
     assertCan(tenantCtx, 'write');
     const body = await request.json();

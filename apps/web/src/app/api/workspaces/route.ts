@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getWorkspaceService, resolveTenantContext } from '@/lib/auth';
+import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 
 export async function GET(request: Request) {
   try {
@@ -20,6 +21,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     const tenantCtx = await resolveTenantContext(request);
     const service = getWorkspaceService();
 
