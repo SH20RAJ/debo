@@ -6,13 +6,35 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   validate-docs:
     name: Validate Specs, ADRs & Markdown
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Require immutable action references
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t action_lines < <(grep -hE '^[[:space:]]*uses:[[:space:]]*[^[:space:]]+@' .github/workflows/*)
+          if (("${#action_lines[@]}" == 0)); then
+            echo "No workflow action references found; refusing to pass." >&2
+            exit 1
+          fi
+          for line in "${action_lines[@]}"; do
+            ref="${line##*@}"
+            ref="${ref%%[[:space:]]*}"
+            if [[ ! "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+              printf 'Action reference is not pinned to a full commit SHA: %s\n' "$line" >&2
+              exit 1
+            fi
+          done
+          echo "All workflow actions are pinned to full commit SHAs."
 
       - name: Verify ADR numbering and status
         run: |
