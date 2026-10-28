@@ -10,7 +10,7 @@ Protected `/api/*` endpoints require an active Better Auth session cookie, an un
 - `ctx.workspaceId: string`
 - `ctx.role: 'owner' | 'admin' | 'member' | 'viewer' | 'guest'`
 
-**Cookie-authenticated mutation origin boundary:** State-changing app-owned routes that accept Better Auth session cookies MUST reject opaque, malformed, cross-origin, or missing-both `Origin`/`Referer` context with HTTP 403 before body parsing or service/database access. `Origin` takes precedence; `Referer` is consulted only when `Origin` is absent. This applies to workspace creation/switching, journal create/update, API-key management, chat/UI actions, OAuth client management, and OAuth consent revocation. Explicit `Authorization` and `x-api-key` credentials follow their separate auth/scope policies. Better Auth protocol handlers and OAuth protocol endpoints keep their protocol-specific CSRF/state protections.
+**Cookie-authenticated mutation origin boundary:** State-changing app-owned routes that accept Better Auth session cookies MUST reject opaque, malformed, cross-origin, or missing-both `Origin`/`Referer` context with HTTP 403 before body parsing or service/database access. `Origin` takes precedence; `Referer` is consulted only when `Origin` is absent. This applies to workspace creation/switching, journal create/update, API-key management, chat/UI actions, OAuth client management, OAuth consent revocation, and privacy purge (even while the endpoint remains unavailable). Explicit `Authorization` and `x-api-key` credentials follow their separate auth/scope policies. Better Auth protocol handlers and OAuth protocol endpoints keep their protocol-specific CSRF/state protections.
 
 If `active_workspace_id` is missing, the server may auto-select a workspace only when the authenticated user has exactly one membership. If membership is ambiguous, tenant resolution returns HTTP 403 without caching a choice; the user must explicitly select a workspace. The workspace-switch route authenticates the session independently of the active workspace, derives the user ID from that session record, and verifies membership in the requested target workspace before changing the session.
 
@@ -121,6 +121,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - All success and error responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Repository pages, rows, and nested JSON are rejected before caller-controlled proxy traps or iterators can run.
 
 ### `POST /api/privacy/purge`
+- Cookie-authenticated requests MUST pass the shared same-origin mutation guard before owner/session resolution, even though the operation remains unavailable.
 - Requires an authenticated workspace owner.
 - Returns HTTP 501 with `complete: false` and performs no deletions until a complete, retryable cross-store erasure workflow exists for PostgreSQL, R2, Supermemory, and connected providers. All success and error responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`.
 

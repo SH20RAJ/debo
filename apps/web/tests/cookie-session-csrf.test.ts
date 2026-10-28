@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { rejectCrossOriginSessionMutation } from '../src/lib/csrf';
+import { isSameOriginRequest, rejectCrossOriginSessionMutation } from '../src/lib/csrf';
 
 const SESSION_COOKIE = 'better-auth.session_token=csrf-test-session';
 
@@ -29,6 +29,46 @@ describe('cookie-session CSRF boundary', () => {
       origin: 'https://web.debo.life',
     }));
     expect(response).toBeNull();
+  });
+
+  it('uses a same-origin Referer only when Origin is absent', () => {
+    const req = new Request('https://web.debo.life/api/example', {
+      method: 'POST',
+      headers: {
+        cookie: SESSION_COOKIE,
+        referer: 'https://web.debo.life/settings',
+      },
+      body: '{}',
+    });
+    expect(isSameOriginRequest(req)).toBe(true);
+  });
+
+  it('rejects opaque Origin even when Referer is same-origin', () => {
+    const req = new Request('https://web.debo.life/api/example', {
+      method: 'POST',
+      headers: {
+        cookie: SESSION_COOKIE,
+        origin: 'null',
+        referer: 'https://web.debo.life/settings',
+      },
+      body: '{}',
+    });
+    expect(isSameOriginRequest(req)).toBe(false);
+  });
+
+  it('rejects malformed Origin and missing Origin/Referer context', () => {
+    const malformed = new Request('https://web.debo.life/api/example', {
+      method: 'POST',
+      headers: { cookie: SESSION_COOKIE, origin: 'https://[' },
+      body: '{}',
+    });
+    const missing = new Request('https://web.debo.life/api/example', {
+      method: 'POST',
+      headers: { cookie: SESSION_COOKIE },
+      body: '{}',
+    });
+    expect(isSameOriginRequest(malformed)).toBe(false);
+    expect(isSameOriginRequest(missing)).toBe(false);
   });
 
   it('does not apply the cookie-origin guard to explicit Authorization credentials', () => {
@@ -126,6 +166,12 @@ const mutationRoutes: MutationRoute[] = [
     path: '/api/oauth/consents?clientId=client_test',
     method: 'DELETE',
     run: async (req) => (await import('../src/app/api/oauth/consents/route')).DELETE(req),
+  },
+  {
+    name: 'privacy purge remains guarded while unavailable',
+    path: '/api/privacy/purge',
+    method: 'POST',
+    run: async (req) => (await import('../src/app/api/privacy/purge/route')).POST(req),
   },
   {
     name: 'workspace switching',
