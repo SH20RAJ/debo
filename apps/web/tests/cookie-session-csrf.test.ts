@@ -181,6 +181,12 @@ const mutationRoutes: MutationRoute[] = [
     }),
   },
   {
+    name: 'journal deletion remains guarded while unavailable',
+    path: '/api/journal/jrn_test',
+    method: 'DELETE',
+    run: async (req) => (await import('../src/app/api/journal/[id]/route')).DELETE(req),
+  },
+  {
     name: 'API-key creation',
     path: '/api/auth/api-keys',
     method: 'POST',

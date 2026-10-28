@@ -71,6 +71,8 @@ export async function PUT(request: Request, context: RouteContext) {
 
 export async function DELETE(request: Request) {
   try {
+    const csrfResponse = rejectCrossOriginSessionMutation(request);
+    if (csrfResponse) return csrfResponse;
     // Authenticate before revealing that destructive deletion is disabled.
     await resolveTenantContext(request);
     return NextResponse.json(
