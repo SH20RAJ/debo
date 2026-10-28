@@ -120,11 +120,26 @@ export function getOAuthTokenService(): OAuthTokenService | null {
 export function hasBrowserSessionCredential(req: Pick<Request, 'headers'>): boolean {
   const cookieHeader = req.headers.get('cookie') || '';
   const hasSessionCookie = /(?:^|;\s*)(?:(?:__Secure-|__Host-))?better-auth\.session_token=[^;]+/.test(cookieHeader);
-  // Empty/whitespace-only headers are not credentials. Do not let them
-  // suppress the origin guard while downstream auth falls back to the cookie.
-  const hasExplicitAuthorization = Boolean(req.headers.get('authorization')?.trim());
-  const hasExplicitApiKey = Boolean(req.headers.get('x-api-key')?.trim());
-  return hasSessionCookie && !hasExplicitAuthorization && !hasExplicitApiKey;
+  if (!hasSessionCookie) return false;
+
+  // Mirror DeboAuthMiddleware's credential precedence. A non-empty API key
+  // wins and is verified without falling back to the cookie. A whitespace-only
+  // value that survives header parsing wins the raw truthiness check but trims
+  // empty, so the middleware falls back to the cookie and origin validation
+  // must remain enabled.
+  const apiKeyHeader = req.headers.get('x-api-key') || '';
+  if (apiKeyHeader) return !apiKeyHeader.trim();
+
+  // The resolver only consumes these exact Bearer token families. Unsupported
+  // Authorization values fall through to session-cookie authentication and
+  // therefore must not suppress the origin guard.
+  const authorization = req.headers.get('authorization') || '';
+  if (authorization.startsWith('Bearer ')) {
+    const token = authorization.replace(/^Bearer\\s+/i, '').trim();
+    if (token.startsWith('debo_live_') || token.startsWith('debo_oat_')) return false;
+  }
+
+  return true;
 }
 
 /**

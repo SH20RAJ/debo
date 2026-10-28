@@ -119,11 +119,36 @@ describe('cookie-session CSRF boundary', () => {
     expect(authorization?.status).toBe(403);
     expect(apiKey?.status).toBe(403);
   });
-  it('does not apply the cookie-origin guard to explicit Authorization credentials', () => {
-    const response = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+  it('keeps unsupported Authorization values inside cookie-origin validation when auth falls back to the session', () => {
+    const bearer = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
       authorization: 'Bearer explicit-client-credential',
     }));
-    expect(response).toBeNull();
+    const basic = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      authorization: 'Basic explicit-client-credential',
+    }));
+    const lowercaseBearer = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      authorization: 'bearer debo_live_test',
+    }));
+
+    expect(bearer?.status).toBe(403);
+    expect(basic?.status).toBe(403);
+    expect(lowercaseBearer?.status).toBe(403);
+  });
+
+  it('does not apply the cookie-origin guard to recognized explicit credential paths', () => {
+    const firstPartyKey = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      authorization: 'Bearer debo_live_test',
+    }));
+    const oauthToken = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      authorization: 'Bearer debo_oat_test',
+    }));
+    const apiKeyHeader = rejectCrossOriginSessionMutation(request('/api/example', 'POST', {
+      'x-api-key': 'debo_live_test',
+    }));
+
+    expect(firstPartyKey).toBeNull();
+    expect(oauthToken).toBeNull();
+    expect(apiKeyHeader).toBeNull();
   });
 });
 
