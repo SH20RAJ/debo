@@ -40,7 +40,7 @@ export class DeboAuthMiddleware {
     }
 
     if (authHeader) {
-      const bearerMatch = authHeader.match(/^Bearer\\s+(.+)$/i);
+      const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
       if (!bearerMatch) {
         throw new UnauthorizedError('Session authentication required');
       }
@@ -50,7 +50,7 @@ export class DeboAuthMiddleware {
       }
       sessionToken = token;
     } else if (cookieHeader) {
-      const match = cookieHeader.match(/better-auth\\.session_token=([^;]+)/);
+      const match = cookieHeader.match(/better-auth\.session_token=([^;]+)/);
       if (match?.[1]) {
         try {
           sessionToken = decodeURIComponent(match[1]);
