@@ -1,4 +1,5 @@
 import type { TenantContext, TenantRole } from '@debo/types';
+import { ROLE_HIERARCHY } from '@debo/permissions';
 import { and, eq } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { workspaceMembers } from '@debo/db';
@@ -33,7 +34,7 @@ export interface McpAuthResolverOptions {
   customResolver?: (authHeader: string | null) => Promise<TenantContext | null>;
 }
 
-const TENANT_ROLES: readonly TenantRole[] = ['owner', 'admin', 'member', 'guest'];
+const TENANT_ROLES: readonly TenantRole[] = Object.keys(ROLE_HIERARCHY) as TenantRole[];
 
 function isTenantRole(role: unknown): role is TenantRole {
   return typeof role === 'string' && TENANT_ROLES.includes(role as TenantRole);

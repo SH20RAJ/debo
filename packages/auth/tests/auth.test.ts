@@ -811,6 +811,31 @@ describe('@debo/auth engine', () => {
       });
     });
 
+    it('accepts viewer as canonical read-only membership for signed MCP identities', async () => {
+      const mockDb: any = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async () => [
+                { workspaceId: 'ws_viewer', userId: 'usr_viewer', role: 'viewer' },
+              ],
+            }),
+          }),
+        }),
+      };
+      const token = await createSignedToken(
+        { workspaceId: 'ws_viewer', userId: 'usr_viewer', role: 'viewer' },
+        TEST_SECRET,
+      );
+      const mcpResolver = createMcpAuthResolver({ secret: TEST_SECRET, db: mockDb });
+
+      expect(await mcpResolver(`Bearer ${token}`)).toEqual({
+        workspaceId: 'ws_viewer',
+        userId: 'usr_viewer',
+        role: 'viewer',
+      });
+    });
+
     it('rejects signed tokens for users without current workspace membership', async () => {
       const mockDb: any = {
         select: () => ({

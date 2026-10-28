@@ -1,4 +1,5 @@
 import type { TenantContext, TenantRole } from '@debo/types';
+import { ROLE_HIERARCHY } from '@debo/permissions';
 import { hmacSha256Hex, timingSafeEqualStrings } from './hash';
 
 export interface SignedTokenPayload {
@@ -13,7 +14,7 @@ const MIN_SECRET_BYTES = 32;
 const MAX_TOKEN_TTL_MS = 15 * 60 * 1000;
 const FUTURE_CLOCK_SKEW_MS = 60_000;
 const MAX_SIGNED_TOKEN_LENGTH = 8_192;
-const VALID_ROLES: readonly TenantRole[] = ['owner', 'admin', 'member', 'guest'];
+const VALID_ROLES: readonly TenantRole[] = Object.keys(ROLE_HIERARCHY) as TenantRole[];
 const EXPECTED_PAYLOAD_KEYS = ['exp', 'iat', 'role', 'userId', 'workspaceId'];
 
 function hasStrongSecret(secret: string): boolean {
