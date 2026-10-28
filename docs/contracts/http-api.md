@@ -25,6 +25,12 @@ If `active_workspace_id` is missing, the server may auto-select a workspace only
 - This endpoint remains available when the session has no active workspace, allowing recovery from an ambiguous tenant context.
 - Cookie-authenticated POST requests MUST include an exact same-origin `Origin`, or a same-origin `Referer` when `Origin` is absent. Missing, opaque, malformed, or cross-origin browser context returns HTTP 403 before service/database access. Explicit Authorization-header session credentials are not ambient cookies.
 
+### Bounded JSON bodies for workspace and journal mutations
+
+- `POST /api/workspaces` and `POST /api/workspaces/switch` accept JSON objects up to **16 KiB of actual streamed bytes**. `Content-Length` is only an early-rejection hint; missing or underreported lengths cannot bypass the streamed-byte ceiling.
+- `POST /api/journal` and `PUT /api/journal/:id` accept JSON objects up to **2 MiB of actual streamed bytes**. Journal fields are type-checked before repository mutation.
+- These routes retain their existing CSRF/session and role checks before body parsing. Oversized bodies return HTTP 413 with `PAYLOAD_TOO_LARGE`; malformed length, UTF-8, JSON, object shape, or field types return HTTP 400. No body is parsed or mutation dispatched after a limit failure.
+
 ### `POST /api/chat/ask` (Ask Debo Streaming)
 - **Description**: Streams model thoughts, memory retrieval events, citation markers, and synthesized tokens.
 - **Request Body**:

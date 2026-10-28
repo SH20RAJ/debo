@@ -37,6 +37,11 @@ This document is a normative specification using RFC 2119 language.
 - Memory-search queries from UI actions MUST be limited to 2,048 characters before provider dispatch.
 - UI-action responses containing personal memory data, including error responses, MUST set `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 
+### Bounded JSON bodies for workspace and journal mutations
+
+- `POST /api/workspaces` and `POST /api/workspaces/switch` MUST enforce a 16 KiB actual streamed-byte ceiling before JSON parsing. `POST /api/journal` and `PUT /api/journal/:id` MUST enforce a 2 MiB actual streamed-byte ceiling. `Content-Length` is an early-rejection hint only; missing, malformed, or underreported lengths MUST NOT bypass byte counting.
+- Authentication/role checks and the cookie-session origin guard MUST remain before body parsing. Invalid JSON/object shape or invalid journal/workspace field types MUST fail with HTTP 400; oversized bodies MUST fail with HTTP 413 before repository/service mutation.
+
 ## 3. UI Action Execution and Human Approval
 
 - UI action payloads MUST be treated as untrusted proposals, not authority.

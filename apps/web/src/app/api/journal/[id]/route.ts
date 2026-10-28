@@ -5,6 +5,21 @@ import { getMemoryService } from '@/lib/memory';
 import { resolveTenantContext } from '@/lib/auth';
 import { apiErrorResponse } from '@/lib/api-error';
 import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
+import { readBoundedJsonBody } from '@/lib/bounded-json';
+
+const MAX_JOURNAL_BODY_BYTES = 2 * 1024 * 1024;
+const PRIVATE_BODY_HEADERS = {
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function invalidBodyResponse(error: string, code: string, status = 400): NextResponse {
+  return NextResponse.json({ error, code }, { status, headers: PRIVATE_BODY_HEADERS });
+}
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -35,20 +50,31 @@ export async function PUT(request: Request, context: RouteContext) {
     const tenantCtx = await resolveTenantContext(request);
     assertCan(tenantCtx, 'write');
     const { id } = await context.params;
-    const body = await request.json();
-    const { title, contentJson, contentText, tags } = body;
+    const parsedBody = await readBoundedJsonBody(request, MAX_JOURNAL_BODY_BYTES, 'Journal request');
+    if (!parsedBody.ok) {
+      return invalidBodyResponse(parsedBody.error, parsedBody.code, parsedBody.status);
+    }
+    if (!isRecord(parsedBody.value)) {
+      return invalidBodyResponse('A JSON object is required.', 'INVALID_JSON_BODY');
+    }
+    const { title, contentJson, contentText, tags } = parsedBody.value;
+    if (
+      (title !== undefined && typeof title !== 'string') ||
+      (contentJson !== undefined && !Array.isArray(contentJson)) ||
+      (contentText !== undefined && typeof contentText !== 'string') ||
+      (tags !== undefined && (!Array.isArray(tags) || tags.some((tag: unknown) => typeof tag !== 'string')))
+    ) {
+      return invalidBodyResponse('Journal fields have invalid types.', 'INVALID_JOURNAL_FIELD');
+    }
+
+    const updateInput: { title?: string; contentJson?: unknown[]; contentText?: string; tags?: string[] } = {};
+    if (title !== undefined) updateInput.title = title;
+    if (contentJson !== undefined) updateInput.contentJson = contentJson as unknown[];
+    if (contentText !== undefined) updateInput.contentText = contentText;
+    if (tags !== undefined) updateInput.tags = tags as string[];
 
     const repo = getJournalRepository();
-    const updated = await repo.updateEntry(
-      tenantCtx,
-      id,
-      {
-        title,
-        contentJson,
-        contentText,
-        tags,
-      },
-    );
+    const updated = await repo.updateEntry(tenantCtx, id, updateInput);
 
     if (typeof contentText === 'string' && contentText.trim()) {
       const memoryService = getMemoryService();

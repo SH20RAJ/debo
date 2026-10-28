@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getWorkspaceService, resolveTenantContext } from '@/lib/auth';
 import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
+import { readBoundedJsonBody } from '@/lib/bounded-json';
+
+const MAX_WORKSPACE_BODY_BYTES = 16 * 1024;
 
 export async function GET(request: Request) {
   try {
@@ -30,8 +33,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Workspace service unavailable' }, { status: 503 });
     }
 
-    const body = await request.json();
-    const { name = 'New Workspace' } = body;
+    const parsedBody = await readBoundedJsonBody(request, MAX_WORKSPACE_BODY_BYTES, 'Workspace creation');
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        { error: parsedBody.error, code: parsedBody.code },
+        { status: parsedBody.status },
+      );
+    }
+    if (parsedBody.value === null || typeof parsedBody.value !== 'object' || Array.isArray(parsedBody.value)) {
+      return NextResponse.json({ error: 'A JSON object is required.', code: 'INVALID_JSON_BODY' }, { status: 400 });
+    }
+    const nameValue = (parsedBody.value as Record<string, unknown>).name;
+    if (nameValue !== undefined && typeof nameValue !== 'string') {
+      return NextResponse.json({ error: 'Workspace name must be a string.', code: 'INVALID_WORKSPACE_NAME' }, { status: 400 });
+    }
+    const name = typeof nameValue === 'string' ? nameValue : 'New Workspace';
     // Client cannot override plan; defaults strictly to free
     const plan = 'free';
 
