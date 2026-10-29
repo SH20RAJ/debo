@@ -12,8 +12,11 @@ Debo requires robust, reliable reasoning loops that can execute multi-step memor
 ## Official documentation
 `https://langchain-ai.github.io/langgraphjs/`
 
-## Current version/date checked
-v0.2.x+ / Checked October 2026
+## Current repository pin/date checked
+- Workspace manifest range: `@langchain/langgraph` `^1.4.19` (`packages/agent/package.json`).
+- Lockfile resolution: `@langchain/langgraph@1.4.19` (`bun.lock`).
+- Checked: 2026-10-29.
+- This records Debo's current repository configuration, not a claim about the latest upstream release. The native durable Neon LangGraph saver remains unimplemented; see `docs/architecture/agent-harness.md` for the production fail-closed status.
 
 ## License
 MIT.

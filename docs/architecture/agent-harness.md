@@ -2,7 +2,7 @@
 
 **Document Version:** 1.0.0  
 **Status:** Canonical Target Architecture (Post-Phase-16 Hardened)  
-**Primary Engine:** LangGraph JS (`@langchain/langgraph` v0.2.x+)  
+**Primary Engine:** LangGraph JS (`@langchain/langgraph` manifest range `^1.4.19`; lockfile resolves `1.4.19`)  
 **Durable Workflows:** Trigger.dev 4.x (`@trigger.dev/sdk`)  
 **Design Reference:** CowAgent Pattern Adaptation (see [docs/research/cowagent.md](../research/cowagent.md))  
 
