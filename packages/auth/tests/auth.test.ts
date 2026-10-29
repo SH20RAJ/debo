@@ -125,9 +125,13 @@ describe('@debo/auth engine', () => {
       expect(enterprise.features.streamingAuditExport).toBe(true);
     });
 
-    it('fails closed for unsupported runtime plan values', () => {
+    it('fails closed for unsupported or missing runtime plan values', () => {
       expect(() => getPlanQuotas('starter' as any)).toThrow(/unsupported plan/i);
       expect(() => assertPlanLimit('starter' as any, 'apiKeys', 0)).toThrow(/unsupported plan/i);
+      // An explicit undefined from persisted state must not activate an implicit Free default.
+      expect(() => getPlanQuotas(undefined as any)).toThrow(/unsupported plan/i);
+      expect(() => assertPlanLimit(undefined as any, 'apiKeys', 0)).toThrow(/unsupported plan/i);
+      expect(() => assertPlanFeature(undefined as any, 'customConnectors')).toThrow(/unsupported plan/i);
     });
 
     it('enforces plan limits correctly', () => {

@@ -46,7 +46,7 @@ The code implementation lives in `@debo/auth/plans` and is verified by `packages
 
 ## Unknown or missing plans fail closed
 
-Every workspace-derived plan gate MUST validate the canonical persisted tier against exactly `free`, `pro`, or `enterprise` before counting resources or mutating state. Missing or unknown tiers MUST fail closed; they MUST NOT silently inherit Free quotas. Workspace creation may default to Free only when the server explicitly supplies that default, never as a fallback for an invalid persisted tier.
+Every workspace-derived plan gate MUST validate the canonical persisted tier against exactly `free`, `pro`, or `enterprise` before counting resources or mutating state. Missing or unknown tiers MUST fail closed; they MUST NOT silently inherit Free quotas. The `getPlanQuotas` helper MUST require a plan argument and MUST NOT apply an implicit `free` default: JavaScript default parameters treat an explicit `undefined` as omitted. Only the workspace-creation service boundary may explicitly default an omitted creation plan to `free`; an undefined value read from persisted workspace state MUST fail closed.
 
 ## API-key RPM must follow the current workspace plan
 

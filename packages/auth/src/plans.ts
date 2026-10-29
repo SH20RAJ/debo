@@ -58,7 +58,7 @@ export function isPlanType(value: unknown): value is PlanType {
   return value === 'free' || value === 'pro' || value === 'enterprise';
 }
 
-export function getPlanQuotas(plan: PlanType = 'free'): PlanQuota {
+export function getPlanQuotas(plan: PlanType): PlanQuota {
   if (!isPlanType(plan)) {
     throw new ForbiddenError('Workspace has an unsupported plan.');
   }
