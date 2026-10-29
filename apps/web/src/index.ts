@@ -3,7 +3,7 @@ import { parse } from 'url';
 import path from 'path';
 import next from 'next';
 
-const port = Number(process.env.PORT || process.env.WEB_PORT || 3002);
+const port = Number(process.env.WEB_PORT || process.env.PORT || 3002);
 const dev = process.env.NODE_ENV !== 'production';
 const dir = path.resolve(import.meta.dirname, '..');
 

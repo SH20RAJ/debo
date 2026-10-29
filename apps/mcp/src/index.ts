@@ -5,7 +5,7 @@ import { createDefaultMemoryService } from '@debo/memory';
 import { R2StorageService } from '@debo/storage';
 import { requireMcpAuthSecret } from './config';
 
-const port = Number(process.env.PORT || process.env.MCP_PORT || 8080);
+const port = Number(process.env.MCP_PORT || process.env.PORT || 8082);
 const memoryService = createDefaultMemoryService();
 const authSecret = requireMcpAuthSecret();
 const databaseUrl = process.env.DATABASE_URL;
