@@ -8,7 +8,7 @@ import type { TenantContext, TenantRole, Workspace, WorkspaceMember } from '@deb
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { userSessions, users, workspaceMembers, workspaces } from '@debo/db';
-import { assertPlanLimit, type PlanType } from './plans';
+import { assertPlanLimit, isPlanType, type PlanType } from './plans';
 
 export class DeboWorkspaceService {
   constructor(private readonly db: DeboDatabase) {}
@@ -24,6 +24,9 @@ export class DeboWorkspaceService {
   ): Promise<Workspace> {
     if (!userId) {
       throw new UnauthorizedError('userId is required to create a workspace');
+    }
+    if (!isPlanType(plan)) {
+      throw new ForbiddenError('Unsupported workspace plan.');
     }
 
     // Check how many workspaces user already owns
@@ -184,6 +187,9 @@ export class DeboWorkspaceService {
 
     if (!ws) {
       throw new NotFoundError('Workspace', ctx.workspaceId);
+    }
+    if (!isPlanType(ws.plan)) {
+      throw new ForbiddenError('Workspace has an unsupported plan; member invitations are disabled.');
     }
 
     // Check current member count against plan limits

@@ -9,7 +9,7 @@ import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { apiKeys, workspaceMembers, workspaces } from '@debo/db';
 import { sha256Hex } from './hash';
-import { assertPlanLimit, getPlanQuotas, type PlanType } from './plans';
+import { assertPlanLimit, getPlanQuotas, isPlanType, type PlanType } from './plans';
 import {
   apiKeyScopeAllows,
   normalizeApiKeyScopeList,
@@ -87,10 +87,6 @@ const MAX_API_KEY_SCOPE_LENGTH = 64;
 const MAX_API_KEY_EXPIRY_DAYS = 3650;
 const MAX_API_KEY_NAME_LENGTH = 100;
 const API_KEY_RATE_LIMIT_WINDOW_MS = 60_000;
-
-function isPlanType(value: unknown): value is PlanType {
-  return value === 'free' || value === 'pro' || value === 'enterprise';
-}
 
 /**
  * API-key administration is a privileged workspace operation. Check the
@@ -204,6 +200,9 @@ export class DeboApiKeyService {
 
     if (!workspace) {
       throw new NotFoundError('Workspace', ctx.workspaceId);
+    }
+    if (!isPlanType(workspace.plan)) {
+      throw new ForbiddenError('Workspace has an unsupported plan; API key creation is disabled.');
     }
 
     // The workspace owner or a current admin/owner member can manage keys.
@@ -510,6 +509,9 @@ export class DeboApiKeyService {
 
     if (!workspace) {
       throw new NotFoundError('Workspace', ctx.workspaceId);
+    }
+    if (!isPlanType(workspace.plan)) {
+      throw new ForbiddenError('Workspace has an unsupported plan; API key rotation is disabled.');
     }
 
     const [member] = await this.db

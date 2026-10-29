@@ -44,6 +44,10 @@ This document specifies the normative quotas, rate limits, feature availability,
 The code implementation lives in `@debo/auth/plans` and is verified by `packages/auth/tests/auth.test.ts`.
 
 
+## Unknown or missing plans fail closed
+
+Every workspace-derived plan gate MUST validate the canonical persisted tier against exactly `free`, `pro`, or `enterprise` before counting resources or mutating state. Missing or unknown tiers MUST fail closed; they MUST NOT silently inherit Free quotas. Workspace creation may default to Free only when the server explicitly supplies that default, never as a fallback for an invalid persisted tier.
+
 ## API-key RPM must follow the current workspace plan
 
 A key's persisted `rate_limit_max` is not authoritative after a workspace changes plan. Every verification MUST derive the effective RPM from the canonical current `workspaces.plan`, recheck that plan in the conditional request-counter UPDATE, and enforce the current plan cap in that same statement. Successful admissions normalize legacy per-key rate metadata. Unknown plan values fail closed. Administrative key listings MUST report the current plan RPM rather than stale row metadata.

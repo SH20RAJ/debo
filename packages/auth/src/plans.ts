@@ -54,8 +54,15 @@ export const PLAN_QUOTAS: Record<PlanType, PlanQuota> = {
   },
 };
 
+export function isPlanType(value: unknown): value is PlanType {
+  return value === 'free' || value === 'pro' || value === 'enterprise';
+}
+
 export function getPlanQuotas(plan: PlanType = 'free'): PlanQuota {
-  return PLAN_QUOTAS[plan] || PLAN_QUOTAS.free;
+  if (!isPlanType(plan)) {
+    throw new ForbiddenError('Workspace has an unsupported plan.');
+  }
+  return PLAN_QUOTAS[plan];
 }
 
 export function assertPlanFeature(plan: PlanType, feature: keyof PlanQuota['features']): void {

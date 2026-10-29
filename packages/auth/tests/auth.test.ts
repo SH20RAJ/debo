@@ -125,6 +125,11 @@ describe('@debo/auth engine', () => {
       expect(enterprise.features.streamingAuditExport).toBe(true);
     });
 
+    it('fails closed for unsupported runtime plan values', () => {
+      expect(() => getPlanQuotas('starter' as any)).toThrow(/unsupported plan/i);
+      expect(() => assertPlanLimit('starter' as any, 'apiKeys', 0)).toThrow(/unsupported plan/i);
+    });
+
     it('enforces plan limits correctly', () => {
       expect(() => assertPlanLimit('free', 'apiKeys', 4)).not.toThrow();
       expect(() => assertPlanLimit('free', 'apiKeys', 5)).toThrow(/limit reached for apiKeys/);
@@ -296,6 +301,32 @@ describe('@debo/auth engine', () => {
     };
 
     const apiKeyService = new DeboApiKeyService(mockDb);
+
+    it('fails closed before API-key creation or rotation when the workspace plan is unsupported', async () => {
+      const workspace = workspacesTable[0]!;
+      const originalPlan = workspace.plan;
+      workspace.plan = 'legacy-invalid-plan';
+      apiKeysTable.length = 0;
+      rotationExecutionCount = 0;
+      rotationFixture = null;
+
+      try {
+        await expect(apiKeyService.createApiKey(
+          { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
+          { name: 'Must not be created' },
+        )).rejects.toThrow(/unsupported plan/i);
+
+        await expect(apiKeyService.rotateApiKey(
+          { workspaceId: 'wsp_main', userId: 'usr_alice', role: 'owner' },
+          'key_existing',
+        )).rejects.toThrow(/unsupported plan/i);
+
+        expect(apiKeysTable).toHaveLength(0);
+        expect(rotationExecutionCount).toBe(0);
+      } finally {
+        workspace.plan = originalPlan;
+      }
+    });
 
     it('creates API key, returns secret once, and stores only SHA-256 hash', async () => {
       const res = await apiKeyService.createApiKey(
@@ -603,6 +634,33 @@ describe('@debo/auth engine', () => {
   });
 
   describe('DeboWorkspaceService', () => {
+    it('rejects unsupported workspace plans before querying or writing', async () => {
+      const service = new DeboWorkspaceService({
+        select: () => { throw new Error('database must not be queried'); },
+      } as any);
+
+      await expect(service.createWorkspace('usr_test', 'Invalid plan', 'starter' as any))
+        .rejects.toThrow(/unsupported workspace plan/i);
+    });
+
+    it('rejects a missing persisted plan before member invitation continues', async () => {
+      const invalidPlanDb: any = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async () => [{ id: 'wsp_invalid', plan: undefined }],
+            }),
+          }),
+        }),
+      };
+      const service = new DeboWorkspaceService(invalidPlanDb);
+
+      await expect(service.inviteWorkspaceMember(
+        { workspaceId: 'wsp_invalid', userId: 'usr_admin', role: 'owner' },
+        'usr_target',
+      )).rejects.toThrow(/unsupported plan/i);
+    });
+
     const wsStore: any[] = [];
     const memberStore: any[] = [];
 
