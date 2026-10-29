@@ -89,8 +89,12 @@ export const apiKeys = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
     workspaceId: text('workspace_id')
+      .default('')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
+    refillInterval: integer('refill_interval'),
+    refillAmount: integer('refill_amount'),
+    lastRefillAt: timestamp('last_refill_at', { withTimezone: true }),
     configId: text('config_id').default('default').notNull(),
     permissions: text('permissions'),
     scopes: jsonb('scopes').default(['read', 'write']).notNull(),

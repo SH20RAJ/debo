@@ -43,6 +43,13 @@
       "when": 1793060619738,
       "tag": "0005_oauth_token_consent_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793290777154,
+      "tag": "0006_serious_jack_power",
+      "breakpoints": true
     }
   ]
 }

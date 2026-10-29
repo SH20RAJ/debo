@@ -18,6 +18,7 @@ let cachedCheckpointUrl: string | undefined;
 let cachedNeonCheckpointer: NeonAgentCheckpointer | undefined;
 
 function getConfiguredAgentCheckpointer(): NeonAgentCheckpointer | undefined {
+  if (process.env.NODE_ENV === 'test') return undefined;
   const connectionString = process.env.DATABASE_URL;
   if (!isNeonConnectionString(connectionString)) return undefined;
   if (cachedNeonCheckpointer && cachedCheckpointUrl === connectionString) {
