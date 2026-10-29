@@ -309,13 +309,8 @@ export class DeboMcpServer {
           protocolVersion: MCP_PROTOCOL_VERSION, timestamp: new Date().toISOString(),
         });
       }
-      if (url.pathname === '/mcp' && req.method === 'GET') {
-        return privateJsonResponse({
-          protocolVersion: MCP_PROTOCOL_VERSION, server: 'debo-mcp', transport: 'streamable-http',
-        });
-      }
       if (url.pathname === '/mcp' && req.method !== 'POST') {
-        return privateJsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'GET, POST' });
+        return privateJsonResponse({ error: 'Method not allowed' }, 405, { Allow: 'POST' });
       }
       if (url.pathname === '/mcp' && req.method === 'POST') {
         const authHeader = req.headers.get('Authorization');

@@ -56,6 +56,18 @@ describe('Debo MCP Server (apps/mcp)', async () => {
     expect(body.protocolVersion).toBe(MCP_PROTOCOL_VERSION);
   });
 
+  it('rejects GET and DELETE on the MCP endpoint for the 2026-07-28 transport', async () => {
+    for (const method of ['GET', 'DELETE']) {
+      const res = await handler(new Request('http://localhost:8080/mcp', { method }));
+
+      expect(res.status).toBe(405);
+      expect(res.headers.get('Allow')).toBe('POST');
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      await expect(res.json()).resolves.toEqual({ error: 'Method not allowed' });
+    }
+  });
+
   describe('Security & Non-Forgeable Authentication (AGENTS.md Section 5)', () => {
     it('enforces Bearer authentication and rejects unauthenticated requests with 401', async () => {
       const req = new Request('http://localhost:8080/mcp', {

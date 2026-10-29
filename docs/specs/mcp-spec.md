@@ -12,6 +12,7 @@ This document is normative. The Debo MCP server MUST conform to the pinned MCP s
 6. **Authentication:** remote requests MUST satisfy Debo's configured authentication mechanism before tool/resource dispatch.
 7. **Authorization:** every tool/resource operation MUST resolve tenant context and verify required capabilities deterministically.
 8. **Protocol compliance:** wire behavior MUST follow the pinned official spec/SDK rather than hand-written approximations.
+9. **2026-07-28 HTTP methods:** `/mcp` is POST-only. GET and DELETE requests MUST return `405 Method Not Allowed` with `Allow: POST`; GET MUST NOT return a metadata JSON object or open the removed standalone GET stream. The separate `/health` endpoint may use GET.
 
 ## 2. Tool Output Security
 

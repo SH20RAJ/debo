@@ -9,6 +9,7 @@ This document defines the formal JSON Schema contracts for Debo's Model Context 
 - **Transport**: Streamable HTTP
 - **MCP and Debo/application headers must follow the pinned 2026-07-28 SDK/spec.
   - Debo authentication is carried in the configured Authorization mechanism.
+- Under the 2026-07-28 baseline, `/mcp` accepts POST only. GET and DELETE return HTTP 405 with `Allow: POST`; `/health` is a separate liveness endpoint.
 
 
 ---

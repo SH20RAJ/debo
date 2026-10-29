@@ -4,7 +4,7 @@
 
 The official TypeScript SDK implements MCP servers and clients and tracks the current protocol revisions.
 
-## Current baseline — checked 2026-10-04
+## Current baseline — rechecked 2026-10-29
 
 - **MCP specification:** 2026-07-28.
 - **SDK line:** v2 stable.
@@ -13,6 +13,7 @@ The official TypeScript SDK implements MCP servers and clients and tracks the cu
 - **Remote transport:** Streamable HTTP.
 - **Local transport:** stdio.
 - **Legacy HTTP+SSE:** deprecated by the 2026-07-28 specification.
+- **Streamable HTTP method behavior:** the 2026-07-28 baseline removes the standalone GET stream endpoint; GET and DELETE to `/mcp` must return `405 Method Not Allowed`. The official v2 server transport documents this behavior.
 
 ## Debo fit
 
