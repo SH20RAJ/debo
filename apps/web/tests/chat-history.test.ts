@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   boundedServerHistory,
   buildServerOwnedConversationMessages,
+  type ServerConversationMessage,
 } from '../src/lib/chat-history';
 
 describe('server-owned chat history', () => {
@@ -43,7 +44,7 @@ describe('server-owned chat history', () => {
   });
 
   it('appends only the current validated user turn to server-owned history', () => {
-    const previous = [
+    const previous: ServerConversationMessage[] = [
       { role: 'user', content: 'What did I save?' },
       { role: 'assistant', content: 'Relevant saved context: ...' },
     ];

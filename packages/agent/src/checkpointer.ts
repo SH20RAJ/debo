@@ -272,8 +272,8 @@ export function cloneAgentState(state: AgentState): AgentState {
   return clone as AgentState;
 }
 
-export function cloneCheckpointRecordrecord: CheckpointRecord): CheckpointRecord {
-  return { ...record, state: cloneAgentStaterecord.state) };
+export function cloneCheckpointRecord(record: CheckpointRecord): CheckpointRecord {
+  return { ...record, state: cloneAgentState(record.state) };
 }
 
 function isBoundedIdentity(value: string): boolean {
@@ -288,7 +288,7 @@ export class MemoryCheckpointer implements AgentCheckpointer {
   async save(state: AgentState): Promise<CheckpointRecord> {
     // Clone and validate before reading caller-owned fields: a getter must never
     // execute ahead of the descriptor-safe serialization boundary.
-    const safeState = cloneAgentStatestate);
+    const safeState = cloneAgentState(state);
     if (
       !isBoundedIdentity(safeState.workspaceId) ||
       !isBoundedIdentity(safeState.userId) ||
@@ -309,7 +309,7 @@ export class MemoryCheckpointer implements AgentCheckpointer {
     };
     history.push(record);
     this.checkpoints.set(safeState.threadId, history);
-    return cloneCheckpointRecordrecord);
+    return cloneCheckpointRecord(record);
   }
 
   async getLatest(
@@ -319,7 +319,7 @@ export class MemoryCheckpointer implements AgentCheckpointer {
   ): Promise<AgentState | undefined> {
     const history = this.getWorkspaceHistory(workspaceId, userId, threadId);
     if (history.length === 0) return undefined;
-    return cloneAgentStatehistory[history.length - 1]!.state);
+    return cloneAgentState(history[history.length - 1]!.state);
   }
 
   async getHistory(

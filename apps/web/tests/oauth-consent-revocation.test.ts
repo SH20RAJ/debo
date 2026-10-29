@@ -41,7 +41,10 @@ function resetState() {
 function request(url = 'https://web.debo.life/api/oauth/consents?clientId=client_test') {
   return new Request(url, {
     method: 'DELETE',
-    headers: { cookie: 'better-auth.session_token=session-value' },
+    headers: {
+      origin: new URL(url).origin,
+      cookie: 'better-auth.session_token=session-value',
+    },
   });
 }
 

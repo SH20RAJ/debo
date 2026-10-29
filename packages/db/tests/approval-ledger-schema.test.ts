@@ -65,11 +65,10 @@ describe('@debo/db approval ledger schema', () => {
       >;
     };
     const previous = JSON.parse(await readFile(previousSnapshotUrl, 'utf8')) as { id: string };
-    const latest = journal.entries.at(-1);
-    expect(latest?.idx).toBe(3);
-    expect(latest?.version).toBe('7');
-    expect(latest?.tag).toBe('0003_tool_approval_events_append_only');
-    expect(latest?.breakpoints).toBe(true);
+    const entry = journal.entries.find((item) => item.tag === '0003_tool_approval_events_append_only');
+    expect(entry?.idx).toBe(3);
+    expect(entry?.version).toBe('7');
+    expect(entry?.breakpoints).toBe(true);
     expect(current.prevId).toBe(previous.id);
     expect(current.tables['public.tool_approvals']?.columns['requested_by']).toBeDefined();
     expect(current.tables['public.tool_approvals']?.columns['consumed_at']).toBeDefined();

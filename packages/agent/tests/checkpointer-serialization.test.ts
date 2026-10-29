@@ -120,7 +120,7 @@ describe('MemoryCheckpointer snapshot serialization', () => {
     expect(trapCalls).toBe(0);
   });
 
-  it('rejects payloads above the byte budget and still saves ordinary states', async () =>
+  it('rejects payloads above the byte budget and still saves ordinary states', async () => {
     const checkpointer = new MemoryCheckpointer();
     const tooLarge = createInitialAgentState({
       workspaceId: 'wsp_test',

@@ -100,7 +100,7 @@ function snapshotRepositoryPage(value: unknown, pageSize: number): unknown[] {
   return snapshot;
 }
 
-function snapshotJournalEntry(entry: JournalEntry): JournalEntry {
+function snapshotJournalEntry(entry: unknown): JournalEntry {
   if (!isPlainRecord(entry)) {
     throw new Error('Journal export repository returned a non-record entry.');
   }

@@ -105,6 +105,7 @@ function jsonRequest(
   return new Request(url, {
     method,
     headers: {
+      origin: new URL(url).origin,
       cookie: 'better-auth.session_token=session-value',
       'content-type': 'application/json',
       ...headers,

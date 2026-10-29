@@ -130,11 +130,12 @@ describe('first-party API-key scope policy', () => {
 
   it('rejects unsupported scopes at the service boundary before database access', async () => {
     const service = new DeboApiKeyService({} as any);
-    await expect(service.createApiKey(tenantContext, {
+    const adminContext = { ...tenantContext, role: 'admin' as const };
+    await expect(service.createApiKey(adminContext, {
       name: 'invalid',
       scopes: ['workspace.delete'],
     })).rejects.toThrow(/supported values/);
-    await expect(service.updateApiKey(tenantContext, 'key_test', {
+    await expect(service.updateApiKey(adminContext, 'key_test', {
       scopes: ['*'],
     })).rejects.toThrow(/supported values/);
   });

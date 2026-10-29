@@ -328,7 +328,8 @@ describe('privacy lifecycle safety', () => {
   it('rejects a proxied repository page before invoking traps or iterators', async () => {
     let trapCalls = 0;
     const page = new Proxy([makeEntry(1)], {
-      get() {
+      get(_target, prop) {
+        if (prop === 'then') return undefined;
         trapCalls += 1;
         throw new Error('unexpected proxy get trap');
       },

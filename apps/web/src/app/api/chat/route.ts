@@ -144,7 +144,6 @@ export async function POST(request: Request) {
       checkpointer && requestedThreadId
         ? await checkpointer.getLatest(tenantCtx.workspaceId, tenantCtx.userId, requestedThreadId)
         : undefined;
-    const priorMessages = previousState ? boundedServerHistory(previousState.messages) : [];
     const initialState = createInitialAgentState({
       threadId: requestedThreadId,
       workspaceId: tenantCtx.workspaceId,

@@ -365,7 +365,7 @@ describe('@debo/agent durable approval ledger primitives', () => {
     expect(source).toContain('WITH changed AS');
     expect(source).toContain('WITH consumed AS');
     expect(source).toContain('INSERT INTO tool_approval_events');
-    expect(source).toContain('a.requested_by = ${actor.userId}');
+    expect(source).toContain('a.requested_by = ${safeActor.userId}');
     expect(source).toContain('a.parameters_hash = ${parametersHash}');
     expect(source).toContain("a.status = 'approved'");
     expect(source).toContain('FROM workspace_members wm');

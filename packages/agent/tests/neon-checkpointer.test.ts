@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { sql } from '@debo/db';
+import { PgDialect, sql } from '@debo/db';
 import { ForbiddenError, ValidationError } from '@debo/types';
-import { PgDialect } from 'drizzle-orm/pg-core';
 import { NeonAgentCheckpointer } from '../src/neon-checkpointer';
 import { createInitialAgentState } from '../src/state';
 
@@ -89,7 +88,7 @@ describe('NeonAgentCheckpointer query boundaries', () => {
     expect(checkpointSql).toContain('workspaces');
     expect(checkpointSql).toContain('workspace_members');
 
-    const ordering = fake.orderings[0]!.join(' ').toLowerCase();
+    const ordering = fake.orderings[0]!.join(' ').toLowerCase().replace(/"/g, '');
     expect(ordering).toContain('created_at desc');
     expect(ordering).not.toContain('step desc');
   });

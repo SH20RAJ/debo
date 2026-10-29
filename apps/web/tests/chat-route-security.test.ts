@@ -30,11 +30,6 @@ function request(body: BodyInit, headers: Record<string, string> = {}): Request 
   });
 }
 
-const validBody = () => JSON.stringify({
-  messages: [{ role: 'user', content: 'Where is my note?' }],
-  assistantPreferences: { tone: 'professional', responseLength: 'concise', format: 'bullets' },
-});
-
 describe('POST /api/chat request boundary', () => {
   it('rejects declared oversized bodies before reading or parsing', async () => {
     const response = await POST(request('{}', { 'Content-Length': String(2 * 1024 * 1024 + 1) }));

@@ -465,9 +465,9 @@ describe('@debo/auth engine', () => {
         scopes: ['*'],
         enabled: true,
         rateLimitEnabled: true,
-        rateLimitMax: 2,
+        rateLimitMax: 100,
         rateLimitTimeWindow: 60000,
-        requestCount: 2, // At limit
+        requestCount: 100, // At plan limit
         lastRequest: new Date(),
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -887,6 +887,14 @@ describe('@debo/auth engine', () => {
                         workspaceId: 'wsp_mw',
                         userId: 'usr_middleware',
                         role: 'member',
+                      },
+                    ];
+                  }
+                  if (tableName === 'workspaces') {
+                    return [
+                      {
+                        id: 'wsp_mw',
+                        plan: 'pro',
                       },
                     ];
                   }

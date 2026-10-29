@@ -39,10 +39,10 @@ export class DeboError extends Error {
     this.name = 'DeboError';
     this.code = details.code;
     this.statusCode = details.statusCode;
-    this.workspaceId = details.workspaceId;
-    this.userId = details.userId;
-    this.target = details.target;
-    this.meta = details.meta;
+    this.workspaceId = Object.prototype.hasOwnProperty.call(details, 'workspaceId') ? details.workspaceId : undefined;
+    this.userId = Object.prototype.hasOwnProperty.call(details, 'userId') ? details.userId : undefined;
+    this.target = Object.prototype.hasOwnProperty.call(details, 'target') ? details.target : undefined;
+    this.meta = Object.prototype.hasOwnProperty.call(details, 'meta') ? details.meta : undefined;
     Object.setPrototypeOf(this, new.target.prototype);
   }
 

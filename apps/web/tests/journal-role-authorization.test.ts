@@ -15,7 +15,7 @@ describe('journal route role authorization', () => {
     const postHandler = source.slice(source.indexOf('export async function POST'));
 
     expect(postHandler).toContain("assertCan(tenantCtx, 'write')");
-    expect(postHandler.indexOf("assertCan(tenantCtx, 'write')")).toBeLessThan(postHandler.indexOf('request.json()'));
+    expect(postHandler.indexOf("assertCan(tenantCtx, 'write')")).toBeLessThan(postHandler.indexOf('readBoundedJsonBody'));
     expect(postHandler.indexOf("assertCan(tenantCtx, 'write')")).toBeLessThan(postHandler.indexOf('createEntry('));
   });
 
@@ -27,7 +27,7 @@ describe('journal route role authorization', () => {
     expect(getHandler).toContain("assertCan(tenantCtx, 'read')");
     expect(getHandler.indexOf("assertCan(tenantCtx, 'read')")).toBeLessThan(getHandler.indexOf('getJournalRepository()'));
     expect(putHandler).toContain("assertCan(tenantCtx, 'write')");
-    expect(putHandler.indexOf("assertCan(tenantCtx, 'write')")).toBeLessThan(putHandler.indexOf('request.json()'));
+    expect(putHandler.indexOf("assertCan(tenantCtx, 'write')")).toBeLessThan(putHandler.indexOf('readBoundedJsonBody'));
     expect(putHandler.indexOf("assertCan(tenantCtx, 'write')")).toBeLessThan(putHandler.indexOf('updateEntry('));
   });
 });

@@ -95,6 +95,6 @@ describe('@debo/citations engine', () => {
       chunks,
     );
     expect(fakeResult.supported).toBe(false);
-    expect(fakeResult.unsupportedReason).toContain('hallucinated quotes');
+    expect(fakeResult.unsupportedReason).toContain('hallucinated or missing quotes');
   });
 });

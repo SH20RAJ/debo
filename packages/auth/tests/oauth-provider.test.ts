@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { ROLE_HIERARCHY } from '@debo/permissions';
+import type { TenantRole } from '@debo/types';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { oauthClients, oauthConsents, oauthTokens, workspaceMembers } from '@debo/db';
 import {
@@ -708,7 +709,7 @@ describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
         scope: 'memory:read', expiresAt: new Date(Date.now() + 60_000), revokedAt: null,
       };
 
-      for (const role of Object.keys(ROLE_HIERARCHY)) {
+      for (const role of Object.keys(ROLE_HIERARCHY) as TenantRole[]) {
         const mockDb: any = {
           select: () => ({
             from: (table: any) => ({

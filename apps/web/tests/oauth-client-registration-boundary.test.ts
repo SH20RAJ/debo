@@ -66,7 +66,7 @@ mock.module('@/lib/auth', () => ({
   getOAuthClientService: () => state.serviceAvailable ? mockClientService : null,
   resolveTenantContext: async (
     _request: Request,
-    options?: { requiredRole?: 'owner' | 'admin' | 'member' | 'viewer' | 'guest },
+    options?: { requiredRole?: 'owner' | 'admin' | 'member' | 'viewer' | 'guest' },
   ) => {
     if (state.authStatus) {
       throw Object.assign(new Error('synthetic auth failure'), { statusCode: state.authStatus });
@@ -101,6 +101,7 @@ function postRequest(body: string, headers: Record<string, string> = {}) {
   return new Request('https://web.debo.life/api/oauth/clients', {
     method: 'POST',
     headers: {
+      origin: 'https://web.debo.life',
       cookie: 'better-auth.session_token=session-value',
       'content-type': 'application/json',
       ...headers,

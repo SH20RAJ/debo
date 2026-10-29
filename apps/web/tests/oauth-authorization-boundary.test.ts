@@ -63,6 +63,7 @@ function postRequest(body: BodyInit, headers: Record<string, string> = {}): Requ
   return new Request('https://web.debo.life/api/auth/oauth2/authorize', {
     method: 'POST',
     headers: {
+      origin: 'https://web.debo.life',
       cookie: 'better-auth.session_token=session-value',
       'content-type': 'application/json',
       ...headers,
@@ -105,6 +106,7 @@ describe('OAuth authorization browser boundary', () => {
     const response = await POST(new Request('https://web.debo.life/api/auth/oauth2/authorize', {
       method: 'POST',
       headers: {
+        origin: 'https://web.debo.life',
         Authorization: 'Bearer debo_live_machine-key',
         'content-type': 'application/json',
       },

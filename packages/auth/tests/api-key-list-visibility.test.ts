@@ -48,7 +48,22 @@ function listDb(rows: TestApiKeyRow[]) {
   let whereSql = '';
   const dialect = new PgDialect();
   const db = {
-    select() {
+    select(fields?: unknown) {
+      if (fields && typeof fields === 'object' && 'plan' in fields) {
+        return {
+          from() {
+            return {
+              where() {
+                return {
+                  async limit() {
+                    return [{ plan: 'pro' }];
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
       return {
         from() {
           return {

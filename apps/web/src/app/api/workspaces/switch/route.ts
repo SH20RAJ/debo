@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthMiddleware, getWorkspaceService } from '@/lib/auth';
+import { getAuthMiddleware, getWorkspaceService, hasBrowserSessionCredential } from '@/lib/auth';
 import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
 
@@ -9,6 +9,13 @@ export async function POST(request: Request) {
   try {
     const csrfResponse = rejectCrossOriginSessionMutation(request);
     if (csrfResponse) return csrfResponse;
+
+    if (!hasBrowserSessionCredential(request)) {
+      return NextResponse.json(
+        { error: 'Interactive browser session required' },
+        { status: 401 },
+      );
+    }
 
     const service = getWorkspaceService();
     const authMiddleware = getAuthMiddleware();
