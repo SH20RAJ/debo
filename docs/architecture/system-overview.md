@@ -10,7 +10,7 @@ Debo defines exactly **five application targets**:
 
 ```text
 apps/
-├── web/               # Target: debo-web (Next.js 15 UI, SSR, API routes)
+├── web/               # Target: debo-web (Next.js 16 UI, SSR, API routes)
 ├── mcp/               # Target: debo-mcp (MCP 2026-07-28 over Streamable HTTP + stdio)
 ├── worker/            # Target: debo-worker (TypeScript background ingestion worker)
 ├── document-worker/   # Target: debo-document-worker (Python + Docling OCR service)
