@@ -12,5 +12,8 @@
     { "pattern": "auth.debo.life", "custom_domain": true },
     { "pattern": "web.debo.life", "custom_domain": true },
     { "pattern": "docworker.debo.life", "custom_domain": true }
-  ]
+  ],
+  "vars": {
+    "DEBO_WEB_APP_ORIGIN": "https://ai.campusloop.space"
+  }
 }
