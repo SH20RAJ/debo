@@ -1,3 +1,16 @@
+## 2026-10-29 — Reconcile the system overview with the accepted MCP transport
+
+- **Audited live `main` at start:** `2babf0ce222f71ecaa85379720b2a54e9fbf9fd0`.
+- **Finding (documentation contradiction):** `docs/architecture/system-overview.md` still described the MCP service as SSE/HTTP and claimed remote MCP clients maintain persistent SSE connections. That conflicts with `AGENTS.md`, accepted ADR-0007, `docs/specs/mcp-spec.md`, and `docs/contracts/mcp.md`, which select MCP 2026-07-28, Streamable HTTP for remote access, and stdio for local process integration; legacy HTTP+SSE must not be the primary transport.
+- **Fix:** aligned the service target, deployable matrix, and protocol-lifecycle rationale with the accepted transport baseline. The separate web/AG-UI SSE flow is unchanged. No application code or dependency changed.
+- **Verification:** fetched the current branch ref and relevant documents; exact-text assertions confirmed all three stale MCP-specific phrases were replaced while the unrelated AG-UI SSE reference remained. This is documentation/source inspection, not a repository test pass. The docs workflow and all runtime gates remain unexecuted; current-head GitHub status/check/workflow queries returned no runs/checks, and the existing audit ledger records that a previous workflow dispatch was rejected because Actions was disabled.
+- **Whole-project estimates:** implementation completion **46–49%**; production readiness **0–1%**. Low-confidence estimates, not measured metrics. This documentation correction reduces architecture drift but does not implement the accepted MCP SDK migration or add verified runtime capability.
+- **Have all listed libraries been completely utilized? No.** The official MCP SDK v2 remains absent and the custom server still uses the legacy initialization handshake. Major end-to-end integrations and production verification remain unestablished.
+- **Open blockers:** restore verifiable CI execution and required-check enforcement; implement the accepted official MCP SDK v2 / modern protocol with tests; atomic OAuth refresh rotation; Better Auth/Drizzle and migration parity; API-key quota concurrency; workspace provisioning recovery; server-owned approval issuance/atomic consumption/idempotent execution and ambiguous-provider recovery; native durable tenant-bound Neon LangGraph checkpointing; model-backed reasoning and measured citation/retrieval evaluations; durable journal-to-Supermemory reconciliation; complete multi-store privacy export/erasure; genuine provider integrations, observability, and reproducible release gates.
+- No live database/provider was contacted and nothing was deployed.
+
+---
+
 ## 2026-10-29 — Pin CI actions to immutable commit SHAs
 
 - **Audited live `main` at start:** `9ba906487a068ae0ec4a23aab69abedcb7d43f90`. **Workflow-hardening implementation commit pushed directly to `main`:** [`ba772d4d3b4fc0bad5892e2e6cf18c54485e3306`](https://github.com/SH20RAJ/debo/commit/ba772d4d3b4fc0bad5892e2e6cf18c54485e3306). This was the exact live main SHA immediately after the code push and before this audit-ledger update.

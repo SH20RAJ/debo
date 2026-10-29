@@ -11,7 +11,7 @@ Debo defines exactly **five application targets**:
 ```text
 apps/
 ├── web/               # Target: debo-web (Next.js 15 UI, SSR, API routes)
-├── mcp/               # Target: debo-mcp (Standalone MCP Server over SSE/HTTP)
+├── mcp/               # Target: debo-mcp (MCP 2026-07-28 over Streamable HTTP + stdio)
 ├── worker/            # Target: debo-worker (TypeScript background ingestion worker)
 ├── document-worker/   # Target: debo-document-worker (Python + Docling OCR service)
 └── docs/              # Target: debo-docs (Documentation static portal)
@@ -22,7 +22,7 @@ apps/
 | Service | Runtime | Deployment Target | Scale Driver | Responsibilities |
 |---|---|---|---|---|
 | `debo-web` | Node.js (LTS) | Vercel | User traffic, page requests | User interface, SSR, authentication sessions, synchronous query APIs, real-time AG-UI streaming. |
-| `debo-mcp` | Node.js / Bun | VPS / Container via Cloudflare Tunnel | Agent queries from Claude/Cursor | Serving Model Context Protocol over SSE/HTTP (`mcp.debo.life`). Exposes tools, resources, and context. |
+| `debo-mcp` | Node.js / Bun | VPS / Container via Cloudflare Tunnel | Agent queries from Claude/Cursor | Serving MCP 2026-07-28 over Streamable HTTP for remote clients and stdio for local process integrations (`mcp.debo.life`). Exposes tools, resources, and context. |
 | `debo-worker` | Node.js / Bun | Dedicated VPS (Docker) / Trigger.dev | Asynchronous queue volume | File chunking, embedding generation, Supermemory ingestion, connector polling, scheduled maintenance. |
 | `debo-document-worker` | Python 3.11 | Dedicated VPS (Docker) | Upload volume of complex PDFs | Running Docling PyTorch models for deep OCR, table layout extraction, and reading order preservation. |
 | `debo-docs` | Static / Edge | Cloudflare Pages / Vercel | Public documentation | Public guides, API references, ADRs, developer docs. |
@@ -67,7 +67,7 @@ A critical failure mode in modern software engineering is prematurely splitting 
 ### Create an Independent Network Service (`apps/*`) ONLY When:
 1. **Heterogeneous Runtime Requirements**: Docling requires Python 3.11, PyTorch, and heavy C++ vision libraries that cannot and should not run in the TypeScript web process (`debo-document-worker`).
 2. **Distinct Scaling & Resource Isolation**: Heavy PDF processing can spike CPU to 100% and consume 4GB RAM. If run inside `debo-web`, this would degrade web response times for interactive users. Isolating it to worker instances guarantees failure isolation.
-3. **Distinct Protocol Lifecycles**: MCP clients maintain persistent, long-lived Server-Sent Events (SSE) connections with unique authentication and rate-limiting profiles distinct from standard browser sessions (`debo-mcp`).
+3. **Distinct Protocol Lifecycles**: Remote MCP clients use Streamable HTTP and local process integrations use stdio. Keep this adapter isolated from browser-session authentication and rate-limiting profiles (`debo-mcp`).
 4. **Different Deployment Cadence & Network Boundaries**: Background workers execute behind private VPC networks via Cloudflare Tunnel without public ingress exposure.
 
 **When NOT to create a microservice**: Never create separate microservices for "Authentication", "User Management", "Memory API", or "Connector Service". These must remain modular packages (`@debo/auth`, `@debo/memory`, `@debo/connectors`) invoked directly in-process by the host service.
