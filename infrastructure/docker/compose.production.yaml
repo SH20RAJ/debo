@@ -11,7 +11,7 @@ services:
     environment:
       PYTHONUNBUFFERED: "1"
       DOCLING_NUM_THREADS: "4"
-      DEBO_INTERNAL_AUTH_SECRET: ${DEBO_INTERNAL_AUTH_SECRET}
+      DEBO_INTERNAL_AUTH_SECRET: "${DEBO_INTERNAL_AUTH_SECRET:?Set DEBO_INTERNAL_AUTH_SECRET (at least 32 UTF-8 bytes)}"
     deploy:
       resources:
         limits:
@@ -38,9 +38,10 @@ services:
     container_name: debo-mcp-server
     restart: unless-stopped
     environment:
+      NODE_ENV: production
       PORT: "8080"
-      DATABASE_URL: ${DATABASE_URL}
-      SUPERMEMORY_API_KEY: ${SUPERMEMORY_API_KEY}
+      DATABASE_URL: "${DATABASE_URL:?Set DATABASE_URL for production Neon PostgreSQL}"
+      SUPERMEMORY_API_KEY: "${SUPERMEMORY_API_KEY:?Set SUPERMEMORY_API_KEY for production memory operations}"
       DEBO_MCP_AUTH_SECRET: "${DEBO_MCP_AUTH_SECRET:?Set DEBO_MCP_AUTH_SECRET to at least 32 characters}"
     deploy:
       resources:
@@ -66,7 +67,7 @@ services:
     restart: unless-stopped
     command: tunnel run
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN for Cloudflare Tunnel}"
     networks:
       - debo-internal
     logging:
