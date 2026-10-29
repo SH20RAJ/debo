@@ -1,3 +1,14 @@
+## 2026-10-29 — Fail closed on unknown or missing workspace plan tiers
+
+- Reviewed live main at base 39d533d0479b7743bea510f0fdced32324795b59, including ADR-0017, the normative plan/security specifications, API-key and workspace services, and their regression tests.
+- Finding: plan quota lookup silently mapped unknown runtime tiers to Free, while API-key creation/rotation and member invitation did not consistently validate the canonical persisted plan. This contradicted the fail-closed plan contract.
+- Implementation commit: [2517fa67102c9e4d5e8ffe134b7cf7d7ab5f142a](https://github.com/SH20RAJ/debo/commit/2517fa67102c9e4d5e8ffe134b7cf7d7ab5f142a). Centralized the runtime tier predicate, rejected unknown values in quota lookup, added guards to workspace creation/invitation and API-key creation/rotation, and added regression tests plus a normative spec statement.
+- Tests were authored but **NOT RUN**. Bun 1.4.2, local checkout, node_modules, PostgreSQL client, and Docker are unavailable; installation, test, typecheck, lint, build, integration, and deployment gates remain **NOT RUN**. Current-head status/check/workflow results are empty; live main metadata reports branch protection off. No pass is inferred.
+- Whole-project estimates: implementation **47–50%**, production readiness **0–1%**; both are low-confidence estimates. **Have all listed libraries been completely utilized? No.**
+- Remaining production blockers include CI execution/enforcement, accepted MCP SDK v2 migration, OAuth refresh atomicity, auth/migration compatibility, API-key quota concurrency, approval/execution lifecycle, durable tenant-bound checkpointing, measured model/citation evaluations, memory reconciliation, complete multi-store privacy operations, real provider integrations/observability, and reproducible release verification.
+
+---
+
 ## 2026-10-29 — Reconcile the system overview with the accepted MCP transport
 
 - **Audited live `main` at start:** `2babf0ce222f71ecaa85379720b2a54e9fbf9fd0`.
