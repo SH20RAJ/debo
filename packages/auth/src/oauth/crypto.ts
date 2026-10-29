@@ -161,7 +161,8 @@ export interface OAuthPublicSigningJwk {
 }
 
 function pemToPkcs8Bytes(pem: string): Uint8Array {
-  const match = pem.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
+  const normalized = pem.replace(/\\n/g, '\n');
+  const match = normalized.match(/-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----/);
   if (!match || !match[1]) throw new Error('OAuth signing key must be a PKCS#8 PRIVATE KEY PEM');
   const encoded = match[1].replace(/\s+/g, '');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) throw new Error('OAuth signing key PEM contains invalid base64');
