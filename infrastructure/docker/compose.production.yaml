@@ -1,5 +1,6 @@
 # Production VPS Docker Compose Blueprint
-# Runs background workers and MCP gateway behind Cloudflare Tunnel with strict resource limits
+# Runs the document worker and MCP server behind Cloudflare Tunnel.
+# The TypeScript worker remains omitted until its durable Trigger.dev executor is integrated.
 version: '3.8'
 
 services:
@@ -20,7 +21,7 @@ services:
           cpus: '1.0'
           memory: 1024M
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/ready"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -40,13 +41,14 @@ services:
       PORT: "8080"
       DATABASE_URL: ${DATABASE_URL}
       SUPERMEMORY_API_KEY: ${SUPERMEMORY_API_KEY}
+      DEBO_MCP_AUTH_SECRET: "${DEBO_MCP_AUTH_SECRET:?Set DEBO_MCP_AUTH_SECRET to at least 32 characters}"
     deploy:
       resources:
         limits:
           cpus: '2.0'
           memory: 2048M
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/healthz"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 30s
       timeout: 5s
       retries: 3
