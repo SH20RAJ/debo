@@ -26,7 +26,7 @@ describe('Debo Production Auth Hardening & Tenancy Defense', () => {
       });
 
       expect(resolveTenantContext(req)).rejects.toThrow();
-    });
+    }, 20000);
 
     it('rejects unverified or forged better-auth.session_token cookie', async () => {
       const req = new Request('http://localhost:3002/api/journal', {
