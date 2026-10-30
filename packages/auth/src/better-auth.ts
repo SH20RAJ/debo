@@ -48,6 +48,15 @@ export function createDeboAuth(db: DeboDatabase, config: DeboAuthConfig = {}): a
   return betterAuth({
     secret,
     baseURL,
+    trustedOrigins: [
+      'https://web.debo.life',
+      'https://auth.debo.life',
+      'https://ai.campusloop.space',
+      'http://localhost:3002',
+      ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS
+        ? process.env.BETTER_AUTH_TRUSTED_ORIGINS.split(',').map(s => s.trim()).filter(Boolean)
+        : []),
+    ],
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: {
