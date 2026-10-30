@@ -40,7 +40,7 @@ Runs as an asynchronous processing job triggered by Trigger.dev after file uploa
 100% open source; runs entirely locally or on a private VPS/GPU instance without sending data to third-party OCR APIs.
 
 ## Docker
-Easily packaged in an official Python 3.11 slim Docker container with PyTorch CPU or CUDA.
+The repository currently builds the worker from Python 3.12 slim Bookworm; Docling supports Python 3.10+ and can be packaged in a compatible slim image with PyTorch CPU or CUDA.
 
 ## Authentication
 Inter-service authentication via shared HMAC secret or private Docker network boundary.

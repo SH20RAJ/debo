@@ -10,7 +10,7 @@ This document defines the serialization format, HTTP job contract, and data exch
 [ Trigger.dev Task (TS) ]
            │
            ▼ HTTP POST /jobs/parse (Internal Docker Network)
-[ Document Worker (Python 3.11 + Docling) ]
+[ Document Worker (Python 3.12 + Docling) ]
   - Downloads raw PDF from Cloudflare R2 via Pre-signed URL
   - Runs Docling OCR & Layout Pipeline
   - Extracts Markdown, Table structures, Bounding Box coordinates
@@ -103,3 +103,8 @@ This document defines the serialization format, HTTP job contract, and data exch
 ## Current implementation limitation — 2026-10-25
 
 POST /jobs/parse currently returns a typed HTTP 503 because the repository does not yet implement an SSRF-resistant signed-URL download and durable derived-artifact upload path. This is intentional fail-closed behavior: it must not parse fixed sample bytes or return guessed R2 URLs. The endpoint can be enabled only after the real pipeline, idempotency, URL/redirect/IP validation, tenant-bound storage keys, and integration tests exist.
+
+
+## Production provenance caveat — 2026-10-30
+
+The active `/process-document` and `/process-file` routes currently call `DocumentParser`, whose PDF path falls through from Docling to pypdf and then a regex-based heuristic fallback. That fallback can synthesize page layout boxes and the placeholder text `Document content extracted.`; the Docling path also supplies a generic box when source provenance is missing. These routes can therefore return `COMPLETED` without the contract's required authentic extraction provenance. Do not use their output as verified production citations until a strict Docling-only mode rejects missing provenance and coordinate metadata is normalized or preserved. The existing hand-built PDF test is not evidence of real Docling extraction. `POST /jobs/parse` remains fail-closed with HTTP 503 until its SSRF-safe R2 download and durable artifact-write pipeline is implemented.
