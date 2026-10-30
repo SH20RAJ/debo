@@ -24,7 +24,7 @@ These are product goals and architectural responsibilities, not a claim that eve
 
 ## Current status
 
-As of **26 October 2026**, the project is in **Production Build / Post-Phase-16 Hardening**. Historical roadmap phases and the presence of source files do not establish release readiness.
+As of **30 October 2026**, the project is in **Production Build / Post-Phase-16 Hardening**. Historical roadmap phases and the presence of source files do not establish release readiness.
 
 | Area | Current assessment |
 |---|---|
@@ -42,9 +42,9 @@ See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the latest audit record and [the 
 
 ### How much is done?
 
-**Latest whole-project audit estimates: 26–28% implementation completion and 0–0.1% production readiness.** These are low-confidence engineering estimates, not measured test coverage or objectively calculated metrics; the evidence and limitations are maintained in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Latest whole-project audit estimates: 25–27% implementation completion and 0–0.1% production readiness.** These are low-confidence engineering estimates, not measured test coverage or objectively calculated metrics; the evidence and limitations are maintained in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-The implementation estimate reflects source that exists, not verified end-to-end functionality. A tenant-scoped Neon state-snapshot adapter and migration exist, but they do not establish native LangGraph saver support or atomic whole-graph semantics and have not been applied or integration-tested against Neon. Production readiness remains effectively unverified: reproducible install/test/typecheck/lint/build and current-main CI evidence are absent, and approval/execution, authentication/tenant isolation, multi-store privacy, model/citation evaluation, provider/workflow integration, and deployment checks remain release blockers.
+The implementation estimate reflects source that exists, not verified end-to-end functionality. A tenant-scoped Neon state-snapshot adapter and migration exist, but they do not establish native LangGraph saver support or atomic whole-graph semantics and have not been applied or integration-tested against Neon. The memory path also lacks a canonical Neon memory writer and durable journal-to-provider outbox: journal persistence and Supermemory writes are separate, and retries are not idempotent. Production readiness remains effectively unverified: reproducible install/test/typecheck/lint/build and current-main CI evidence are absent, and approval/execution, authentication/tenant isolation, multi-store privacy, model/citation evaluation, provider/workflow integration, and deployment checks remain release blockers.
 
 A feature should count as complete for release only when its behavior is implemented, authorized, tested, and verified in the target environment—not merely documented or committed.
 

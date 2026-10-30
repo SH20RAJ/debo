@@ -2,30 +2,32 @@
 
 Debo is designed as a **modular monorepo with a minimal number of deployable services**. We intentionally avoid microservice fragmentation. Most domain logic resides in versioned, shared TypeScript packages running within a compact set of operational runtimes.
 
+This document describes target boundaries as well as current topology. A target capability or diagram below is not proof that its runtime integration has passed production verification; current implementation gaps are called out explicitly.
+
 ---
 
 ## 1. Monorepo Deployables & Service Ownership
 
-Debo defines exactly **five application targets**:
+Debo has **four core services plus one edge gateway** (five deployable application targets). The public documentation portal is rendered by the gateway; there is no separate `apps/docs` service.
 
 ```text
 apps/
+├── gateway/           # Target: debo-gateway (Cloudflare Worker edge router + landing/docs renderer)
 ├── web/               # Target: debo-web (Next.js 16 UI, SSR, API routes)
 ├── mcp/               # Target: debo-mcp (MCP 2026-07-28 over Streamable HTTP + stdio)
 ├── worker/            # Target: debo-worker (TypeScript background ingestion worker)
-├── document-worker/   # Target: debo-document-worker (Python + Docling OCR service)
-└── docs/              # Target: debo-docs (Documentation static portal)
+└── document-worker/   # Target: debo-document-worker (Python 3.12 + Docling OCR service)
 ```
 
 ### Deployable Matrix
 
 | Service | Runtime | Deployment Target | Scale Driver | Responsibilities |
 |---|---|---|---|---|
+| `debo-gateway` | Cloudflare Workers | Cloudflare Workers | Public edge traffic | Landing and documentation HTML, hostname dispatch, and proxying to configured application upstreams. Because the proxy forwards authentication headers/cookies, every upstream origin MUST be verified before deployment. |
 | `debo-web` | Node.js (LTS) | Vercel | User traffic, page requests | User interface, SSR, authentication sessions, synchronous query APIs, real-time AG-UI streaming. |
 | `debo-mcp` | Node.js / Bun | VPS / Container via Cloudflare Tunnel | Agent queries from Claude/Cursor | Serving MCP 2026-07-28 over Streamable HTTP for remote clients and stdio for local process integrations (`mcp.debo.life`). Exposes tools, resources, and context. |
 | `debo-worker` | Node.js / Bun | Dedicated VPS (Docker) / Trigger.dev | Asynchronous queue volume | File chunking, embedding generation, Supermemory ingestion, connector polling, scheduled maintenance. |
-| `debo-document-worker` | Python 3.11 | Dedicated VPS (Docker) | Upload volume of complex PDFs | Running Docling PyTorch models for deep OCR, table layout extraction, and reading order preservation. |
-| `debo-docs` | Static / Edge | Cloudflare Pages / Vercel | Public documentation | Public guides, API references, ADRs, developer docs. |
+| `debo-document-worker` | Python 3.12 | Dedicated VPS (Docker) | Upload volume of complex PDFs | Running Docling PyTorch models for deep OCR, table layout extraction, and reading order preservation. |
 
 ---
 
@@ -36,7 +38,6 @@ Shared domain logic lives in `@debo/*` packages:
 ```text
 packages/
 ├── agent/             # LangGraph state graphs, nodes, edge conditional routers, schemas
-├── ai/                # Unified LLM provider router, embedding clients, tokenizer utilities
 ├── memory/            # MemoryProvider interface, Supermemory adapter, fallback adapters
 ├── connectors/        # Composio tool bindings, Nango sync handlers, token rotation helpers
 ├── workflows/         # Trigger.dev durable task definitions and step orchestrations
@@ -50,6 +51,8 @@ packages/
 ├── ui/                # Radix UI + Tailwind CSS editorial design components
 └── config/            # Shared environment parsing, tsconfig bases, eslint configs
 ```
+
+The current repository has 13 shared package directories and no `packages/ai` workspace. A unified model-provider router/circuit breaker is not implemented as a separate package; the current agent reason node is deterministic excerpt assembly, not model-backed synthesis.
 
 ---
 
@@ -65,7 +68,7 @@ A critical failure mode in modern software engineering is prematurely splitting 
 - The work does not require specialized hardware, isolated language runtimes, or distinct scaling triggers.
 
 ### Create an Independent Network Service (`apps/*`) ONLY When:
-1. **Heterogeneous Runtime Requirements**: Docling requires Python 3.11, PyTorch, and heavy C++ vision libraries that cannot and should not run in the TypeScript web process (`debo-document-worker`).
+1. **Heterogeneous Runtime Requirements**: Docling runs in the repository's Python 3.12 document-worker image, PyTorch, and heavy C++ vision libraries that cannot and should not run in the TypeScript web process (`debo-document-worker`).
 2. **Distinct Scaling & Resource Isolation**: Heavy PDF processing can spike CPU to 100% and consume 4GB RAM. If run inside `debo-web`, this would degrade web response times for interactive users. Isolating it to worker instances guarantees failure isolation.
 3. **Distinct Protocol Lifecycles**: Remote MCP clients use Streamable HTTP and local process integrations use stdio. Keep this adapter isolated from browser-session authentication and rate-limiting profiles (`debo-mcp`).
 4. **Different Deployment Cadence & Network Boundaries**: Background workers execute behind private VPC networks via Cloudflare Tunnel without public ingress exposure.
@@ -105,9 +108,13 @@ No external vendor or satellite service may become an implicit canonical owner o
 3. **Supermemory / Vector Stores** are derived retrieval structures. They never hold unique business state that does not exist in PostgreSQL or R2.
 4. **Composio / Nango** are execution and integration layers. They do not own Debo product state.
 
+**Current implementation gap (2026-10-30):** `@debo/memory` currently delegates memory writes to the Supermemory adapter; the inspected production path does not write canonical memory rows to Neon or use a durable journal-to-memory outbox. The journal API commits a journal row before making a separate provider request, so provider failure can return an error after the database commit and a client retry can create duplicate journal/provider records. `RememberParams.sourceId` is optional, the `Memory` type has no `chunkId`, and the journal route places its journal identifier only in provider metadata rather than binding a canonical source/chunk record. Do not treat the Neon canonical-memory and provenance architecture above as implemented until a transactional outbox, canonical writer, and source/chunk linkage are verified.
+
 ---
 
 ## 5. Synchronous vs. Asynchronous Communication
+
+The diagram below is the target flow, not evidence that Trigger.dev task registration, durable retries, or end-to-end worker execution are currently integrated. The production worker remains fail-closed when its durable executor is unavailable.
 
 ```text
 [User / Browser] ──── HTTP / SSE ───► [ debo-web ] ── Direct in-process ──► [ LangGraph / Agent ]
@@ -139,6 +146,6 @@ No external vendor or satellite service may become an implicit canonical owner o
 
 ## 6. Failure Isolation & Circuit Breakers
 
-1. **Worker Starvation Protection**: If `debo-document-worker` encounters an out-of-memory error on a malformed PDF, the failure is caught by Trigger.dev. The job is marked failed, quarantined, and recorded in the audit log. `debo-web` and `debo-mcp` experience zero downtime.
-2. **LLM Provider Outage**: `@debo/ai` implements an automated circuit breaker. If NVIDIA NIM or Anthropic API endpoints return 5xx errors or exceed timeout thresholds, queries automatically failover to secondary providers (DeepSeek / OpenAI).
-3. **Memory Engine Unavailability**: If the external memory provider experiences latency degradation, the `MemoryProvider` contract falls back to direct keyword/metadata search against PostgreSQL full-text indices.
+1. **Worker Starvation Protection (target, not verified):** durable Trigger.dev quarantine and audit handling are not established end to end. The current worker must remain unavailable for production event processing until its durable executor and recovery semantics are wired and tested.
+2. **LLM Provider Outage:** a model-provider circuit breaker and automatic provider failover are not implemented. There is no `@debo/ai` package in the current workspace, and the current reason node emits deterministic retrieved excerpts rather than model-backed synthesis.
+3. **Memory Engine Unavailability:** `MemoryService` marks itself degraded and rethrows primary-provider failures; it does not switch to PostgreSQL full-text search. `DegradedMemoryProvider` is a process-local in-memory map selected when no provider key is configured outside production, not a durable outage fallback. Production without `SUPERMEMORY_API_KEY` fails during service construction. Do not claim PostgreSQL fallback or successful degraded persistence.
