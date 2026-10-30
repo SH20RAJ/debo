@@ -1,3 +1,14 @@
+## Audit correction — migration 0006 is present but the ordered migration chain is not executable (2026-10-31)
+
+- The prior 2026-10-27 schema-drift note is superseded in part: migration 0001 adds `users.email_verified` and `users.image`; migration 0006 creates `accounts`/`verifications` and adds Better Auth session/API-key fields.
+- **Current P0 blocker:** the journal orders 0005 before 0006. Migration 0005 already adds `oauth_tokens.consent_id`, the consent tuple unique index, and the consent FK. Migration 0006 unconditionally adds the same column, FK and index again. The ordered chain therefore fails at the duplicate `consent_id` column on a clean sequential migration run. `0006_snapshot.json.prevId` points to 0004 and no 0005 snapshot exists while the journal includes 0005.
+- **Upgrade hazard:** 0006 also adds `api_keys.key`, `api_keys.reference_id`, and `user_sessions.token` as NOT NULL without defaults/backfills. Populated-table upgrades fail; existing hashed session tokens cannot be reversed to raw tokens. Define explicit session invalidation and API-key backfill/rotation policy before applying.
+- This is static SQL/journal inspection only. No PostgreSQL connection or migration execution occurred. Bun, Docker and a local checkout are unavailable; all test/build/typecheck/lint and database integration gates remain NOT RUN. No migration is marked verified.
+- Current main at audit start: `a84e425c0c1ce8cf10f9362e5016df9007231659`. Implementation estimate **13–15%**; production readiness **0–0.002%**; library utilization: **No**. These are low-confidence estimates, not measured metrics.
+- Re-evaluated code changes in `a84e425`: x-api-key reachability, empty-key normalization, awaited security assertions and shared ULID generation are present in source but remain untested.
+
+---
+
 ## Audit correction — auth role hierarchy and migration evidence (2026-10-28)
 
 - Code commit: [`10ef00458b9103cae757696d5bbd062826b16a26`](https://github.com/SH20RAJ/debo/commit/10ef00458b9103cae757696d5bbd062826b16a26). Authentication middleware now uses the canonical role hierarchy, including read-only viewer. Regression tests were added but not run.
