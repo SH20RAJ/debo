@@ -42,9 +42,9 @@ See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the latest audit record and [the 
 
 ### How much is done?
 
-**My current planning estimate is about 65% of the intended implementation scope, but only about 35–40% of production readiness.** These are reasoned estimates, not measured test coverage or an objectively calculated project metric.
+**Latest whole-project audit estimates: 26–28% implementation completion and 0–0.1% production readiness.** These are low-confidence engineering estimates, not measured test coverage or objectively calculated metrics; the evidence and limitations are maintained in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-The implementation estimate reflects that the monorepo, core application paths, architecture, integrations, and multiple security controls already exist. A tenant-scoped Neon state-snapshot adapter and migration have now been authored and wired to chat, but they have not been applied or integration-tested against Neon and do not yet establish native LangGraph saver or atomic whole-graph semantics. The remaining production-readiness gaps include verified durable checkpointing, complete approval issuance/consumption and idempotent real executors, model-backed reasoning and citation evaluations, cross-store privacy export/purge, and reproducible CI/build/deployment evidence.
+The implementation estimate reflects source that exists, not verified end-to-end functionality. A tenant-scoped Neon state-snapshot adapter and migration exist, but they do not establish native LangGraph saver support or atomic whole-graph semantics and have not been applied or integration-tested against Neon. Production readiness remains effectively unverified: reproducible install/test/typecheck/lint/build and current-main CI evidence are absent, and approval/execution, authentication/tenant isolation, multi-store privacy, model/citation evaluation, provider/workflow integration, and deployment checks remain release blockers.
 
 A feature should count as complete for release only when its behavior is implemented, authorized, tested, and verified in the target environment—not merely documented or committed.
 
