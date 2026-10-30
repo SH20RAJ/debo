@@ -3,6 +3,7 @@ import {
   NotFoundError,
   RateLimitError,
   UnauthorizedError,
+  generateUlid,
 } from '@debo/types';
 import type { TenantContext, TenantRole } from '@debo/types';
 import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
@@ -46,22 +47,8 @@ export interface CreateApiKeyResult {
   secretKey: string; // One-time display secret!
 }
 
-const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
 function createApiKeyId(): string {
-  const randomBytes = crypto.getRandomValues(new Uint8Array(10));
-  let randomValue = 0n;
-  for (const byte of randomBytes) {
-    randomValue = (randomValue << 8n) | BigInt(byte);
-  }
-
-  let value = (BigInt(Date.now()) << 80n) | randomValue;
-  let encoded = '';
-  for (let index = 0; index < 26; index += 1) {
-    encoded = ULID_ALPHABET[Number(value & 31n)]! + encoded;
-    value >>= 5n;
-  }
-  return `key_${encoded}`;
+  return generateUlid('key_');
 }
 
 interface ApiKeyMutationSqlRow {

@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { apiKey } from '@better-auth/api-key';
+import { generateUlid } from '@debo/types';
 import type { DeboDatabase } from '@debo/db';
 import * as schema from '@debo/db';
 import { workspaceMembers, workspaces } from '@debo/db';
@@ -94,8 +95,8 @@ export function createDeboAuth(db: DeboDatabase, config: DeboAuthConfig = {}): a
           after: async user => {
             try {
               // Automatically provision personal workspace for every new user
-              const workspaceId = `wsp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-              const memberId = `wmb_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+              const workspaceId = generateUlid('wsp_');
+              const memberId = generateUlid('wmb_');
               const now = new Date();
 
               await db.insert(workspaces).values({

@@ -1,4 +1,4 @@
-import { TenantMismatchError, UnauthorizedError } from '@debo/types';
+import { TenantMismatchError, UnauthorizedError, generateUlid } from '@debo/types';
 import type { BlockNoteBlock, JournalEntry, TenantContext } from '@debo/types';
 import { and, desc, eq, lt, or } from 'drizzle-orm';
 import type { DeboDatabase } from './client';
@@ -30,7 +30,7 @@ export class JournalRepository {
       throw new UnauthorizedError('TenantContext must include workspaceId and userId');
     }
 
-    const id = `jrn_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const id = generateUlid('jrn_');
     const now = new Date();
 
     const [created] = await this.db

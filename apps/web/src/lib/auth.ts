@@ -124,16 +124,15 @@ export function hasBrowserSessionCredential(req: Pick<Request, 'headers'>): bool
 
   // Mirror DeboAuthMiddleware's credential precedence. A non-empty API key
   // wins and is verified without falling back to the cookie. A whitespace-only
-  // value that survives header parsing wins the raw truthiness check but trims
-  // empty, so the middleware falls back to the cookie and origin validation
-  // must remain enabled.
-  const apiKeyHeader = req.headers.get('x-api-key') || '';
-  if (apiKeyHeader) return !apiKeyHeader.trim();
+  // value that survives header parsing trims empty and is treated as absent, so
+  // the middleware falls back to the cookie and origin validation must remain enabled.
+  const apiKeyHeader = (req.headers.get('x-api-key') || '').trim();
+  if (apiKeyHeader) return false;
 
   // The resolver only consumes these exact Bearer token families. Unsupported
   // Authorization values fall through to session-cookie authentication and
   // therefore must not suppress the origin guard.
-  const authorization = req.headers.get('authorization') || '';
+  const authorization = (req.headers.get('authorization') || req.headers.get('Authorization') || '').trim();
   if (authorization.startsWith('Bearer ')) {
     const token = authorization.replace(/^Bearer\s+/i, '').trim();
     if (token.startsWith('debo_live_') || token.startsWith('debo_oat_')) return false;
@@ -169,9 +168,10 @@ export async function resolveTenantContext(
   req: Request,
   options: { requiredScope?: string; requiredRole?: TenantRole } = {},
 ): Promise<TenantContext> {
-  const authHeader = req.headers.get('authorization');
+  const authHeader = (req.headers.get('authorization') || req.headers.get('Authorization') || '').trim();
+  const apiKeyHeader = (req.headers.get('x-api-key') || '').trim();
   const cookieHeader = req.headers.get('cookie') || '';
-  if (!authHeader && !cookieHeader.includes('better-auth.session_token')) {
+  if (!apiKeyHeader && !authHeader && !cookieHeader.includes('better-auth.session_token')) {
     throw new DeboError({
       code: 'UNAUTHENTICATED',
       message: 'Authentication required: provide a valid API key or session',

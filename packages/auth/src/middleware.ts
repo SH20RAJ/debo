@@ -31,25 +31,30 @@ export class DeboAuthMiddleware {
   async resolveSessionIdentity(
     req: Request,
   ): Promise<{ sessionId: string; userId: string; activeWorkspaceId: string | null }> {
-    const authHeader = req.headers.get('Authorization') || '';
+    const authHeader = (req.headers.get('Authorization') || req.headers.get('authorization') || '').trim();
+    const apiKeyHeader = (req.headers.get('x-api-key') || '').trim();
     const cookieHeader = req.headers.get('cookie') || '';
     let sessionToken = '';
 
-    if (req.headers.has('x-api-key')) {
+    if (apiKeyHeader) {
       throw new UnauthorizedError('Session authentication required');
     }
 
     if (authHeader) {
       const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
-      if (!bearerMatch) {
-        throw new UnauthorizedError('Session authentication required');
+      if (bearerMatch) {
+        const token = bearerMatch[1]!.trim();
+        if (token.startsWith('debo_live_') || token.startsWith('debo_oat_')) {
+          throw new UnauthorizedError('Session authentication required');
+        }
+        if (token) {
+          sessionToken = token;
+        }
       }
-      const token = bearerMatch[1]!.trim();
-      if (!token || token.startsWith('debo_live_') || token.startsWith('debo_oat_')) {
-        throw new UnauthorizedError('Session authentication required');
-      }
-      sessionToken = token;
-    } else if (cookieHeader) {
+      // If authHeader is not a Bearer session token, fall through to cookieHeader
+    }
+
+    if (!sessionToken && cookieHeader) {
       const match = cookieHeader.match(/(?:^|;\s*)(?:(?:__Secure-|__Host-))?better-auth\.session_token=([^;]+)/);
       if (match?.[1]) {
         try {
@@ -93,13 +98,13 @@ export class DeboAuthMiddleware {
     req: Request,
     options: ResolveAuthOptions = {},
   ): Promise<TenantContext> {
-    const authHeader = req.headers.get('Authorization') || '';
-    const apiKeyHeader = req.headers.get('x-api-key') || '';
+    const authHeader = (req.headers.get('Authorization') || req.headers.get('authorization') || '').trim();
+    const apiKeyHeader = (req.headers.get('x-api-key') || '').trim();
 
     let rawKey = '';
     let rawOAuthToken = '';
     if (apiKeyHeader) {
-      rawKey = apiKeyHeader.trim();
+      rawKey = apiKeyHeader;
     } else if (authHeader.startsWith('Bearer ')) {
       const token = authHeader.replace(/^Bearer\s+/i, '').trim();
       // Check if it's an API key format, OAuth token, or session token

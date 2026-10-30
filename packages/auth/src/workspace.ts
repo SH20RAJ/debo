@@ -3,6 +3,7 @@ import {
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
+  generateUlid,
 } from '@debo/types';
 import type { TenantContext, TenantRole, Workspace, WorkspaceMember } from '@debo/types';
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -38,7 +39,7 @@ export class DeboWorkspaceService {
     const currentCount = Number(ownedWorkspaces[0]?.count || 0);
     assertPlanLimit(plan, 'workspaces', currentCount);
 
-    const workspaceId = `wsp_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const workspaceId = generateUlid('wsp_');
     const slug = `${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Math.random().toString(36).substring(2, 6)}`;
     const now = new Date();
 
@@ -60,7 +61,7 @@ export class DeboWorkspaceService {
     }
 
     // Insert owner into workspace_members
-    const memberId = `wmb_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const memberId = generateUlid('wmb_');
     await this.db.insert(workspaceMembers).values({
       id: memberId,
       workspaceId,
@@ -230,7 +231,7 @@ export class DeboWorkspaceService {
       );
     }
 
-    const memberId = `wmb_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const memberId = generateUlid('wmb_');
     const now = new Date();
 
     const [created] = await this.db

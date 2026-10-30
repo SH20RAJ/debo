@@ -15,7 +15,7 @@ describe('Debo Production Auth Hardening & Tenancy Defense', () => {
         headers: {},
       });
 
-      expect(resolveTenantContext(req)).rejects.toThrow();
+      await expect(resolveTenantContext(req)).rejects.toThrow();
     });
 
     it('rejects fake debo_live_ tokens without matching cryptographic verification', async () => {
@@ -25,7 +25,7 @@ describe('Debo Production Auth Hardening & Tenancy Defense', () => {
         },
       });
 
-      expect(resolveTenantContext(req)).rejects.toThrow();
+      await expect(resolveTenantContext(req)).rejects.toThrow();
     }, 20000);
 
     it('rejects unverified or forged better-auth.session_token cookie', async () => {
@@ -35,7 +35,33 @@ describe('Debo Production Auth Hardening & Tenancy Defense', () => {
         },
       });
 
-      expect(resolveTenantContext(req)).rejects.toThrow();
+      await expect(resolveTenantContext(req)).rejects.toThrow();
+    });
+
+    it('rejects invalid non-empty x-api-key without falling back', async () => {
+      const req = new Request('http://localhost:3002/api/journal', {
+        headers: {
+          'x-api-key': 'debo_live_invalid_key_probe_12345',
+        },
+      });
+
+      await expect(resolveTenantContext(req)).rejects.toThrow();
+    }, 20000);
+
+    it('rejects empty or whitespace-only x-api-key when unauthenticated', async () => {
+      const emptyReq = new Request('http://localhost:3002/api/journal', {
+        headers: {
+          'x-api-key': '',
+        },
+      });
+      await expect(resolveTenantContext(emptyReq)).rejects.toThrow();
+
+      const whitespaceReq = new Request('http://localhost:3002/api/journal', {
+        headers: {
+          'x-api-key': '    ',
+        },
+      });
+      await expect(resolveTenantContext(whitespaceReq)).rejects.toThrow();
     });
 
     it('never grants default workspace wsp_default or usr_primary to arbitrary requests', async () => {
