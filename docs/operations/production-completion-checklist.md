@@ -1,3 +1,13 @@
+## 2026-10-31 audit correction — Python reproducibility and OAuth state
+
+- Audited main base: `853cbe4141c103c8df75daf7079a777b54a5920f`. The current application source baseline is `e6c7ba3`; no application code changed in this documentation round.
+- New P1: Python worker dependencies are floating lower bounds with no committed Python lock/hash file; CI and Docker install directly from requirements. The base image tag and OS packages are also mutable/unpinned.
+- New P2: the OAuth architecture requires mandatory independent state, while GET authorize and POST consent currently accept missing/empty state. The normative security spec now makes the non-empty state and round-trip requirement explicit; code/tests remain open.
+- Reconciled the deployment spec's stale `apps/docs` target with the gateway-rendered docs architecture and marked Phase 0–16 planning as historical.
+- Status count after the three new open gates below: **17 implemented-unverified, 0 verified, 113 open, 1 blocked, 1 superseded (132 total)**. Legend rows are excluded. No verification credit was added.
+
+---
+
 ## Audit correction — migration 0006 is present but the ordered migration chain is not executable (2026-10-31)
 
 - The prior 2026-10-27 schema-drift note is superseded in part: migration 0001 adds `users.email_verified` and `users.image`; migration 0006 creates `accounts`/`verifications` and adds Better Auth session/API-key fields.
@@ -240,11 +250,14 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Obtain completed CI for the exact release SHA; expose failed, cancelled and skipped jobs clearly.
 - [ ] Require branch protection/status checks where permissions allow; document permission blockers.
 - [ ] Add dependency vulnerability, license-policy, secret-scanning, lockfile-reproducibility, SBOM and provenance gates.
+- [ ] Commit a hash-locked Python worker dependency resolution and make CI/Docker install from the same locked set; no floating lower-bound-only production installs.
+- [ ] Pin the document-worker base image by immutable digest and pin/snapshot OS packages; verify reproducible image digest, SBOM and provenance.
 - [ ] Execute authenticated browser smoke tests for auth, onboarding, workspace switching, journal, upload/process, Ask Debo, citations, settings, privacy controls and errors.
 - [ ] Associate actual runtime health with exact deployed SHA; gateway health alone does not prove product readiness.
 - [ ] Document/test rollback and roll-forward; failed gates must stop deployment and prevent success banners.
 
 ## P0 — Authentication, authorization and tenant isolation
+- [ ] Require non-empty OAuth state at authorization and consent boundaries; preserve it unchanged through login/consent and success/error redirects; test missing, empty, duplicate and altered state.
 - [x] Bound developer OAuth client registration parsing and response caching; enforce field limits and keep `secretHash` out of client responses (source and tests authored; runtime verification remains open).
 
 - [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.

@@ -1,10 +1,12 @@
 # Engineering Phases Specification
 
+> **Historical planning reference:** Phases 0–16 describe the original rollout and are not the current execution stage. The repository is in Production Build / Post-Phase-16 Hardening. Follow `AGENTS.md`, `docs/planning/ROADMAP.md`, and `PROJECT_STATUS.md` for current priorities and verified status.
+
 This document details the goals, dependencies, deliverables, exit criteria, and rollback strategies for each phase of the Debo platform build.
 
 ---
 
-## Phase 0: Clean-Room Documentation (Current)
+## Phase 0: Clean-Room Documentation (Historical baseline)
 - **Goal**: Establish a complete, verified architectural baseline from first principles.
 - **Dependencies**: None.
 - **Deliverables**:
