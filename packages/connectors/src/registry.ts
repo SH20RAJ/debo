@@ -2,6 +2,13 @@ import { generateUlid, TenantMismatchError, UnauthorizedError } from '@debo/type
 import type { TenantContext } from '@debo/types';
 import { ActionConnector, ConnectionRecord, ExecuteActionResult, SyncConnector } from './types';
 
+function cloneConnectionRecord(record: ConnectionRecord): ConnectionRecord {
+  return {
+    ...record,
+    scopesGranted: [...record.scopesGranted],
+  };
+}
+
 export class ConnectorRegistry {
   private actionConnectors = new Map<string, ActionConnector>();
   private syncConnectors = new Map<string, SyncConnector>();
@@ -31,8 +38,19 @@ export class ConnectorRegistry {
       scopesGranted?: string[];
     },
   ): ConnectionRecord {
-    if (!context.workspaceId || !context.userId) {
-      throw new UnauthorizedError('workspaceId and userId required to create a connection');
+    if (
+      !context.workspaceId?.trim() ||
+      context.workspaceId !== context.workspaceId.trim() ||
+      !context.userId?.trim() ||
+      context.userId !== context.userId.trim()
+    ) {
+      throw new UnauthorizedError('Canonical workspaceId and userId are required to create a connection');
+    }
+    if (!params.connectorSlug.trim() || params.connectorSlug !== params.connectorSlug.trim()) {
+      throw new Error('connectorSlug must be a non-empty canonical identifier');
+    }
+    if (!params.externalAccountId.trim() || params.externalAccountId !== params.externalAccountId.trim()) {
+      throw new Error('externalAccountId must be a non-empty canonical provider identifier');
     }
 
     const id = generateUlid('con_');
@@ -48,34 +66,40 @@ export class ConnectorRegistry {
       updatedAt: new Date().toISOString(),
     };
 
-    this.connections.set(id, record);
-    return record;
+    this.connections.set(id, cloneConnectionRecord(record));
+    return cloneConnectionRecord(record);
   }
 
-  getConnection(context: TenantContext, connectionId: string): ConnectionRecord {
+  private requireConnection(context: TenantContext, connectionId: string): ConnectionRecord {
     const conn = this.connections.get(connectionId);
     if (!conn) {
       throw new Error(`Connection '${connectionId}' not found`);
     }
 
-    // Strict tenant isolation check
     if (conn.workspaceId !== context.workspaceId) {
       throw new TenantMismatchError(conn.workspaceId, context.workspaceId);
     }
 
-    // Strict user isolation check within workspace
-    if (!context.userId || (conn.userId && conn.userId !== context.userId)) {
+    if (!context.userId || conn.userId !== context.userId) {
       throw new UnauthorizedError('Cross-user connection access is not permitted in the same workspace');
     }
 
     return conn;
   }
 
+  getConnection(context: TenantContext, connectionId: string): ConnectionRecord {
+    return cloneConnectionRecord(this.requireConnection(context, connectionId));
+  }
+
   disconnect(context: TenantContext, connectionId: string): ConnectionRecord {
-    const conn = this.getConnection(context, connectionId);
-    conn.status = 'REVOKED';
-    conn.updatedAt = new Date().toISOString();
-    return conn;
+    const conn = this.requireConnection(context, connectionId);
+    const updated: ConnectionRecord = {
+      ...conn,
+      status: 'REVOKED',
+      updatedAt: new Date().toISOString(),
+    };
+    this.connections.set(connectionId, updated);
+    return cloneConnectionRecord(updated);
   }
 
   async executeAction(params: {
@@ -85,7 +109,10 @@ export class ConnectorRegistry {
     parameters: Record<string, unknown>;
     approvalId?: string;
   }): Promise<ExecuteActionResult> {
-    const conn = this.getConnection(params.context, params.connectionId);
+    const conn = this.requireConnection(params.context, params.connectionId);
+    if (typeof conn.externalAccountId !== 'string' || !conn.externalAccountId.trim() || conn.externalAccountId !== conn.externalAccountId.trim()) {
+      throw new Error('Canonical provider externalAccountId is missing or invalid; refusing provider dispatch.');
+    }
     if (conn.status !== 'CONNECTED') {
       return {
         success: false,

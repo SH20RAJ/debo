@@ -218,6 +218,56 @@ describe('@debo/connectors subsystem', () => {
       ).rejects.toThrow(TenantMismatchError);
     });
 
+    it('does not expose mutable canonical connection ownership or provider identity', () => {
+      const registry = new ConnectorRegistry();
+      const created = registry.createConnection(context, {
+        connectorSlug: 'github',
+        externalAccountId: 'acc_ext_github_immutable',
+        scopesGranted: ['repo:read'],
+      });
+
+      created.userId = 'usr_bob';
+      created.workspaceId = 'ws_bravo';
+      created.externalAccountId = 'acc_ext_attacker';
+      created.scopesGranted.push('admin');
+
+      const bobContext: TenantContext = { workspaceId: 'ws_alpha', userId: 'usr_bob', role: 'member' };
+      expect(() => registry.getConnection(bobContext, created.id)).toThrow(UnauthorizedError);
+
+      const snapshot = registry.getConnection(context, created.id);
+      expect(snapshot.userId).toBe('usr_alice');
+      expect(snapshot.workspaceId).toBe('ws_alpha');
+      expect(snapshot.externalAccountId).toBe('acc_ext_github_immutable');
+      expect(snapshot.scopesGranted).toEqual(['repo:read']);
+
+      snapshot.userId = 'usr_bob';
+      snapshot.externalAccountId = 'acc_ext_second_attacker';
+      snapshot.scopesGranted.push('admin');
+      const secondRead = registry.getConnection(context, created.id);
+      expect(secondRead.userId).toBe('usr_alice');
+      expect(secondRead.externalAccountId).toBe('acc_ext_github_immutable');
+      expect(secondRead.scopesGranted).toEqual(['repo:read']);
+    });
+
+    it('requires a non-empty provider account identifier when creating a connection', () => {
+      const registry = new ConnectorRegistry();
+      expect(() => registry.createConnection(context, {
+        connectorSlug: 'github',
+        externalAccountId: '   ',
+      })).toThrow(/externalAccountId/);
+    });
+
+    it('returns a detached snapshot when disconnecting a connection', () => {
+      const registry = new ConnectorRegistry();
+      const created = registry.createConnection(context, {
+        connectorSlug: 'github',
+        externalAccountId: 'acc_ext_github_disconnect',
+      });
+      const disconnected = registry.disconnect(context, created.id);
+      disconnected.status = 'CONNECTED';
+      expect(registry.getConnection(context, created.id).status).toBe('REVOKED');
+    });
+
     it('generates Crockford ULID con_ identifier for connections', () => {
       const registry = new ConnectorRegistry();
       const conn = registry.createConnection(context, {
@@ -310,6 +360,28 @@ describe('@debo/connectors subsystem', () => {
       expect(capturedBody.connectedAccountId).toBe('ext_acc_provider_999');
     });
 
+    it('fails closed when Composio has no canonical external account ID', async () => {
+      let fetchCalls = 0;
+      const connector = new ComposioConnector('github', 'GitHub', 'developer', {
+        apiKey: 'test-composio-key',
+        fetchFn: async () => {
+          fetchCalls += 1;
+          return new Response(JSON.stringify({ success: true }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        },
+      });
+
+      await expect(connector.executeAction({
+        context,
+        connectionId: 'con_internal_only',
+        toolName: 'get_issue',
+        parameters: {},
+      })).rejects.toThrow(/externalAccountId/);
+      expect(fetchCalls).toBe(0);
+    });
+
     it('dispatches real HTTP requests to Composio API when apiKey is provided', async () => {
       let capturedUrl = '';
       let capturedHeaders: any = {};
@@ -335,7 +407,8 @@ describe('@debo/connectors subsystem', () => {
 
       const res = await connector.executeAction({
         context,
-        connectionId: 'conn_gh_real',
+        connectionId: 'con_internal_gh_real',
+        externalAccountId: 'ext_acc_provider_real',
         toolName: 'get_issue',
         parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 101 },
       });
@@ -344,7 +417,7 @@ describe('@debo/connectors subsystem', () => {
       expect(capturedUrl).toContain('/actions/execute');
       expect(capturedHeaders['x-api-key']).toBe('comp_test_key_123');
       expect(capturedBody.action).toBe('get_issue');
-      expect(capturedBody.connectedAccountId).toBe('conn_gh_real');
+      expect(capturedBody.connectedAccountId).toBe('ext_acc_provider_real');
       expect(res.data?.data?.issue_id).toBe(101);
     });
 
@@ -360,6 +433,7 @@ describe('@debo/connectors subsystem', () => {
       await expect(connector.executeAction({
         context,
         connectionId: 'con_test',
+        externalAccountId: 'ext_acc_provider_test',
         toolName: 'get_issue',
         parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 1 },
       })).rejects.toThrow(/invalid JSON/);
@@ -380,6 +454,7 @@ describe('@debo/connectors subsystem', () => {
       const result = await connector.executeAction({
         context,
         connectionId: 'con_test',
+        externalAccountId: 'ext_acc_provider_test',
         toolName: 'get_issue',
         parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 1 },
       });

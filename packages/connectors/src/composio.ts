@@ -162,6 +162,15 @@ export class ComposioConnector implements ActionConnector {
       );
     }
 
+    const externalAccountId = params.externalAccountId;
+    if (
+      typeof externalAccountId !== 'string' ||
+      !externalAccountId.trim() ||
+      externalAccountId !== externalAccountId.trim()
+    ) {
+      throw new Error('Canonical externalAccountId is required; refusing to use the internal connectionId as provider identity.');
+    }
+
     const baseUrl = normalizeHttpsBaseUrl(
       this.clientConfig.baseUrl || 'https://backend.composio.dev/api/v1',
       'Composio',
@@ -171,7 +180,7 @@ export class ComposioConnector implements ActionConnector {
       requestBody = JSON.stringify({
         action: params.toolName,
         params: params.parameters,
-        connectedAccountId: params.externalAccountId || params.connectionId,
+        connectedAccountId: externalAccountId,
       });
     } catch {
       throw new Error('Composio action parameters are not JSON-serializable.');
