@@ -171,7 +171,7 @@ export class ComposioConnector implements ActionConnector {
       requestBody = JSON.stringify({
         action: params.toolName,
         params: params.parameters,
-        connectedAccountId: params.connectionId,
+        connectedAccountId: params.externalAccountId || params.connectionId,
       });
     } catch {
       throw new Error('Composio action parameters are not JSON-serializable.');

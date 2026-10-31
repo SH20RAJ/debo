@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { ForbiddenError, TenantMismatchError } from '@debo/types';
+import { ForbiddenError, isValidPrefixedUlid, TenantMismatchError, UnauthorizedError } from '@debo/types';
 import type { TenantContext } from '@debo/types';
 import { ComposioConnector } from '../src/composio';
 import { decryptCredential, encryptCredential } from '../src/crypto';
@@ -216,6 +216,98 @@ describe('@debo/connectors subsystem', () => {
           parameters: { owner: 'org', repo: 'private', issue_number: 1 },
         }),
       ).rejects.toThrow(TenantMismatchError);
+    });
+
+    it('generates Crockford ULID con_ identifier for connections', () => {
+      const registry = new ConnectorRegistry();
+      const conn = registry.createConnection(context, {
+        connectorSlug: 'github',
+        externalAccountId: 'acc_ext_github_123',
+      });
+      expect(conn.id.startsWith('con_')).toBe(true);
+      expect(isValidPrefixedUlid(conn.id, 'con_')).toBe(true);
+    });
+
+    it('rejects connection creation without workspaceId or userId', () => {
+      const registry = new ConnectorRegistry();
+      expect(() => registry.createConnection({ workspaceId: '', userId: 'usr_1', role: 'member' }, {
+        connectorSlug: 'github',
+        externalAccountId: 'acc_1',
+      })).toThrow(UnauthorizedError);
+
+      expect(() => registry.createConnection({ workspaceId: 'ws_1', userId: '', role: 'member' }, {
+        connectorSlug: 'github',
+        externalAccountId: 'acc_1',
+      })).toThrow(UnauthorizedError);
+    });
+
+    it('strictly isolates connections between users within the same workspace', async () => {
+      const github = createTestComposioConnector('github', 'GitHub', 'developer');
+      const registry = new ConnectorRegistry();
+      registry.registerActionConnector(github);
+
+      // Connection created by Alice in ws_alpha
+      const conn = registry.createConnection(context, {
+        connectorSlug: 'github',
+        externalAccountId: 'acc_ext_github_alice',
+      });
+
+      // Bob is in the same workspace ws_alpha
+      const bobContext: TenantContext = {
+        workspaceId: 'ws_alpha',
+        userId: 'usr_bob',
+        role: 'member',
+      };
+
+      // Bob cannot retrieve Alice's connection
+      expect(() => registry.getConnection(bobContext, conn.id)).toThrow(UnauthorizedError);
+
+      // Bob cannot execute an action on Alice's connection
+      await expect(
+        registry.executeAction({
+          context: bobContext,
+          connectionId: conn.id,
+          toolName: 'get_issue',
+          parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 1 },
+        }),
+      ).rejects.toThrow(UnauthorizedError);
+    });
+
+    it('forwards externalAccountId to Composio rather than internal connectionId', async () => {
+      let capturedBody: any = null;
+      const mockFetch = async (_url: any, init?: any): Promise<Response> => {
+        capturedBody = JSON.parse(init?.body as string);
+        return new Response(
+          JSON.stringify({
+            data: { issue_id: 101, title: 'Bug report', state: 'open' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const connector = new ComposioConnector('github', 'GitHub', 'developer', {
+        apiKey: 'comp_test_key_123',
+        fetchFn: mockFetch,
+      });
+
+      const registry = new ConnectorRegistry();
+      registry.registerActionConnector(connector);
+
+      const conn = registry.createConnection(context, {
+        connectorSlug: 'github',
+        externalAccountId: 'ext_acc_provider_999',
+      });
+
+      const res = await registry.executeAction({
+        context,
+        connectionId: conn.id,
+        toolName: 'get_issue',
+        parameters: { owner: 'SH20RAJ', repo: 'debo', issue_number: 101 },
+      });
+
+      expect(res.success).toBe(true);
+      expect(capturedBody.action).toBe('get_issue');
+      expect(capturedBody.connectedAccountId).toBe('ext_acc_provider_999');
     });
 
     it('dispatches real HTTP requests to Composio API when apiKey is provided', async () => {

@@ -14,6 +14,7 @@ export interface ConnectorToolDefinition {
 export interface ExecuteActionParams {
   context: TenantContext;
   connectionId: string;
+  externalAccountId?: string;
   toolName: string;
   parameters: Record<string, unknown>;
   approvalId?: string; // Required if tool riskTier >= 2

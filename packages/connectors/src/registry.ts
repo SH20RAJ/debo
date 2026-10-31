@@ -1,4 +1,4 @@
-import { TenantMismatchError, UnauthorizedError } from '@debo/types';
+import { generateUlid, TenantMismatchError, UnauthorizedError } from '@debo/types';
 import type { TenantContext } from '@debo/types';
 import { ActionConnector, ConnectionRecord, ExecuteActionResult, SyncConnector } from './types';
 
@@ -31,11 +31,11 @@ export class ConnectorRegistry {
       scopesGranted?: string[];
     },
   ): ConnectionRecord {
-    if (!context.workspaceId) {
-      throw new UnauthorizedError('workspaceId required to create a connection');
+    if (!context.workspaceId || !context.userId) {
+      throw new UnauthorizedError('workspaceId and userId required to create a connection');
     }
 
-    const id = `con_${crypto.randomUUID().replace(/-/g, '')}`;
+    const id = generateUlid('con_');
     const record: ConnectionRecord = {
       id,
       workspaceId: context.workspaceId,
@@ -61,6 +61,11 @@ export class ConnectorRegistry {
     // Strict tenant isolation check
     if (conn.workspaceId !== context.workspaceId) {
       throw new TenantMismatchError(conn.workspaceId, context.workspaceId);
+    }
+
+    // Strict user isolation check within workspace
+    if (!context.userId || (conn.userId && conn.userId !== context.userId)) {
+      throw new UnauthorizedError('Cross-user connection access is not permitted in the same workspace');
     }
 
     return conn;
@@ -99,6 +104,7 @@ export class ConnectorRegistry {
     return await connector.executeAction({
       context: params.context,
       connectionId: params.connectionId,
+      externalAccountId: conn.externalAccountId,
       toolName: params.toolName,
       parameters: params.parameters,
       approvalId: params.approvalId,
