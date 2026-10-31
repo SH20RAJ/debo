@@ -38,14 +38,29 @@ describe('ULID Entity Identifier Generator', () => {
     expect(isValidPrefixedUlid('invalid', 'wsp_')).toBe(false);
     expect(isValidPrefixedUlid('', 'wsp_')).toBe(false);
     expect(isValidPrefixedUlid('wsp_01HZX8N6', 'wsp_')).toBe(false); // too short
+
+    // Reject 48-bit timestamp overflow (first character above 7)
+    expect(isValidPrefixedUlid('wsp_80000000000000000000000000', 'wsp_')).toBe(false);
+    expect(isValidPrefixedUlid('wsp_90000000000000000000000000', 'wsp_')).toBe(false);
+    expect(isValidPrefixedUlid('wsp_A0000000000000000000000000', 'wsp_')).toBe(false);
+    expect(isValidPrefixedUlid('wsp_Z0000000000000000000000000', 'wsp_')).toBe(false);
   });
 
-  it('ensures collision resistance and monotonicity over 1,000 rapid iterations', () => {
+  it('ensures collision resistance and timestamp monotonicity over 1,000 rapid iterations', async () => {
     const ids = new Set<string>();
+    let prevTimestampPrefix = '';
     for (let i = 0; i < 1000; i++) {
       const id = generateUlid('wsp_');
       expect(ids.has(id)).toBe(false);
       ids.add(id);
+
+      // Extract 10-char timestamp portion
+      const currentTimestampPrefix = id.slice(4, 14);
+      if (prevTimestampPrefix) {
+        // Monotonicity: timestamp component must be non-decreasing
+        expect(currentTimestampPrefix >= prevTimestampPrefix).toBe(true);
+      }
+      prevTimestampPrefix = currentTimestampPrefix;
     }
     expect(ids.size).toBe(1000);
   });

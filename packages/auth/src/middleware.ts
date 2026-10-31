@@ -47,20 +47,26 @@ export class DeboAuthMiddleware {
         if (token.startsWith('debo_live_') || token.startsWith('debo_oat_')) {
           throw new UnauthorizedError('Session authentication required');
         }
-        if (token) {
-          sessionToken = token;
-        }
       }
-      // If authHeader is not a Bearer session token, fall through to cookieHeader
     }
 
-    if (!sessionToken && cookieHeader) {
+    if (cookieHeader) {
       const match = cookieHeader.match(/(?:^|;\s*)(?:(?:__Secure-|__Host-))?better-auth\.session_token=([^;]+)/);
       if (match?.[1]) {
         try {
           sessionToken = decodeURIComponent(match[1]);
         } catch {
           throw new UnauthorizedError('Authentication required: invalid session cookie');
+        }
+      }
+    }
+
+    if (!sessionToken && authHeader) {
+      const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+      if (bearerMatch) {
+        const token = bearerMatch[1]!.trim();
+        if (token && !token.startsWith('debo_live_') && !token.startsWith('debo_oat_')) {
+          sessionToken = token;
         }
       }
     }

@@ -807,6 +807,21 @@ describe('@debo/auth engine', () => {
       });
     });
 
+    it('falls back to session cookie when unsupported non-family Bearer token is provided', async () => {
+      const fixture = createSessionFixture([], null);
+      const request = new Request('http://localhost/api/test', {
+        headers: {
+          authorization: 'Bearer unsupported-external-token',
+          cookie: 'better-auth.session_token=session-token',
+        },
+      });
+
+      await expect(fixture.middleware.resolveSessionIdentity(request)).resolves.toMatchObject({
+        sessionId: 'ses_mw',
+        userId: 'usr_session',
+      });
+    });
+
     it('auto-selects and caches the only membership when active workspace is missing', async () => {
       const fixture = createSessionFixture([
         { workspaceId: 'wsp_personal', userId: 'usr_session', role: 'owner' },

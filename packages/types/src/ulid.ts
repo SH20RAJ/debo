@@ -46,6 +46,8 @@ export function isValidPrefixedUlid(id: string, expectedPrefix?: string): boolea
     }
   }
   if (raw.length !== 26) return false;
+  // In Crockford Base32, a 48-bit UNIX timestamp fits in 10 characters where the highest character can only be 0-7 (no timestamp overflow).
+  if (!'01234567'.includes(raw[0]!)) return false;
   for (let i = 0; i < raw.length; i++) {
     if (!ULID_ALPHABET.includes(raw[i]!)) return false;
   }
