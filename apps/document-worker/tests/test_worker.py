@@ -5,7 +5,9 @@ Tests layout parsing, bounding box extraction, security guards, and HTTP contrac
 
 import asyncio
 import base64
+import sys
 from io import BytesIO
+from types import ModuleType, SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -219,3 +221,54 @@ def test_invalid_file_format_guard():
     binary_garbage = b"\x00\xff\xfe\x00\x01\x02\x03\x04" * 10
     with pytest.raises(SecurityValidationError, match="Invalid file format"):
         parser.validate_file_safety(binary_garbage)
+
+def test_docling_conversion_receives_explicit_resource_limits(monkeypatch):
+    """Pass the worker's page and byte ceilings into Docling before conversion."""
+    calls = {}
+
+    class FakeDocument:
+        pages = {1: object()}
+
+        def export_to_markdown(self):
+            return "bounded document"
+
+        def iterate_items(self):
+            return iter(())
+
+    class FakeDocumentStream:
+        def __init__(self, name, stream):
+            self.name = name
+            self.stream = stream
+
+    class FakeDocumentConverter:
+        def convert(self, source, *, max_num_pages, max_file_size):
+            calls["max_num_pages"] = max_num_pages
+            calls["max_file_size"] = max_file_size
+            return SimpleNamespace(document=FakeDocument())
+
+    docling_package = ModuleType("docling")
+    docling_package.__path__ = []
+    converter_module = ModuleType("docling.document_converter")
+    converter_module.DocumentConverter = FakeDocumentConverter
+    datamodel_package = ModuleType("docling.datamodel")
+    datamodel_package.__path__ = []
+    base_models_module = ModuleType("docling.datamodel.base_models")
+    base_models_module.DocumentStream = FakeDocumentStream
+
+    docling_package.document_converter = converter_module
+    docling_package.datamodel = datamodel_package
+    datamodel_package.base_models = base_models_module
+    monkeypatch.setitem(sys.modules, "docling", docling_package)
+    monkeypatch.setitem(sys.modules, "docling.document_converter", converter_module)
+    monkeypatch.setitem(sys.modules, "docling.datamodel", datamodel_package)
+    monkeypatch.setitem(sys.modules, "docling.datamodel.base_models", base_models_module)
+
+    result = DocumentParser()._parse_with_docling(b"%PDF-1.4\\n", "bounded.pdf")
+
+    assert result is not None
+    assert result.page_count == 1
+    assert calls == {
+        "max_num_pages": DocumentParser.MAX_PAGES,
+        "max_file_size": DocumentParser.MAX_FILE_SIZE_BYTES,
+    }
+

@@ -1,3 +1,15 @@
+## Latest audit run — Docling conversion resource limits (2026-11-01)
+
+- **Live main inspected first:** `refs/heads/main` was `da837fe123f1afb0c53927d5ad6502b058d0a7ad`; the four commits after the prior source baseline were reviewed and no parser change had landed.
+- **P2 fix implemented:** `DocumentParser._parse_with_docling()` now passes `max_num_pages=self.MAX_PAGES` and `max_file_size=self.MAX_FILE_SIZE_BYTES` to Docling's `DocumentConverter.convert()`. The declared Docling minimum `2.140.0` exposes both parameters; the upstream v2.140.0 source signature and documentation were checked. This closes the successful-Docling-path gap where the 500-page ceiling was not forwarded to the converter.
+- **Regression coverage authored:** a focused test injects a fake Docling module and asserts both limits are passed before conversion. This test is authored but was not run in the local environment. Existing pypdf/regex page checks remain in place.
+- **Normative contract aligned:** the document-worker contract now requires the 500-page and 50 MiB limits to be passed into Docling conversion. The product checklist moves from 20 implemented-unverified to **21 [x], 0 [v], 109 [ ], 0 [!], 0 [~] = 130**. No item is marked verified.
+- **Unresolved document-worker issues:** heuristic pypdf/regex extraction and synthetic bounding boxes remain unsuitable as verified production provenance; `/jobs/parse` remains HTTP 503 pending the SSRF-safe R2 download and durable artifact pipeline. Python dependency/image reproducibility remains open.
+- **Runtime limitations:** Bun and Docker are unavailable; no local repository checkout or workspace dependencies exist. Docling is not installed in the local Python environment. The focused test, full Python suite, Bun install, TypeScript tests, typecheck, lint and build were not run locally. Exact-SHA CI is pending after this push.
+- **Whole-project blockers remain:** P0 migration 0005/0006 conflict; session/MCP/OAuth exact-one membership gaps; raw Better Auth session-token lookup; API-key quota race; non-atomic invitation/signup; OAuth consent-generation binding; durable connectors; complete approval/executor/idempotency path; native durable tenant-bound LangGraph saver; model-backed reasoning and citation evaluations; complete multi-store privacy export/erasure; production Trigger.dev integration.
+- **Library inventory:** 17 Bun workspace records, 612 resolved lockfile packages, 43 unique direct runtime names (13 internal `@debo/*`, 30 external), 10 unique direct development names and 8 Python requirements. Major libraries are declared/imported but not all end-to-end integrated, tests-executed or production-verified. Planned-but-absent: official MCP SDK v2 (accepted ADR-0007), OpenUI Lang (proposed ADR-0018), CopilotKit, assistant-ui, official Composio/Nango/Supermemory SDKs, direct Sentry, direct Playwright/Stagehand and unified `@debo/ai`. Custom MCP JSON-RPC, Neon snapshot checkpointer, process-local Trigger cache, in-memory ConnectorRegistry, custom provider adapters, sync simulation and heuristic document parser are not complete production integrations. **Have all listed libraries been completely utilized? No.**
+- **Estimates:** whole-project implementation completion **14–15%** (21 of 130 product requirements implemented-unverified; 16.2% raw checklist ratio discounted for partial integrations and unverified behavior); production readiness **0–0.01%** (zero verified checklist items, unresolved P0 migration and no successful exact-main CI/deployment evidence). Estimates, not measured metrics.
+
 ## 2026-10-31 — Audit round 15: connector ownership and provider identity hardening
 
 - Reviewed live main/source commit `e9f3826ae5899f883d95478e64f077fef10567ec` (parent `5f799e3a66f3da192015fabdc125162aa87c982b`).
@@ -392,6 +404,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Validate TS/Python worker contracts at runtime and authenticate internal worker calls.
 - [ ] Defend against private/link-local/loopback IPv4/IPv6, unsafe schemes, DNS rebinding and redirect-based SSRF.
 - [ ] Preserve PDF page/bounding-box, audio timecode, text offsets, email/message IDs and canonical web URL/segment provenance.
+- [x] Pass `MAX_PAGES` and `MAX_FILE_SIZE_BYTES` to Docling's `DocumentConverter.convert` call so over-limit documents are rejected before expensive conversion; a focused forwarding regression test is authored (NOT RUN locally; CI pending).
 - [ ] Test malformed/large documents, OCR errors, timeouts, worker crashes, missing objects and partial processing.
 - [ ] Verify raw-source retention/cleanup when ingestion or account deletion fails.
 

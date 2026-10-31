@@ -95,10 +95,11 @@ This document defines the serialization format, HTTP job contract, and data exch
 
 1. **Internal authentication**: DEBO_INTERNAL_AUTH_SECRET MUST be provided at runtime, contain at least 32 UTF-8 bytes, and MUST NOT have a code/default fallback. Credential comparison MUST be constant-time. Missing/weak configuration makes /ready and protected endpoints return HTTP 503.
 2. **Upload bounds**: /process-file MUST reject uploads larger than 50 MiB before reading the full file into application memory. Inline JSON content MUST be bounded to 8 MiB of characters and MUST use valid base64 by default or contentEncoding: "text" for literal UTF-8 text. Missing content MUST be rejected.
-3. **No synthetic completion**: a job MUST NOT report COMPLETED or emit artifact URLs unless the raw source was actually downloaded and the derived artifacts were durably written to R2.
-4. **Job Timeout**: 300 seconds maximum per document. Documents exceeding 300s are aborted and marked `PROCESSING_TIMEOUT`.
-5. **Memory Bounds**: Worker container is capped at 4096MB RAM. If memory exceeds 90%, the worker gracefully rejects new jobs until current jobs complete.
-6. **Network Isolation**: The Python worker has zero public ingress. It communicates strictly over the private Docker bridge network (`debo-internal`) with `debo-worker`.
+3. **PDF conversion bounds**: the Docling path MUST pass `max_num_pages=500` and `max_file_size=50 MiB` to `DocumentConverter.convert` so Docling rejects over-limit documents before page processing. The pypdf and regex fallback paths MUST retain independent page-count checks; an over-limit document MUST NOT be returned as `COMPLETED`. Inline JSON content MUST be bounded to 8 MiB of characters and MUST use valid base64 by default or contentEncoding: "text" for literal UTF-8 text. Missing content MUST be rejected.
+4. **No synthetic completion**: a job MUST NOT report COMPLETED or emit artifact URLs unless the raw source was actually downloaded and the derived artifacts were durably written to R2.
+5. **Job Timeout**: 300 seconds maximum per document. Documents exceeding 300s are aborted and marked `PROCESSING_TIMEOUT`.
+6. **Memory Bounds**: Worker container is capped at 4096MB RAM. If memory exceeds 90%, the worker gracefully rejects new jobs until current jobs complete.
+7. **Network Isolation**: The Python worker has zero public ingress. It communicates strictly over the private Docker bridge network (`debo-internal`) with `debo-worker`.
 
 ## Current implementation limitation — 2026-10-25
 

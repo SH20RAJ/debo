@@ -151,7 +151,11 @@ class DocumentParser:
 
             stream = DocumentStream(name=file_name, stream=io.BytesIO(pdf_bytes))
             converter = DocumentConverter()
-            result = converter.convert(stream)
+            result = converter.convert(
+                stream,
+                max_num_pages=self.MAX_PAGES,
+                max_file_size=self.MAX_FILE_SIZE_BYTES,
+            )
             doc = result.document
 
             markdown = doc.export_to_markdown()
