@@ -1,3 +1,11 @@
+## 2026-10-31 — Checklist count correction
+
+- A post-write reparse excluded the five status-vocabulary legend rows. The actual checklist has **16 `[x]` implemented-unverified, 0 `[v]` verified, 112 `[ ]` open, 0 `[!]` blocked, and 0 `[~]` superseded = 128 status entries**.
+- The immediately preceding audit note's `17 / 132` count mistakenly included the five legend rows; that count was incorrect and is superseded here. The implementation estimate remains **12–14%** (16/128 status entries, with partial items weighted conservatively); production readiness remains **0–0.1%** (0/128 verified).
+- No source code or verification status changed.
+
+---
+
 ## 2026-10-31 audit correction — Python reproducibility and OAuth state
 
 - Audited main base: `853cbe4141c103c8df75daf7079a777b54a5920f`. The current application source baseline is `e6c7ba3`; no application code changed in this documentation round.
