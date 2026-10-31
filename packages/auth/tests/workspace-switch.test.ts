@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
+import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { userSessions, workspaceMembers } from '@debo/db';
+import type { DeboDatabase } from '@debo/db';
 import { ConflictError, ForbiddenError, UnauthorizedError } from '@debo/types';
 import { DeboWorkspaceService } from '../src/workspace';
 
@@ -10,7 +12,7 @@ interface FixtureOptions {
 }
 
 function createFixture(options: FixtureOptions) {
-  let updatePredicate: unknown;
+  let updatePredicate: SQL<unknown> | undefined;
   let updateValues: Record<string, unknown> | undefined;
   let updateCalled = false;
 
@@ -27,7 +29,7 @@ function createFixture(options: FixtureOptions) {
     }),
     update: (table: unknown) => ({
       set: (values: Record<string, unknown>) => ({
-        where: (predicate: unknown) => ({
+        where: (predicate: SQL<unknown>) => ({
           returning: async () => {
             if (table !== userSessions) throw new Error('Unexpected table update');
             updateCalled = true;
@@ -41,7 +43,7 @@ function createFixture(options: FixtureOptions) {
   };
 
   return {
-    service: new DeboWorkspaceService(db),
+    service: new DeboWorkspaceService(db as unknown as DeboDatabase),
     get updateCalled() { return updateCalled; },
     get updatePredicate() { return updatePredicate; },
     get updateValues() { return updateValues; },
@@ -49,7 +51,9 @@ function createFixture(options: FixtureOptions) {
 }
 
 describe('DeboWorkspaceService.switchActiveWorkspace', () => {
-  it('rechecks an unexpired session and exactly one current membership in the final UPDATE', async () => {
+  it(
+    'rechecks an unexpired session and exactly one current membership in the final UPDATE',
+    async () => {
     const fixture = createFixture({
       members: [{ role: 'member' }],
       updatedRows: [{ id: 'ses_current' }],
@@ -67,9 +71,9 @@ describe('DeboWorkspaceService.switchActiveWorkspace', () => {
     expect(fixture.updateValues?.activeWorkspaceId).toBe('wsp_target');
     expect(fixture.updateValues?.updatedAt).toBeInstanceOf(Date);
 
-    const rendered = new PgDialect().sqlToQuery(fixture.updatePredicate as any);
+    const rendered = new PgDialect().sqlToQuery(fixture.updatePredicate!);
     const normalizedSql = rendered.sql.toLowerCase();
-    expect(normalizedSql).toContain('"user_sessions"."expires_at" >');
+    expect(normalizedSql).toContain('"user_sessions"."expires_at" > now()');
     expect(normalizedSql).toContain('select count(*)');
     expect(normalizedSql).toContain('"workspace_members"');
     expect(normalizedSql).toContain('= 1');
@@ -77,7 +81,9 @@ describe('DeboWorkspaceService.switchActiveWorkspace', () => {
     expect(rendered.params).toContain('usr_current');
   });
 
-  it('fails closed when the session or membership disappears before the UPDATE returns a row', async () => {
+  it(
+    'fails closed when the session or membership disappears before the UPDATE returns a row',
+    async () => {
     const fixture = createFixture({
       members: [{ role: 'member' }],
       updatedRows: [],

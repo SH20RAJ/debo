@@ -6,7 +6,7 @@ import {
   generateUlid,
 } from '@debo/types';
 import type { TenantContext, TenantRole, Workspace, WorkspaceMember } from '@debo/types';
-import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { userSessions, users, workspaceMembers, workspaces } from '@debo/db';
 import { assertPlanLimit, isPlanType, type PlanType } from './plans';
@@ -132,7 +132,9 @@ export class DeboWorkspaceService {
       !targetWorkspaceId?.trim() ||
       targetWorkspaceId !== targetWorkspaceId.trim()
     ) {
-      throw new UnauthorizedError('Canonical sessionId, userId, and targetWorkspaceId are required');
+      throw new UnauthorizedError(
+        'Canonical sessionId, userId, and targetWorkspaceId are required',
+      );
     }
 
     // Resolve the response role only when the target membership is unambiguous.
@@ -155,7 +157,9 @@ export class DeboWorkspaceService {
       );
     }
     if (members.length > 1) {
-      throw new ConflictError('Workspace membership is ambiguous; duplicate membership rows must be reconciled.');
+      throw new ConflictError(
+        'Workspace membership is ambiguous; duplicate membership rows must be reconciled.',
+      );
     }
 
     const now = new Date();
@@ -171,7 +175,7 @@ export class DeboWorkspaceService {
         and(
           eq(userSessions.id, sessionId),
           eq(userSessions.userId, userId),
-          gt(userSessions.expiresAt, now),
+          sql`${userSessions.expiresAt} > now()`,
           sql`(
             SELECT count(*)
             FROM ${workspaceMembers}
