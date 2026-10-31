@@ -73,8 +73,8 @@ export async function GET(request: Request) {
       redirectUri.length > MAX_REDIRECT_URI_LENGTH || scopeText.length > MAX_SCOPE_TEXT_LENGTH) {
     return badRequest('invalid_request', 400, 'Required authorization parameters are missing or too long');
   }
-  if (state.length > MAX_STATE_LENGTH || (nonce && nonce.length > MAX_NONCE_LENGTH)) {
-    return badRequest('invalid_request', 400, 'state or nonce is too long');
+  if (!state || state.length > MAX_STATE_LENGTH || (nonce && nonce.length > MAX_NONCE_LENGTH)) {
+    return badRequest('invalid_request', 400, 'state is required and state or nonce must not exceed length limits');
   }
 
   const clientService = getOAuthClientService();
@@ -97,7 +97,7 @@ export async function GET(request: Request) {
   if (responseType !== 'code') {
     const target = new URL(redirectUri);
     target.searchParams.set('error', 'unsupported_response_type');
-    if (state) target.searchParams.set('state', state);
+    target.searchParams.set('state', state);
     return redirectNoStore(target);
   }
 
@@ -135,7 +135,7 @@ export async function GET(request: Request) {
       });
       const target = new URL(redirectUri);
       target.searchParams.set('code', code);
-      if (state) target.searchParams.set('state', state);
+      target.searchParams.set('state', state);
       return redirectNoStore(target);
     }
   } catch {
@@ -196,8 +196,8 @@ export async function POST(request: Request) {
   if (action !== 'approve' && action !== 'deny') {
     return badRequest('invalid_request', 400, 'Invalid consent action');
   }
-  if (state.length > MAX_STATE_LENGTH || (nonce && nonce.length > MAX_NONCE_LENGTH)) {
-    return badRequest('invalid_request', 400, 'state or nonce is too long');
+  if (!state || state.length > MAX_STATE_LENGTH || (nonce && nonce.length > MAX_NONCE_LENGTH)) {
+    return badRequest('invalid_request', 400, 'state is required and state or nonce must not exceed length limits');
   }
   if (!validPkce(codeChallenge, codeChallengeMethod)) {
     return badRequest('invalid_request', 400, 'PKCE S256 code_challenge is required');
@@ -228,7 +228,7 @@ export async function POST(request: Request) {
   const target = new URL(redirectUri);
   if (action === 'deny') {
     target.searchParams.set('error', 'access_denied');
-    if (state) target.searchParams.set('state', state);
+    target.searchParams.set('state', state);
     return NextResponse.json({ redirectUrl: target.toString() }, { headers: PRIVATE_HEADERS });
   }
 
@@ -245,7 +245,7 @@ export async function POST(request: Request) {
       nonce,
     });
     target.searchParams.set('code', code);
-    if (state) target.searchParams.set('state', state);
+    target.searchParams.set('state', state);
     return NextResponse.json({ redirectUrl: target.toString() }, { headers: PRIVATE_HEADERS });
   } catch {
     return badRequest('server_error', 503, 'OAuth consent could not be saved');

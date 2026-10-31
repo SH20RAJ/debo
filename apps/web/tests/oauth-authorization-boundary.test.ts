@@ -46,8 +46,8 @@ afterAll(() => {
 
 const { GET, POST } = await import('../src/app/api/auth/oauth2/authorize/route');
 
-function authorizationUrl(extra = ''): string {
-  const query = new URLSearchParams({
+function authorizationUrl(extra = '', overrides: Record<string, string | undefined> = {}): string {
+  const params: Record<string, string> = {
     client_id: 'client_test',
     redirect_uri: 'https://client.example/callback',
     response_type: 'code',
@@ -55,8 +55,15 @@ function authorizationUrl(extra = ''): string {
     state: 'state-test',
     code_challenge: 'A'.repeat(43),
     code_challenge_method: 'S256',
-  });
-  return 'https://web.debo.life/api/auth/oauth2/authorize?' + query.toString() + extra;
+  };
+  for (const [key, val] of Object.entries(overrides)) {
+    if (val === undefined) {
+      delete params[key];
+    } else {
+      params[key] = val;
+    }
+  }
+  return 'https://web.debo.life/api/auth/oauth2/authorize?' + new URLSearchParams(params).toString() + extra;
 }
 
 function postRequest(body: BodyInit, headers: Record<string, string> = {}): Request {
@@ -72,8 +79,8 @@ function postRequest(body: BodyInit, headers: Record<string, string> = {}): Requ
   });
 }
 
-function validConsentBody() {
-  return JSON.stringify({
+function validConsentBody(overrides: Record<string, unknown> = {}) {
+  const data = {
     clientId: 'client_test',
     redirectUri: 'https://client.example/callback',
     scope: 'openid',
@@ -81,7 +88,14 @@ function validConsentBody() {
     codeChallenge: 'A'.repeat(43),
     codeChallengeMethod: 'S256',
     action: 'approve',
-  });
+    ...overrides,
+  };
+  for (const [key, val] of Object.entries(overrides)) {
+    if (val === undefined) {
+      delete (data as Record<string, unknown>)[key];
+    }
+  }
+  return JSON.stringify(data);
 }
 
 function reset() {
@@ -167,5 +181,91 @@ describe('OAuth authorization browser boundary', () => {
     expect(response.status).toBe(307);
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(new URL(response.headers.get('location')!).searchParams.get('code')).toBe('debo_oac_test-code');
+  });
+
+  it('rejects authorization GET when state parameter is missing or empty', async () => {
+    reset();
+    const missingStateRes = await GET(new Request(authorizationUrl('', { state: undefined }), {
+      headers: { cookie: 'better-auth.session_token=session-value' },
+    }));
+    expect(missingStateRes.status).toBe(400);
+    expect(missingStateRes.headers.get('cache-control')).toBe('no-store');
+    const missingJson = await missingStateRes.json();
+    expect(missingJson.error).toBe('invalid_request');
+
+    const emptyStateRes = await GET(new Request(authorizationUrl('', { state: '' }), {
+      headers: { cookie: 'better-auth.session_token=session-value' },
+    }));
+    expect(emptyStateRes.status).toBe(400);
+    expect(emptyStateRes.headers.get('cache-control')).toBe('no-store');
+    const emptyJson = await emptyStateRes.json();
+    expect(emptyJson.error).toBe('invalid_request');
+  });
+
+  it('rejects authorization GET with duplicate state parameter', async () => {
+    reset();
+    const response = await GET(new Request(authorizationUrl('&state=second-state'), {
+      headers: { cookie: 'better-auth.session_token=session-value' },
+    }));
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const json = await response.json();
+    expect(json.error).toBe('invalid_request');
+    expect(json.error_description).toContain('Duplicate authorization parameters');
+  });
+
+  it('rejects consent POST when state is missing or empty', async () => {
+    reset();
+    const missingRes = await POST(postRequest(validConsentBody({ state: undefined })));
+    expect(missingRes.status).toBe(400);
+    expect(missingRes.headers.get('cache-control')).toBe('no-store');
+    const missingJson = await missingRes.json();
+    expect(missingJson.error).toBe('invalid_request');
+
+    const emptyRes = await POST(postRequest(validConsentBody({ state: '' })));
+    expect(emptyRes.status).toBe(400);
+    expect(emptyRes.headers.get('cache-control')).toBe('no-store');
+    const emptyJson = await emptyRes.json();
+    expect(emptyJson.error).toBe('invalid_request');
+  });
+
+  it('preserves exact state parameter on pre-consented GET redirect', async () => {
+    reset();
+    counters.hasConsent = true;
+    const testState = 'opaque-client-state_xyz123';
+    const response = await GET(new Request(authorizationUrl('', { state: testState }), {
+      headers: { cookie: 'better-auth.session_token=session-value' },
+    }));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const redirectUrl = new URL(response.headers.get('location')!);
+    expect(redirectUrl.searchParams.get('state')).toBe(testState);
+    expect(redirectUrl.searchParams.get('code')).toBe('debo_oac_test-code');
+  });
+
+  it('preserves exact state parameter on consent POST approve redirect', async () => {
+    reset();
+    const testState = 'custom-approve-state_abc456';
+    const response = await POST(postRequest(validConsentBody({ state: testState })));
+    expect(response.status).toBe(200);
+    expect(counters.grantedConsents).toBe(1);
+    expect(counters.createdCodes).toBe(1);
+    const json = await response.json();
+    const redirectUrl = new URL(json.redirectUrl);
+    expect(redirectUrl.searchParams.get('state')).toBe(testState);
+    expect(redirectUrl.searchParams.get('code')).toBe('debo_oac_test-code');
+  });
+
+  it('preserves exact state parameter on consent POST deny redirect', async () => {
+    reset();
+    const testState = 'custom-deny-state_def789';
+    const response = await POST(postRequest(validConsentBody({ action: 'deny', state: testState })));
+    expect(response.status).toBe(200);
+    expect(counters.grantedConsents).toBe(0);
+    expect(counters.createdCodes).toBe(0);
+    const json = await response.json();
+    const redirectUrl = new URL(json.redirectUrl);
+    expect(redirectUrl.searchParams.get('state')).toBe(testState);
+    expect(redirectUrl.searchParams.get('error')).toBe('access_denied');
   });
 });

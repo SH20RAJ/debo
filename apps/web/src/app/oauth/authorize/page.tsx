@@ -103,13 +103,13 @@ function ConsentScreenContent() {
     }
   };
 
-  if (!clientId || !redirectUri) {
+  if (!clientId || !redirectUri || !state) {
     return (
       <div className="bg-white p-8 rounded-xl shadow-sm border border-[#e8e8e6] text-center max-w-md mx-auto">
         <AlertTriangle className="w-10 h-10 text-amber-600 mx-auto mb-4" />
         <h2 className="text-lg font-semibold text-[#181816]">Invalid Authorization Request</h2>
         <p className="text-sm text-[#5c5c57] mt-2">
-          Missing required OAuth 2.0 parameters (<code>client_id</code> or <code>redirect_uri</code>).
+          Missing required OAuth 2.0 parameters (<code>client_id</code>, <code>redirect_uri</code>, or <code>state</code>).
         </p>
         <Link
           href="/"
