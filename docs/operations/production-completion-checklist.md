@@ -1,3 +1,13 @@
+## 2026-10-31 — Audit round 13: OAuth entity-ID contract recheck
+
+- Reviewed live main `4d80df48738ff58d1d46696a392e7743cd1f8270`; current application-source baseline remains `39f08c0`. The two commits since that source baseline changed documentation only.
+- New P2 contract finding: OAuth client, authorization-code, consent and token row primary keys use a prefix plus 32 hex characters from `generateRandomToken('', 16)`; `docs/specs/data-spec.md` requires prefixed 26-character ULIDs. Reconcile the normative ID rule with ADR-0019 and existing-row migration compatibility before changing IDs. Do not change raw bearer credential generation as part of this ID migration.
+- Revalidated the open refresh-token consent-generation race and the separate consume/issue failure boundary. No PostgreSQL reproduction or code fix.
+- Checklist count remains **17 [x], 0 [v], 107 [ ], 0 [!], 0 [~] = 124**; the existing ID-prefix/schema reconciliation item now calls out the OAuth rows. No requirement promoted to verified.
+- Estimates: implementation **12.5–13.5%**; production readiness **0–0.05%**. Library utilization: **No**. All repository runtime gates **NOT RUN**.
+
+---
+
 ## 2026-10-31 — Audit round 12: OAuth consent-generation race and checklist accounting correction
 
 - Reviewed live main 5a59b1a06944a46fc5163e3a9a0c150efc7b5668; the only commit since application source 39f08c0 is documentation-only.
@@ -404,7 +414,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Enforce plan quotas in authenticated APIs/transactions, not only in UI.
 - [ ] Test workspace/member/API-key limits, per-plan connector gates, rate limits and concurrent quota races.
 - [ ] Audit workspace tables for tenant foreign keys, indexes, timestamps, uniqueness and cascade behavior.
-- [ ] Reconcile ID prefix/schema conventions with data spec or document accepted exceptions.
+- [ ] Reconcile ID prefix/schema conventions with data spec or document accepted exceptions; OAuth client/code/consent/token row IDs currently use prefix + 32 hex characters instead of the required prefixed 26-character ULID (source review 2026-10-31; no code/migration change).
 - [ ] Verify repeatable migrations against clean PostgreSQL and a safe upgrade/rollback strategy.
 
 ## P2 — Observability, recovery and assurance
