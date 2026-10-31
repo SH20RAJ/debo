@@ -1,3 +1,12 @@
+## 2026-10-31 — Audit round 12: OAuth consent-generation race and checklist accounting correction
+
+- Reviewed live main 5a59b1a06944a46fc5163e3a9a0c150efc7b5668; the only commit since application source 39f08c0 is documentation-only.
+- Source review found a refresh-generation race: refreshTokens() checks the old consent ID before consuming the refresh token, but the conditional consume does not match that ID and issueTokens() re-resolves the current consent by tuple. A revoke/regrant between consume and replacement issuance can therefore let an in-flight old refresh token mint tokens under a new consent row. This violates the normative no-reactivation rule. Source-level only; not reproduced against PostgreSQL.
+- Added two open requirements: bind authorization codes to their issuing consent generation, and bind refresh consumption/replacement issuance to the exact original consent ID with an adversarial PostgreSQL race test.
+- Corrected checklist accounting: product task region was 17 [x], 0 [v], 105 [ ], 0 [!], 0 [~] = 122. The earlier 131 included nine per-run protocol checkboxes. With two new open OAuth requirements the actual product count is 17 [x], 0 [v], 107 [ ], 0 [!], 0 [~] = 124.
+- Implementation estimate 13–14%; production readiness 0–0.05%. Library utilization: No. All repository runtime gates remain NOT RUN; see PROJECT_STATUS.md and the operational audit.
+
+---
 ## 2026-10-31 — Audit round 11: OAuth state implemented-unverified; connector gaps added
 
 - Reviewed live main `39f08c001d3baeadc5b6c38abb6d671527481cc9`. OAuth state enforcement is now present in GET/POST authorize and the consent page; six focused regression cases were authored but not executed. The requirement is `[x]`, never `[v]`, until CI/runtime evidence exists.
@@ -275,6 +284,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 
 ## P0 — Authentication, authorization and tenant isolation
 - [x] Require non-empty OAuth state at GET/POST authorization and consent boundaries; preserve the exact value through login/consent and success/error redirects; missing/empty, duplicate-query and exact-round-trip regression cases are authored at main commit `39f08c001d3baeadc5b6c38abb6d671527481cc9` (tests NOT RUN; not verified).
+- [ ] Bind each authorization-code record to the exact consent generation that authorized it; reject exchange after that generation is revoked/replaced even when the same scopes are later re-granted; test revoke/regrant before code exchange.
+- [ ] Bind refresh-token consumption and replacement issuance to the exact original consent ID; a revoke/regrant interleaving after old-token consumption MUST NOT mint replacement tokens under a newer consent generation; test the race against PostgreSQL.
 - [x] Bound developer OAuth client registration parsing and response caching; enforce field limits and keep `secretHash` out of client responses (source and tests authored; runtime verification remains open).
 
 - [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.
