@@ -1,3 +1,13 @@
+## 2026-10-31 — Audit round 15: connector ownership and provider identity hardening
+
+- Reviewed live main/source commit `e9f3826ae5899f883d95478e64f077fef10567ec` (parent `5f799e3a66f3da192015fabdc125162aa87c982b`).
+- Fixed mutable ConnectionRecord aliases, exact user-owner comparison, canonical provider-ID validation and Composio's internal-ID fallback. Added regression cases; tests are authored but NOT RUN because Bun/local checkout/workspace dependencies are unavailable.
+- Marked the in-memory exact-owner guard and provider-ID mapping as implemented-unverified; durable Neon Connection persistence, restart/multi-instance behavior and provider sync remain open.
+- Corrected the product-region baseline: **17 [x], 0 [v], 111 [ ], 0 [!], 0 [~] = 128** before this patch; now **19 [x], 0 [v], 109 [ ], 0 [!], 0 [~] = 128**. No item is verified.
+- Estimates: implementation **13–14%**; production readiness **0–0.02%**. Library utilization: **No**.
+
+---
+
 ## 2026-10-31 — Audit round 14: workspace membership and workflow identity
 
 - Reviewed live main 43f26c6199d7442291d0c0b6dd82b3b49d0c5c97; application-source baseline remains 39f08c001d3baeadc5b6c38abb6d671527481cc9. Three commits after it are documentation-only.
@@ -394,9 +404,9 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Enforce idempotency keys and causal ordering; test replay/duplicate delivery.
 - [ ] Add bounded retry/backoff, dead-letter visibility, cancellation, compensation, operator repair and alerting.
 - [ ] Keep third-party OAuth tokens in approved vaults/encrypted storage, never plaintext product tables.
-- [ ] Enforce exact `(workspaceId, userId)` connection ownership and `CONNECTED` status on every provider call; add same-workspace/different-user IDOR tests (current registry checks workspace only).
+- [x] Enforce exact `(workspaceId, userId)` ownership and `CONNECTED` status in the in-memory registry; return detached connection snapshots so callers cannot mutate canonical owner/provider identity; same-workspace cross-user and mutation regression cases are authored in `${sourceSha}` (tests NOT RUN; durable Neon persistence remains open).
 - [ ] Persist canonical Connection records in Neon with durable status/revocation and exact workspace/user ownership; remove the process-local registry from production paths.
-- [ ] Keep Debo internal connection IDs distinct from Composio/Nango external account IDs; resolve provider IDs only from canonical records and test adapter mapping.
+- [x] Keep Debo internal connection IDs distinct from Composio provider account IDs; require a non-empty canonical `externalAccountId` and fail closed instead of falling back to the internal ID; adapter regression cases are authored in `${sourceSha}` (tests NOT RUN; Nango/canonical Neon integration remains open).
 - [ ] Replace fixed-count connector-sync simulation with authenticated tenant-bound provider sync, durable record/cursor persistence, idempotent replay and restart tests.
 - [ ] Keep external writes blocked until approval/audit gates exist.
 - [ ] Handle upstream 401/403 with connection state update and safe re-authentication.

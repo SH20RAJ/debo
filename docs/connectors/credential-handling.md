@@ -32,9 +32,11 @@ export interface ConnectionRecord {
 }
 ```
 
-### Current implementation status (main source SHA `39f08c001d3baeadc5b6c38abb6d671527481cc9`)
+### Current implementation status (source commit `e9f3826ae5899f883d95478e64f077fef10567ec`; tests not executed)
 
-The interface above is a target contract, not an existing Neon table. The current `packages/db/src/schema/index.ts` exports no connections table, and `ConnectorRegistry` stores records in a process-local `Map`. Its lookup checks `workspaceId` but not `userId`; the Composio path also forwards the internal Debo connection ID instead of `externalAccountId`. The current ID generator uses UUID hex despite the `con_<ulid>` comment. Do not enable production connector access until durable schema/persistence, exact `(workspaceId,userId)` ownership, provider-ID resolution, revocation semantics and adversarial integration tests are implemented.
+The interface above remains a target schema, not an existing Neon table: `packages/db/src/schema/index.ts` exports no canonical connections table, and `ConnectorRegistry` still stores records in a process-local `Map`. Commit `5f799e3` added per-user ownership checks, Crockford ULIDs and provider-account forwarding. The follow-up source commit `e9f3826ae5899f883d95478e64f077fef10567ec` closes two remaining package-boundary defects: the registry stores/returns detached record snapshots (including a copied scopes array) and compares the authenticated user ID exactly; Composio requires the canonical provider-owned `externalAccountId` and never falls back to Debo's internal connection ID. Empty/whitespace provider identifiers are rejected. Regression tests were authored but have not been executed because Bun and a local checkout are unavailable.
+
+These changes improve the in-process adapter boundary only. They do not provide durable connection records, restart/multi-instance consistency, canonical revocation, Nango sync persistence, or end-to-end provider verification. Do not enable production connector access until Neon schema/persistence, current membership checks, durable revocation semantics, provider sync and adversarial integration tests are implemented and verified.
 
 ---
 
