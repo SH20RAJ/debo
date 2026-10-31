@@ -2,20 +2,22 @@
 
 Debo is built on the fundamental principle that user context, personal memories, and application code must never be held hostage by a third-party platform. We maintain strict abstraction boundaries, open data formats, and documented migration procedures for every major external dependency.
 
+**Evidence boundary:** this matrix describes target portability intent, not proof that every abstraction or provider integration is implemented. The current-status qualifications below take precedence over aspirational migration claims.
+
 ---
 
 ## 1. Vendor Portability Matrix
 
 | Subsystem | Primary Provider | Abstraction Layer | Vendor-Specific Logic | Data Export Format | Fallback / Replacement Provider | Migration Complexity |
 |---|---|---|---|---|---|---|
-| **Memory Engine** | Supermemory | `@debo/memory` (`MemoryProvider` interface) | Underlying vector index, proprietary decay/ranking scoring. | Standard JSON (chunks, embeddings, citations, metadata). | Mem0, Qdrant + pgvector, self-hosted SQLite vector. | **Low**: Canonical records reside in PostgreSQL; re-indexing takes minutes. |
-| **Action Connectors** | Composio | `@debo/connectors` | Composio cloud routing, proprietary trigger listeners. | Connection metadata in DB; tokens managed in Composio. | Nango, native API client SDKs. | **Medium**: Requires swapping tool calling adapters; zero data loss. |
-| **Durable Workflows** | Trigger.dev 4.x | `@debo/workflows` | Trigger task declaration wrapper (`task({ ... })`). | Task execution logs and state payloads in PostgreSQL. | Inngest, BullMQ + Redis, Hatchet. | **Low**: Job functions are vanilla async TypeScript functions. |
+| **Memory Engine** | Supermemory | `@debo/memory` (`MemoryProvider` interface) | Underlying vector index, proprietary decay/ranking scoring. | Standard JSON (chunks, embeddings, citations, metadata). | Mem0, Qdrant + pgvector, self-hosted SQLite vector. | **Not verified**: a Neon `memories` schema exists, but the current adapter writes directly to Supermemory; canonical write/outbox/replay integration is incomplete. |
+| **Action Connectors** | Composio / Nango | `@debo/connectors` (custom adapters; process-local registry) | Composio cloud routing and provider-specific account identifiers. | Intended connection metadata in Neon; tokens managed by provider vaults. | Nango, native API client SDKs. | **Not verified**: no connections table is exported by `@debo/db`; per-user ownership and provider-ID mapping remain incomplete. |
+| **Durable Workflows** | Trigger.dev 4.x | `@debo/workflows` (custom wrapper) | Trigger task declaration wrapper (`task({ ... })`). | Trigger.dev-owned run state is the target; the current Debo step cache is process-local. | Inngest, BullMQ + Redis, Hatchet. | **Not verified**: durable task registration and cross-restart step idempotency are not established. |
 | **Primary Database** | Neon PostgreSQL | `@debo/db` (Drizzle ORM) | Neon serverless branching API. | Standard SQL dump (`pg_dump`), standard relational tables. | Supabase, AWS RDS, self-hosted PostgreSQL VPS. | **Very Low**: Standard PostgreSQL dialect with zero proprietary extensions. |
 | **Raw Storage** | Cloudflare R2 | `@debo/storage` | Cloudflare account credentials. | Standard S3 objects (byte-for-byte original files). | AWS S3, Google Cloud Storage, MinIO (self-hosted). | **Zero**: Uses standard AWS S3 SDK v3 protocol. |
-| **LLM Inference** | NVIDIA NIM / Anthropic | `@debo/ai` | Proprietary endpoint URLs and API keys. | Prompts and responses logged to LangSmith / DB. | OpenAI, DeepSeek, vLLM / Ollama (self-hosted). | **Very Low**: Standard LangChain `ChatModel` abstraction. |
-| **Observability** | LangSmith / OpenTelemetry | `@debo/config` | LangSmith project tags and dashboard URL. | OpenTelemetry Protocol (OTLP) trace spans. | Grafana Tempo, Honeycomb, Datadog. | **Zero**: OpenTelemetry is an open vendor-neutral standard. |
-| **Authentication** | Better Auth | `@debo/auth` | Self-hosted Better Auth with Drizzle adapter. | Native `users`, `user_sessions`, `accounts`, `api_keys` in Neon DB. | Auth.js, Lucia, Supabase Auth. | **Zero**: Entire auth data model is self-hosted in Neon PostgreSQL via Drizzle. |
+| **LLM Inference** | Not integrated | None (`packages/ai` / `@debo/ai` absent from the current workspace; `reasonNode` is deterministic excerpt assembly) | Candidate provider endpoints only. | No model-backed request/response path established. | NVIDIA NIM, Anthropic, OpenAI, DeepSeek, vLLM / Ollama remain candidates. | **Not implemented**: no provider router or model-backed reasoning path. |
+| **Observability** | LangSmith / OpenTelemetry / Sentry (target) | Partial configuration/custom hooks; end-to-end pipeline unverified. | LangSmith project tags and exporter configuration. | OTLP spans are the target export format. | Grafana Tempo, Honeycomb, Datadog. | **Not verified**: trace propagation and error capture across web, agent, worker and MCP have not passed integration gates. |
+| **Authentication** | Better Auth | `@debo/auth` (Drizzle adapter) | Self-hosted Better Auth and custom session resolution. | Auth records reside in Neon. | Auth.js, Lucia, Supabase Auth. | **Not verified**: the current resolver queries raw session tokens; plaintext-token storage and adapter compatibility remain open security gates. |
 
 ---
 
@@ -32,7 +34,7 @@ Debo is built on the fundamental principle that user context, personal memories,
     update(params: UpdateParams): Promise<MemoryRecord>;
   }
   ```
-- **Portability Guarantee**: Neon PostgreSQL stores every memory fact, timestamp, and source document relationship. If Supermemory is sunset or alters pricing, a replacement provider (e.g. pgvector or Mem0) can be swapped in without modifying any LangGraph agent nodes. A Trigger.dev migration job replays all memories from PostgreSQL into the new vector index.
+- **Target portability, not a current guarantee**: a `memories` table exists in the Drizzle schema, but `SupermemoryAdapter` currently writes and searches the provider directly. A canonical Neon write path, transactional outbox, and replayable provider-rebuild job are not established. A replacement provider therefore cannot yet be proven to reconstruct all memory state from Neon.
 
 ### B. Action Connectors Portability
 - **The Abstraction**: Agents never import `@composio/core` directly into their reasoning nodes. Instead, agents request actions through `@debo/connectors`:
@@ -42,12 +44,11 @@ Debo is built on the fundamental principle that user context, personal memories,
     execute(action: string, params: Record<string, unknown>): Promise<ActionResult>;
   }
   ```
-- **Portability Guarantee**: Because credentials and tools are accessed through this contract, individual connectors (e.g., Google Calendar) can be migrated from Composio to native Google API clients or Nango seamlessly.
+- **Target portability, not a current guarantee**: the current registry is a process-local `Map`, does not check `userId` on connection lookup, and the Composio adapter receives Debo's internal connection ID instead of the stored provider `externalAccountId`. Durable canonical connection records, per-user authorization, and provider-ID mapping are prerequisites before claiming seamless migration.
 
 ### C. Workflow Engine Portability
 - **The Abstraction**: Workflow payloads and step logics are organized as pure async functions in `@debo/workflows`.
-- **Portability Guarantee**: Trigger.dev tasks wrap business functions. Migrating from Trigger.dev to Inngest or BullMQ involves changing only the workflow orchestrator wrapper without rewriting the document parsing, chunking, or memory consolidation algorithms.
+- **Target portability, not a current guarantee**: Trigger.dev is the accepted workflow target, but the current wrapper uses a process-local `runStep` cache. Durable retry/replay across worker restarts and production task registration have not been verified.
 
 ### D. LLM Model Portability
-- **The Abstraction**: `@debo/ai` routes model requests using standard LangChain `ChatModel` instances.
-- **Portability Guarantee**: Changing models from NVIDIA NIM to DeepSeek or Anthropic requires only toggling the `model` identifier string in the environment configuration. No prompts or structured output schemas require rewriting.
+- **Current status**: no `packages/ai` or `@debo/ai` workspace is present. ADR-0001 lists it as a target package, but current source does not establish the package or a unified model router. `reasonNode` performs deterministic exact-excerpt assembly, not model-backed inference. Provider portability is aspirational until the package/ADR inventory is reconciled and a real model-backed path passes evaluation and production gates.

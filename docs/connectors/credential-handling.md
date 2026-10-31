@@ -13,7 +13,7 @@ Storing raw third-party OAuth access tokens or refresh tokens directly in arbitr
 
 ## 2. Invariants & Storage Schema
 
-In Debo's Neon database, the `Connection` table stores only non-sensitive operational metadata:
+**Target schema (not currently implemented):** a future canonical Neon `connections` table MUST store only non-sensitive operational metadata:
 
 ```typescript
 export interface ConnectionRecord {
@@ -32,6 +32,10 @@ export interface ConnectionRecord {
 }
 ```
 
+### Current implementation status (main source SHA `39f08c001d3baeadc5b6c38abb6d671527481cc9`)
+
+The interface above is a target contract, not an existing Neon table. The current `packages/db/src/schema/index.ts` exports no connections table, and `ConnectorRegistry` stores records in a process-local `Map`. Its lookup checks `workspaceId` but not `userId`; the Composio path also forwards the internal Debo connection ID instead of `externalAccountId`. The current ID generator uses UUID hex despite the `con_<ulid>` comment. Do not enable production connector access until durable schema/persistence, exact `(workspaceId,userId)` ownership, provider-ID resolution, revocation semantics and adversarial integration tests are implemented.
+
 ---
 
 ## 3. Operational Lifecycles
@@ -49,4 +53,4 @@ export interface ConnectionRecord {
   4. An audit event is logged in `AuditLog`.
 
 ### 3. Isolation by Tenant
-- Every connection is strictly bound to `(workspaceId, userId)`. A member in Workspace A cannot execute actions using a connection configured by a user in Workspace B, even within the same organization.
+- Every connection MUST be strictly bound to `(workspaceId, userId)`. Workspace membership alone MUST NOT authorize another member's connection: a different user in the same workspace is denied unless a separate, explicit delegation policy is accepted and enforced. The current registry does not yet satisfy this rule.

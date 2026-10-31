@@ -48,7 +48,15 @@ export interface ExecuteActionResult {
 ```
 
 
-## 2. Provider transport, tenant binding, and failure semantics
+## 2. Canonical connection identity and authorization
+
+- `connectionId` is Debo's internal identifier. Before every provider operation, the server MUST resolve it to a canonical connection record using the exact authenticated `workspaceId` and `userId`, verify current membership/role, and require status `CONNECTED`.
+- Workspace membership alone MUST NOT authorize access to another user's connection in the same workspace. Connection ownership is the exact `(workspaceId,userId)` pair unless an explicit, separately reviewed delegation policy exists.
+- `externalAccountId` is the opaque provider-owned account/connection identifier. It MUST be loaded from the canonical record by the server and MUST NOT be accepted from request parameters. Provider requests MUST use this provider identifier (for example Composio's `connectedAccountId`), never Debo's internal `connectionId`.
+- Provider adapters MUST NOT relabel or infer a missing external account identifier. Missing, mismatched, revoked, expired or non-canonical connection records MUST fail closed before network dispatch.
+- A process-local `Map` is not canonical connection storage and MUST NOT be used by production paths. Production requires durable Neon persistence, restart/multi-instance tests, revocation state and same-workspace cross-user adversarial tests.
+
+## 3. Provider transport, tenant binding, and failure semantics
 
 - A provider adapter MUST NOT fabricate records, return an empty success after malformed provider JSON, or report an external action as successful when credentials are missing. Missing configuration MUST fail closed before network dispatch.
 - Provider requests MUST use HTTPS, have a 15-second timeout, and bound successful JSON responses to 2 MiB using actual streamed-byte counting. `Content-Length` is an early rejection hint only. Invalid UTF-8, malformed JSON, non-JSON responses, missing response bodies, oversized responses, and invalid record shapes MUST fail closed.

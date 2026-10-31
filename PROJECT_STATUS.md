@@ -1,3 +1,18 @@
+## 2026-10-31 — Audit round 11: OAuth state fix and connector security gaps
+
+- Audited live `main` at `39f08c001d3baeadc5b6c38abb6d671527481cc9` (parent `9b92afabadbe8853c2ccfe293437bcaade5cf994`). Latest application commit [39f08c0](https://github.com/SH20RAJ/debo/commit/39f08c001d3baeadc5b6c38abb6d671527481cc9) fixes non-empty OAuth state on GET/POST authorization, preserves it through success/error redirects, rejects missing state in the consent page, and adds six regression cases. Tests are authored but **NOT RUN**; the checklist item is now `[x]`, not `[v]`. This supersedes the previous status entry saying OAuth state remained optional in code.
+- **NEW P1:** `ConnectorRegistry.getConnection()` checks workspace ID but not the connection owner's user ID, despite the normative `(workspaceId,userId)` binding. Same-workspace cross-user access is possible at the package boundary if a connection ID is known. No production route reachability was established, so this is not reported as a reproduced external exploit.
+- **NEW P1:** connector records are process-local `Map` entries; no canonical Neon connections table is exported. Multi-instance persistence, durable status/revocation and ownership resolution are absent.
+- **NEW P1:** Composio receives Debo's internal connection ID as `connectedAccountId` instead of the stored provider `externalAccountId`; current tests encode the internal ID. Provider IDs must be resolved from canonical records, never caller input.
+- **NEW P2:** connector sync returns synthetic `verified: true` and a hard-coded 12 records without provider I/O or persistence. `ConnectionRecord.id` also claims `con_<ulid>` while generating UUID hex.
+- Reconciled architecture/vendor-portability/connector documentation so target abstractions are not presented as implemented; corrected the absolute zero-hallucination wording and deployable count. Updated the connector provider contract with per-user canonical resolution and provider-ID separation.
+- Revalidated P0 migration 0005/0006 conflict; plaintext session-token persistence; non-atomic signup; API-key active-key quota race; approval/executor lifecycle; native LangGraph saver; model-backed reasoning/evals; privacy export/erasure; durable Trigger.dev; Python dependency/image reproducibility.
+- Checklist: **17 implemented-unverified, 0 verified, 114 open, 0 blocked, 0 superseded = 131 substantive entries** (five status-vocabulary legend rows excluded). Library utilization: **No**; inventory unchanged at 18 manifests, 17 Bun workspaces, 612 lockfile entries, 43 direct runtime and 13 direct dev dependency names, plus 8 Python requirements. Planned-but-absent: official MCP SDK v2, official Composio/Nango/Supermemory SDKs, OpenUI Lang (proposed ADR-0018), CopilotKit, assistant-ui, direct Sentry, direct Playwright/Stagehand and the unimplemented `@debo/ai` workspace. Custom adapters/simulations are not counted as full integrations.
+- Exact-SHA check-runs/statuses: 0/0. Newest main push workflow remains 2026-09-24 failure on a different SHA; rulesets empty, branch-protection read 403 (protection not verified). Bun/Docker/psql/checkout/dependencies unavailable. All required repository gates remain **NOT RUN**.
+- Estimates: implementation **12.5–13.5%**; production readiness **0–0.05%**. No code/dependency changes, database/provider calls or deployment occurred in this run.
+
+---
+
 ## 2026-10-31 — Checklist count correction
 
 - A post-write reparse excluded the five status-vocabulary legend rows. The actual checklist has **16 `[x]` implemented-unverified, 0 `[v]` verified, 112 `[ ]` open, 0 `[!]` blocked, and 0 `[~]` superseded = 128 status entries**.

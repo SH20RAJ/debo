@@ -1,3 +1,12 @@
+## 2026-10-31 — Audit round 11: OAuth state implemented-unverified; connector gaps added
+
+- Reviewed live main `39f08c001d3baeadc5b6c38abb6d671527481cc9`. OAuth state enforcement is now present in GET/POST authorize and the consent page; six focused regression cases were authored but not executed. The requirement is `[x]`, never `[v]`, until CI/runtime evidence exists.
+- Connector review found workspace-only ownership checks, process-local connection storage with no Neon connections table, incorrect internal/provider account-ID mapping in Composio, and a fixed-count sync simulation. Existing connector ownership item is now explicit about same-workspace different-user isolation; three additional open requirements cover durable storage, provider-ID mapping and real durable sync.
+- **Substantive checklist counts (excluding five legend rows): 17 `[x]`, 0 `[v]`, 114 `[ ]`, 0 `[!]`, 0 `[~]` = 131.**
+- Implementation estimate **12.5–13.5%**; production readiness **0–0.05%**. Library utilization: **No**. Repository test/build/CI/browser/PostgreSQL/deployment gates remain NOT RUN; see `PROJECT_STATUS.md` and the operational audit for exact environment and CI evidence.
+
+---
+
 ## 2026-10-31 — Checklist count correction
 
 - A post-write reparse excluded the five status-vocabulary legend rows. The actual checklist has **16 `[x]` implemented-unverified, 0 `[v]` verified, 112 `[ ]` open, 0 `[!]` blocked, and 0 `[~]` superseded = 128 status entries**.
@@ -265,7 +274,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Document/test rollback and roll-forward; failed gates must stop deployment and prevent success banners.
 
 ## P0 — Authentication, authorization and tenant isolation
-- [ ] Require non-empty OAuth state at authorization and consent boundaries; preserve it unchanged through login/consent and success/error redirects; test missing, empty, duplicate and altered state.
+- [x] Require non-empty OAuth state at GET/POST authorization and consent boundaries; preserve the exact value through login/consent and success/error redirects; missing/empty, duplicate-query and exact-round-trip regression cases are authored at main commit `39f08c001d3baeadc5b6c38abb6d671527481cc9` (tests NOT RUN; not verified).
 - [x] Bound developer OAuth client registration parsing and response caching; enforce field limits and keep `secretHash` out of client responses (source and tests authored; runtime verification remains open).
 
 - [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.
@@ -351,7 +360,10 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Enforce idempotency keys and causal ordering; test replay/duplicate delivery.
 - [ ] Add bounded retry/backoff, dead-letter visibility, cancellation, compensation, operator repair and alerting.
 - [ ] Keep third-party OAuth tokens in approved vaults/encrypted storage, never plaintext product tables.
-- [ ] Verify connector ownership/status and workspace/user identity on each external call.
+- [ ] Enforce exact `(workspaceId, userId)` connection ownership and `CONNECTED` status on every provider call; add same-workspace/different-user IDOR tests (current registry checks workspace only).
+- [ ] Persist canonical Connection records in Neon with durable status/revocation and exact workspace/user ownership; remove the process-local registry from production paths.
+- [ ] Keep Debo internal connection IDs distinct from Composio/Nango external account IDs; resolve provider IDs only from canonical records and test adapter mapping.
+- [ ] Replace fixed-count connector-sync simulation with authenticated tenant-bound provider sync, durable record/cursor persistence, idempotent replay and restart tests.
 - [ ] Keep external writes blocked until approval/audit gates exist.
 - [ ] Handle upstream 401/403 with connection state update and safe re-authentication.
 - [ ] Test stale cursors, duplicate/partial batches, outages, revoked credentials and timeout recovery.
