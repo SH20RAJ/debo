@@ -1,3 +1,13 @@
+## 2026-10-31 — Audit round 14: workspace membership and workflow identity
+
+- Reviewed live main 43f26c6199d7442291d0c0b6dd82b3b49d0c5c97; application-source baseline remains 39f08c001d3baeadc5b6c38abb6d671527481cc9. Three commits after it are documentation-only.
+- Added four open requirements covering unique workspace membership/atomic invitation, current inviter authorization and role-grant policy, explicit workflow actor identity, and shared/edge MCP rate limiting.
+- Updated the branch-protection requirement with live evidence: main is unprotected and required checks are disabled.
+- Product checklist now contains **17 [x], 0 [v], 111 [ ], 0 [!], 0 [~] = 128** substantive requirements. No verification credit added.
+- Estimates: implementation **12–13%**; production readiness **0–0.03%**. Library utilization: **No**. Required repository gates remain NOT RUN.
+
+---
+
 ## 2026-10-31 — Audit round 13: OAuth entity-ID contract recheck
 
 - Reviewed live main `4d80df48738ff58d1d46696a392e7743cd1f8270`; current application-source baseline remains `39f08c0`. The two commits since that source baseline changed documentation only.
@@ -284,7 +294,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Pass formatting/lint on all relevant source and configuration files.
 - [ ] Build all workspaces/apps from a clean checkout with validated environment fixtures.
 - [ ] Obtain completed CI for the exact release SHA; expose failed, cancelled and skipped jobs clearly.
-- [ ] Require branch protection/status checks where permissions allow; document permission blockers.
+- [ ] Require branch protection/status checks where permissions allow; document permission blockers (reviewed main reports protected=false and required checks enforcement off at 43f26c6199d7442291d0c0b6dd82b3b49d0c5c97).
 - [ ] Add dependency vulnerability, license-policy, secret-scanning, lockfile-reproducibility, SBOM and provenance gates.
 - [ ] Commit a hash-locked Python worker dependency resolution and make CI/Docker install from the same locked set; no floating lower-bound-only production installs.
 - [ ] Pin the document-worker base image by immutable digest and pin/snapshot OS packages; verify reproducible image digest, SBOM and provenance.
@@ -306,6 +316,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [x] Re-bind MCP HMAC token claims to current Neon workspace membership and derive role from membership; secret-only token verification fails closed (runtime gates still unverified).
 - [ ] Prove every workspace SQL query, vector lookup, storage key, cache, checkpoint, connector and workflow is tenant-bound before access.
 - [ ] Test owner/admin/member/guest/viewer capabilities for every protected read and mutation.
+- [ ] Enforce a database UNIQUE(workspace_id, user_id) invariant for workspace_members; safely reconcile existing duplicates and prove concurrent invitations cannot create multiple canonical roles.
+- [ ] Make workspace invitations revalidate inviter userId/current membership/role in the same mutation, enforce a reviewed role-grant matrix and reserve member quota atomically.
 - [ ] Add IDOR, guessed-ID, forged-tenant, stale-membership, thread collision, provider metadata mismatch and concurrent workspace-switch tests.
 - [ ] Enforce server-side rate limits, payload/page ceilings, budgets and plan quotas.
 - [ ] Review upstream allowlists, SSRF/DNS rebinding, proxy headers, redirects, CORS and cross-origin credential leakage.
@@ -378,6 +390,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Replace/verify the Trigger.dev wrapper's process-local `runStep` cache with durable step-level idempotency; prove restart/retry behavior before enabling side-effecting workflows.
 - [ ] Verify deployed Trigger.dev 4.x use and remove stale v3 references from active code/specs.
 - [ ] Require versioned runtime-validated event envelopes, tenant IDs, correlation IDs and bounded payloads.
+- [ ] Reconcile optional workflow userId with AGENTS.md: require a canonical user actor or an explicit authenticated system/service actor, and resolve authorization before every side effect.
 - [ ] Enforce idempotency keys and causal ordering; test replay/duplicate delivery.
 - [ ] Add bounded retry/backoff, dead-letter visibility, cancellation, compensation, operator repair and alerting.
 - [ ] Keep third-party OAuth tokens in approved vaults/encrypted storage, never plaintext product tables.
@@ -392,6 +405,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 ## P1 — MCP, gateway and deploy safety
 - [ ] Verify official pinned MCP SDK/protocol, Streamable HTTP and stdio implementations.
 - [ ] Test real auth/tenant/capability/rate/output limits and audit for every MCP tool/resource.
+- [ ] Configure and verify shared/edge MCP rate limits across instances and restarts; the process-local MemoryRateLimiter MUST NOT be the sole production quota control.
 - [ ] Validate MCP response contracts and ensure provider errors never masquerade as successful empties.
 - [x] Replace static gateway 200 OK health claims with a non-monitor notice.
 - [x] Remove unmeasured zero-hallucination and exact-zero tenant-fuzzing claims.
