@@ -12,7 +12,7 @@
 - New P1: Python worker dependencies are floating lower bounds with no committed Python lock/hash file; CI and Docker install directly from requirements. The base image tag and OS packages are also mutable/unpinned.
 - New P2: the OAuth architecture requires mandatory independent state, while GET authorize and POST consent currently accept missing/empty state. The normative security spec now makes the non-empty state and round-trip requirement explicit; code/tests remain open.
 - Reconciled the deployment spec's stale `apps/docs` target with the gateway-rendered docs architecture and marked Phase 0–16 planning as historical.
-- Status count after the three new open gates below: **17 implemented-unverified, 0 verified, 113 open, 1 blocked, 1 superseded (132 total)**. Legend rows are excluded. No verification credit was added.
+- Status count after the three new open gates below: **16 implemented-unverified, 0 verified, 112 open, 0 blocked, 0 superseded (128 total)**. Legend rows are excluded. No verification credit was added.
 
 ---
 
