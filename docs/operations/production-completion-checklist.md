@@ -329,6 +329,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Enforce a database UNIQUE(workspace_id, user_id) invariant for workspace_members; safely reconcile existing duplicates and prove concurrent invitations cannot create multiple canonical roles.
 - [ ] Make workspace invitations revalidate inviter userId/current membership/role in the same mutation, enforce a reviewed role-grant matrix and reserve member quota atomically.
 - [ ] Add IDOR, guessed-ID, forged-tenant, stale-membership, thread collision, provider metadata mismatch and concurrent workspace-switch tests.
+- [x] Make workspace switching conditional on the exact unexpired session and exactly one current target membership in the final SQL UPDATE; use RETURNING and fail closed on zero rows or ambiguous membership (regression tests authored; NOT RUN; PostgreSQL race behavior unverified).
 - [ ] Enforce server-side rate limits, payload/page ceilings, budgets and plan quotas.
 - [ ] Review upstream allowlists, SSRF/DNS rebinding, proxy headers, redirects, CORS and cross-origin credential leakage.
 - [ ] Prevent private source text, secrets and third-party tokens from leaking into logs, errors, traces, source maps or client bundles.

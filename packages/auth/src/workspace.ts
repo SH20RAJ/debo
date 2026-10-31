@@ -6,7 +6,7 @@ import {
   generateUlid,
 } from '@debo/types';
 import type { TenantContext, TenantRole, Workspace, WorkspaceMember } from '@debo/types';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { userSessions, users, workspaceMembers, workspaces } from '@debo/db';
 import { assertPlanLimit, isPlanType, type PlanType } from './plans';
@@ -124,13 +124,22 @@ export class DeboWorkspaceService {
     userId: string,
     targetWorkspaceId: string,
   ): Promise<TenantContext> {
-    if (!sessionId || !userId || !targetWorkspaceId) {
-      throw new UnauthorizedError('sessionId, userId, and targetWorkspaceId are required');
+    if (
+      !sessionId?.trim() ||
+      sessionId !== sessionId.trim() ||
+      !userId?.trim() ||
+      userId !== userId.trim() ||
+      !targetWorkspaceId?.trim() ||
+      targetWorkspaceId !== targetWorkspaceId.trim()
+    ) {
+      throw new UnauthorizedError('Canonical sessionId, userId, and targetWorkspaceId are required');
     }
 
-    // Verify user is an active member of target workspace
-    const [member] = await this.db
-      .select()
+    // Resolve the response role only when the target membership is unambiguous.
+    // The final UPDATE repeats the membership check so revocation/duplicate-row
+    // races cannot turn this preflight read into authorization.
+    const members = await this.db
+      .select({ role: workspaceMembers.role })
       .from(workspaceMembers)
       .where(
         and(
@@ -138,27 +147,51 @@ export class DeboWorkspaceService {
           eq(workspaceMembers.userId, userId),
         ),
       )
-      .limit(1);
+      .limit(2);
 
-    if (!member) {
+    if (members.length === 0) {
       throw new ForbiddenError(
         `User '${userId}' is not a member of workspace '${targetWorkspaceId}'`,
       );
     }
+    if (members.length > 1) {
+      throw new ConflictError('Workspace membership is ambiguous; duplicate membership rows must be reconciled.');
+    }
 
-    // Update session active workspace
-    await this.db
+    const now = new Date();
+    // Recheck session liveness and exactly one canonical target membership in
+    // the mutation statement. A preflight SELECT alone is vulnerable to races.
+    const [updatedSession] = await this.db
       .update(userSessions)
       .set({
         activeWorkspaceId: targetWorkspaceId,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
-      .where(and(eq(userSessions.id, sessionId), eq(userSessions.userId, userId)));
+      .where(
+        and(
+          eq(userSessions.id, sessionId),
+          eq(userSessions.userId, userId),
+          gt(userSessions.expiresAt, now),
+          sql`(
+            SELECT count(*)
+            FROM ${workspaceMembers}
+            WHERE ${workspaceMembers.workspaceId} = ${targetWorkspaceId}
+              AND ${workspaceMembers.userId} = ${userId}
+          ) = 1`,
+        ),
+      )
+      .returning({ id: userSessions.id });
+
+    if (!updatedSession) {
+      throw new UnauthorizedError(
+        'Session is expired or revoked, or target workspace membership changed before switching',
+      );
+    }
 
     return {
       workspaceId: targetWorkspaceId,
       userId,
-      role: member.role as TenantRole,
+      role: members[0]!.role as TenantRole,
     };
   }
 
