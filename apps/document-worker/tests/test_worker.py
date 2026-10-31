@@ -222,6 +222,7 @@ def test_invalid_file_format_guard():
     with pytest.raises(SecurityValidationError, match="Invalid file format"):
         parser.validate_file_safety(binary_garbage)
 
+
 def test_docling_conversion_receives_explicit_resource_limits(monkeypatch):
     """Pass the worker's page and byte ceilings into Docling before conversion."""
     calls = {}
