@@ -1,3 +1,14 @@
+## Latest audit run — Nango sync connection identity binding (2026-11-01)
+
+- Audited exact live main SHA 5fe71828f09e172b68490e2fc14fb55127997809; inspected ten recent commits/diffs and re-read connector ADR/spec/contract/research, source, tests, project status and prior operational audit.
+- **NEW P1:** NangoConnector.sync() receives a Debo connectionId but forwards it directly as Nango's provider Connection-Id. It does not resolve the canonical connection, enforce exact workspace/user ownership, verify CONNECTED, or load the stored externalAccountId. The raw adapter is exposed by ConnectorRegistry.getSyncConnector() without a tenant-aware wrapper. Returned records are tagged with the caller workspace. The connector test currently asserts a con_-shaped value is forwarded to Nango. This contradicts docs/contracts/connector-provider.md and ADR-0008's connector boundary.
+- **Not a reproduced incident:** the worker connector-sync task still returns a fixed count of 12 and does not call Nango; production worker execution remains fail-closed. No live provider or tenant data was accessed. Fix before enabling sync.
+- Required: resolve internal ID against canonical Neon connection and exact (workspaceId,userId), verify current membership/status, pass stored externalAccountId, validate provider markers, and test cross-user/cross-workspace/revoked/forged-ID no-dispatch cases.
+- Checklist product count: 21 implemented-unverified, 0 verified, 128 open, 0 blocked, 0 superseded = 149.
+- Library inventory unchanged: 18 manifests, 17 Bun workspaces, 612 lock entries, 43 direct runtime dependencies (13 internal/30 external), 10 dev dependencies across workspaces (13 including standalone template), 8 Python requirements. Have all listed libraries been completely utilized? No.
+- Runtime gates unavailable: Bun, Docker, psql and local checkout; GitHub DNS fails in shell. Install/test/test:python/typecheck/lint/build, DB, browser/security, provider/workflow and deployment gates NOT RUN.
+- Estimates: implementation 9.4–10.1%; production readiness 0–0.01%. No verification credit.
+
 ## Latest audit run — MCP authentication error classification (2026-11-01)
 
 - Audited exact live main SHA 0d44e77630a1ff0845d819723b548e698c328b97; compare against main was identical. Reviewed 10 newest commits/diffs; no application runtime or dependency/lockfile changes.
@@ -598,6 +609,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Persist canonical Connection records in Neon with durable status/revocation and exact workspace/user ownership; remove the process-local registry from production paths.
 - [x] Keep Debo internal connection IDs distinct from Composio provider account IDs; require a non-empty canonical `externalAccountId` and fail closed instead of falling back to the internal ID; adapter regression cases are authored in `${sourceSha}` (tests NOT RUN; Nango/canonical Neon integration remains open).
 - [ ] Replace fixed-count connector-sync simulation with authenticated tenant-bound provider sync, durable record/cursor persistence, idempotent replay and restart tests.
+- [ ] Resolve every Nango sync's Debo internal connection ID to a canonical Neon connection using the exact authenticated (workspaceId, userId) pair; require current membership and CONNECTED, pass only the stored provider externalAccountId as Nango Connection-Id, and reject forged/unbound IDs or cross-user/cross-workspace access before provider dispatch. Do not relabel unbound provider records with the caller's workspace; test owner, status, provider-ID and no-dispatch failures.
+
 - [ ] Keep external writes blocked until approval/audit gates exist.
 - [ ] Handle upstream 401/403 with connection state update and safe re-authentication.
 - [ ] Test stale cursors, duplicate/partial batches, outages, revoked credentials and timeout recovery.
