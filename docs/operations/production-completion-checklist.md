@@ -1,3 +1,24 @@
+## Latest audit run — identity lifecycle and authorization-model reconciliation (2026-11-01)
+
+- Audited exact source main SHA `ea0f8d39d162de978df95c112c76faef99b277d0`; inspected eight recent commit diffs before source review. Latest application implementation remains `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
+- **New P1:** domain entity lifecycle requires User ACTIVE/SUSPENDED/DELETED, Workspace PROVISIONING/ACTIVE/SUSPENDED/DELETED, and WorkspaceMember INVITED/ACTIVE/REVOKED with soft-delete/revocation, but the current Drizzle schemas have no corresponding state/deletion fields and auth paths do not enforce them. Add a safe state migration, transition/audit rules and canonical active-state checks across session/API-key/OAuth/MCP/workers.
+- **New P2:** role vocabulary conflicts: DB schema, permissions and security spec include guest; accepted ADR-0015 and domain entity spec omit guest. Reconcile canonical role set and grant matrix before changing auth behavior.
+- **Policy ambiguity:** Better Auth explicitly sets requireEmailVerification=false; the entity spec requires an email-verified flag but does not clearly state whether unverified users must be denied sessions. Better Auth has no verification delivery callback configured. Decide/document policy; this is not classified as a confirmed violation.
+- **Deduplication:** MCP 2026-07-28 mismatch was already recorded 2026-10-30 and remains open; journal/Supermemory dual-write and signup provisioning gaps are also already documented. No duplicate checklist items were added for them.
+- **Revalidated:** P0 migrations 0005/0006; membership uniqueness/ambiguous lookups; API-key quota not atomic; approval ledger primitives exist but are not wired to real executor; no native durable LangGraph saver; deterministic excerpt reasoning; Trigger local cache; in-memory connector registry; incomplete privacy export and HTTP 501 purge; document-worker auth/provenance gaps.
+- **Library inventory:** 18 package manifests, 17 Bun workspace records, 612 resolved lockfile entries, 43 direct runtime dependencies (13 internal, 30 external), 10 direct development dependencies, 8 Python requirements. OpenTelemetry/LangSmith are transitive-only in the lockfile; Sentry is absent. Have all listed libraries been completely utilized? **No.**
+- **Runtime:** Node 22.16.0, Python 3.13.5, pytest 9.0.2; Bun 1.4.2, Docker, psql, local checkout and Docling unavailable.
+- **CI:** main unprotected; required status enforcement off; rulesets empty; exact-head check-runs 0; combined status pending with zero entries; Actions runs total_count 0. Current-main CI success not established.
+- **Gates:** all repository install/test/typecheck/lint/build, PostgreSQL, MCP interoperability, browser/security, provider/workflow, Docker and deployment gates NOT RUN. No live DB/provider or deployment.
+- **Checklist:** **21 [x], 0 [v], 123 [ ], 0 [!], 0 [~] = 144**.
+- **Estimates:** implementation **9.8–10.5%**; production readiness **0–0.01%**.
+- **Changes:** documentation-only; no application/dependency/DB/provider/deployment changes and no test/build/CI pass claimed.
+
+### New open acceptance gates
+
+- [ ] Implement canonical User, Workspace and WorkspaceMember lifecycle states from `docs/data-model/entities.md`; add safe migration/backfill, audit transitions, soft-delete/revocation semantics and enforce active state in session, API-key, OAuth, MCP and worker authorization. Test stale credentials and in-flight work after suspension/revocation.
+- [ ] Reconcile the canonical role enum and grant matrix across ADR-0015, domain entities, security spec, Drizzle schema, TypeScript types and `@debo/permissions`; explicitly decide whether `guest` is a supported role and document read/write/admin boundaries before changing role behavior.
+
 ## Latest audit run — API-key credential uniqueness and migration backfill review (2026-11-01)
 
 - Audited source main SHA b85818ed2564d7579fbb020a311da1268ec45d66; inspected eight recent commit diffs and current migration/schema/auth source.
@@ -413,6 +434,14 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Enforce server-side rate limits, payload/page ceilings, budgets and plan quotas.
 - [ ] Review upstream allowlists, SSRF/DNS rebinding, proxy headers, redirects, CORS and cross-origin credential leakage.
 - [ ] Prevent private source text, secrets and third-party tokens from leaking into logs, errors, traces, source maps or client bundles.
+
+## P1 — User, workspace and membership lifecycle
+
+- [ ] Implement the normative User `ACTIVE → SUSPENDED → DELETED`, Workspace `PROVISIONING → ACTIVE → SUSPENDED → DELETED`, and WorkspaceMember `INVITED → ACTIVE → REVOKED` state machines from `docs/data-model/entities.md`; add safe schema migrations/backfills, soft-delete/revocation semantics, immutable transition audit, and current-state enforcement in every session/API-key/OAuth/MCP/worker authorization path. Verify stale credentials and in-flight work are denied after suspension/revocation.
+
+## P2 — Authorization model reconciliation
+
+- [ ] Reconcile the canonical role enum/grant matrix: schema, permissions and security spec include `guest`, while accepted ADR-0015 and domain entities omit it. Resolve the conflict before modifying role checks or migrations.
 
 ## P0 — Approval lifecycle and real action execution
 - [x] Add canonical Neon approval lifecycle schema and migration with user/workspace/action/risk bindings, canonical parameter hash, expiry, state, idempotency key and lifecycle-event table (source only; migration not applied or runtime-verified).
