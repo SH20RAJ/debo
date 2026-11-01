@@ -1,3 +1,21 @@
+## Latest audit run — API-key credential uniqueness and migration backfill review (2026-11-01)
+
+- Audited source main SHA b85818ed2564d7579fbb020a311da1268ec45d66; inspected eight recent commit diffs and current migration/schema/auth source.
+- **New P2:** migration 0006 drops unique api_keys_key_hash_unique, then adds only a non-unique index on api_keys.key; current API-key verification queries key with LIMIT 1. Preserve a unique constraint/index on the actual lookup column after safe backfill.
+- Refined P0 migration remediation: api_keys.key = api_keys.key_hash and reference_id = user_id are safe deterministic backfills supported by current service code; validate before NOT NULL/unique enforcement. Legacy session tokens cannot be reconstructed from hashes; revoke/delete legacy sessions and require re-authentication rather than copying hashes into plaintext token fields.
+- **Correction:** Better Auth's canonical session schema uses a unique raw token; current security spec's explicit hash-only rule covers OAuth codes/access/refresh tokens and client secrets, not Better Auth session tokens. Prior round-21 description of this as a confirmed hash-at-rest policy violation was overstated. Keep session tokens sensitive; resolve any stronger at-rest requirement explicitly.
+- Latent pre-enable gate: Better Auth account token fields are plaintext by default, but current config has no external social provider or account-token encryption hooks. Encrypt account tokens before enabling social/SSO providers.
+- Revalidated P0 duplicate consent DDL and missing snapshot ancestry; no PostgreSQL migration was run.
+- Library inventory: 17 manifests/workspace records, 612 lockfile entries, 43 direct runtime dependencies (13 internal, 30 external), 10 direct development dependencies, 8 Python requirements. Have all listed libraries been completely utilized? No.
+- Main protection disabled; rulesets empty; exact-head checks/statuses/Actions runs returned zero. Current-main CI success not established.
+- Runtime: Node 22.16.0, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling unavailable. Repository test/build/integration/deployment gates NOT RUN.
+- Checklist: 21 [x], 0 [v], 121 [ ], 0 [!], 0 [~] = 142.
+- Estimates: implementation 10.2–10.8%; production readiness 0–0.01%.
+
+### New open acceptance gate
+
+- [ ] Preserve unique API-key credential identity during migration: safely backfill key from legacy key_hash, validate duplicate/null hashes, enforce UNIQUE(key), and prove verification cannot resolve one digest to multiple workspace rows under PostgreSQL integration tests.
+
 ## Latest audit run — migration chain integrity (2026-11-01)
 
 - Audited exact source main SHA `584384bbed910177a3da45a1bf0fec0805907bb1`; recent commits/diffs inspected before source review.
