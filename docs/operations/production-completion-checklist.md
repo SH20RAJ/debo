@@ -1,3 +1,17 @@
+## Latest audit run — Better Auth signed session-cookie verification (2026-11-02)
+
+- Audited live main SHA `c83fe947baeb0a97d1f4f8da5f65b08cc4a056a3`; inspected the ten newest commit diffs and compared 13 commits since application baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713` (0 behind). The full comparison contains only status/audit/checklist/worker-contract documentation and one blank-line-only Python test change; no application runtime, package manifest or lockfile changes.
+- **NEW P1:** Better Auth 1.7.7 signs the primary `session_token` cookie via `ctx.setSignedCookie()`; its own `getSession` route verifies/unpacks it via `ctx.getSignedCookie()` before DB lookup. Debo's `resolveSessionIdentity()` only URL-decodes the complete cookie value and compares it directly with raw `user_sessions.token`. It never verifies/unpacks the signature. The current unit fixture uses an unsigned literal raw token, not an actual Better Auth `Set-Cookie`. Browser-session protected routes are therefore expected to reject normal signed cookies; no live request was executed.
+- Affected paths include journal, chat, workspace, agent UI-action and privacy routes using `resolveTenantContext()`, plus workspace switching using `resolveSessionIdentity()`.
+- Required: use the pinned Better Auth server API to validate the signed cookie, then independently resolve current canonical membership/role. Add actual sign-in `Set-Cookie` to protected-route integration tests, plus tampered/invalid/expired/revoked cookie cases. Do not trust cookie presence or disable origin/CSRF controls.
+- No auth bypass or production outage was reproduced; source compatibility defect confirmed. No DB/provider was accessed.
+- Checklist product count after this gate: 21 implemented-unverified, 0 verified, 130 open, 0 blocked, 0 superseded = 151.
+- Library inventory unchanged: 18 manifests, 17 Bun workspaces, 612 lock entries, 43 direct runtime dependencies (13 internal/30 external), 10 direct development dependencies across root/workspaces (13 including standalone template), 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling unavailable; shell GitHub DNS fails.
+- Exact-head check-runs 0; combined statuses 0/pending; Actions runs query returned 0; rulesets empty; branch-protection read 403. Current-main CI success and current branch protection are not established.
+- Required install/test/typecheck/lint/build, PostgreSQL, Better Auth/browser, MCP, provider/workflow, Docker and deployment gates NOT RUN.
+- Estimates: implementation 9.4–10.2%; production readiness 0–0.01%. No verification credit; no application code/dependency/database/provider/deployment changes.
+
 ## Latest audit run — Better Auth production trusted-origin allowlist (2026-11-01)
 
 - Audited exact live main SHA c2d8fa266f652662ec2f42cf363f2ccf077c35eb; compared 12 commits since application baseline f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713. No application runtime, package manifest, or lockfile changes; latest commits are audit/status/contract updates plus a blank-line-only test change.
@@ -524,6 +538,10 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Enforce server-side rate limits, payload/page ceilings, budgets and plan quotas.
 - [ ] Review upstream allowlists, SSRF/DNS rebinding, proxy headers, redirects, CORS and cross-origin credential leakage.
 - [ ] Prevent private source text, secrets and third-party tokens from leaking into logs, errors, traces, source maps or client bundles.
+
+## P1 — Better Auth session-cookie verification
+
+- [ ] Resolve the primary Better Auth `session_token` cookie through the pinned Better Auth 1.7.7 server API (or another explicitly supported signature verifier), not by comparing the complete signed cookie string directly with raw `user_sessions.token`. Better Auth's `setSessionCookie()` signs the underlying session token; its `getSession` route verifies/unpacks the cookie before DB lookup. Debo's `resolveSessionIdentity()` currently only URL-decodes the whole cookie value and queries it as the raw token. Preserve current canonical membership/role revalidation after session verification. Add integration tests using a real Better Auth-issued `Set-Cookie` from sign-in and protected journal/chat/workspace-switch requests, plus tampered, invalid, expired and revoked cookies. The current unsigned raw-token fixture is insufficient. Do not weaken CSRF, origin, role or tenant checks.
 
 ## P1 — User, workspace and membership lifecycle
 
