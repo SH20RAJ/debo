@@ -2520,3 +2520,74 @@ The manifest/lockfile inventory is unchanged: 18 package manifests, 17 Bun works
 - **Production readiness: 0–0.01%.** Basis: zero verified requirements, unresolved P0 migration and release-control blockers, incomplete tenant/auth controls, and no successful current-main CI/deployment evidence.
 
 No application source, migration, dependency, secret, live database/provider, or deployment changed in this round.
+
+
+---
+
+## 2026-11-02 — Audit round 34: workspace creation atomicity and quota reservation
+
+**Audited source main:** `43675974e59aa49c2272842bef789a4146f7e2a1` (freshly confirmed before the documentation update).
+
+### NEW P1 — Workspace creation can persist without an owner membership
+
+**Source:** `packages/auth/src/workspace.ts:21-68`; exposed by `apps/web/src/app/api/workspaces/route.ts:25-54`; quota policy in `packages/auth/src/plans.ts:20`; canonical workspace listing in `packages/auth/src/workspace.ts:87-111`.
+
+`DeboWorkspaceService.createWorkspace()` currently performs these independent operations:
+
+1. Read the count of workspaces owned by the user.
+2. Run `assertPlanLimit(plan, 'workspaces', currentCount)`.
+3. Insert the `workspaces` row.
+4. In a second database statement, insert the corresponding `workspace_members` owner row.
+
+There is no transaction, atomic CTE, or compensating delete between steps 3 and 4. A failure after the workspace insert commits leaves an owner-linked workspace without its canonical membership. The workspace-list query joins through `workspace_members`, so it is invisible to the owner; the owner quota query still counts it through `workspaces.owner_id`.
+
+The route `POST /api/workspaces` calls this method and fixes the plan to `free` (the free quota is three workspaces), so the browser cannot choose a higher plan through this endpoint. The quota count and insert are nevertheless separate, so concurrent requests can pass the same preflight count and exceed the cap.
+
+This is distinct from the already-open Better Auth user-create hook, which has a separate non-atomic personal-workspace provisioning path.
+
+**Required fix:** use one PostgreSQL statement/CTE compatible with the Neon HTTP driver to lock/serialize the user's quota reservation, count owned workspaces, insert the workspace, insert exactly one owner membership, and return success only when both inserts succeed. A verified transaction alternative is acceptable only if supported by the actual configured driver. Keep plan selection server-owned. Add failure-injection tests for owner-membership insert failure and PostgreSQL concurrency tests for simultaneous creates at the free-plan limit.
+
+**Evidence qualification:** source-confirmed. No live PostgreSQL, database or concurrency test was available, so no orphan or quota-overrun incident is claimed.
+
+### Whole-project revalidation
+
+The latest ten commits are documentation/status changes; the full comparison from implementation baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713` to audited source main is 17 ahead / 0 behind. No runtime source, package manifest or lockfile changed in that range.
+
+The following remain open: migration 0005/0006 ordering/snapshot/backfill; disabled main branch protection; Better Auth signed-cookie verification and production localhost trust; membership uniqueness/lifecycle and checkpoint owner-ID fallback; API-key quota concurrency; MCP protocol/ingress/error classification; OAuth consent-generation and refresh-token races; Nango canonical identity binding; approval-to-real-idempotent-executor wiring; native durable tenant-bound LangGraph checkpointing; model-backed reasoning and measured citation/retrieval evaluations; complete multi-store privacy export/erasure; canonical memory/outbox consistency; durable Trigger.dev retry/recovery; real worker processing/provenance; and planning-registry reconciliation.
+
+### Library utilization
+
+**Have all listed libraries been completely utilized? No.**
+
+Inventory from all manifests, lockfile and source evidence:
+
+| Inventory | Count |
+|---|---:|
+| `package.json` manifests | 18 |
+| Bun workspaces | 17 |
+| Standalone skill-template manifest | 1 |
+| Resolved lockfile entries | 612 |
+| Unique direct runtime dependencies | 43 (13 internal, 30 external) |
+| Unique direct development dependencies | 10 across root/workspaces; 13 including standalone template |
+| Python requirements | 8 |
+
+Major technology classifications remain: Next.js/React — declared and imported, partial application integration, tests not executed, not production verified; Better Auth — declared/imported, signed-cookie resolver mismatch, not verified; Drizzle/Neon — declared/imported, migration blockers, not verified; LangGraph JS — declared/imported, custom snapshot only, not end-to-end durable; LangChain Core — declared, genuine model-backed reasoning not established; Trigger.dev — declared/imported, process-local step cache and retry gaps; S3/R2 — declared/imported, partial storage lifecycle; Zod — declared/imported, partial schema coverage; FastAPI/Pydantic/Docling — declared/imported, worker/provenance gaps and Docling unavailable; BlockNote/Mantine/Radix — declared and UI imports present, no full product/browser verification. No repository test suite was executed and no major library is production verified.
+
+Planned-but-absent: official MCP SDK v2, OpenUI Lang (proposed ADR-0018), CopilotKit, assistant-ui, official Composio/Nango/Supermemory SDKs, direct Sentry, direct Playwright/Stagehand, and unified `@debo/ai`. Custom MCP JSON-RPC, snapshot checkpointer, process-local Trigger state, in-memory connector registry, custom provider HTTP adapters, sync simulation, heuristic extraction/provenance, worker placeholders and memory-consolidation no-op are not production integrations.
+
+### CI, runtime and verification limitations
+
+- Main metadata: `protected: false`; required status enforcement off; rulesets empty.
+- Audited source SHA exact-head check-runs: 0; combined status entries: 0 (pending); Actions history total: 283, latest returned historical failure dated 2026-09-24 on old SHA `a0272adea567616c65e63d97d9e495fd597b0e2a`.
+- Runtime: Node v22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3. Bun, Docker, psql, local checkout and Docling unavailable; shell GitHub DNS fails.
+- Frozen install, TypeScript/Python tests, typecheck, lint, build, PostgreSQL, browser/security, MCP, provider/workflow, Docker and deployment gates: **NOT RUN**. No live database/provider or deployment was used.
+
+### Completion estimates
+
+- **Whole-project implementation completion: 9.27–9.95%.** Basis: 21/154 = 13.64% raw implemented-unverified checklist ratio, weighted at 68–73% because partial implementations and unverified behavior are not complete.
+- **Production readiness: 0–0.01%.** Basis: zero verified requirements, unresolved P0 migration and release-control blockers, incomplete auth/tenant controls, and no successful current-main CI/deployment evidence.
+
+### Changes this round
+
+Documentation-only. No application code, SQL migration, package manifest, lockfile, secret, database/provider or deployment changed. No repository test/build/CI pass is claimed.
+

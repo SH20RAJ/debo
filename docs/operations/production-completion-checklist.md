@@ -1,3 +1,18 @@
+## Latest audit run — workspace creation atomicity and quota reservation (2026-11-02)
+
+- Audited exact live source main `43675974e59aa49c2272842bef789a4146f7e2a1`; reviewed ten recent commit diffs and compared 17 commits since application baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713` (0 behind). No runtime source, package manifest or lockfile changed.
+- **NEW P1:** `DeboWorkspaceService.createWorkspace()` performs owner-workspace count/check, workspace INSERT, and owner-membership INSERT as separate statements. A failed second INSERT leaves an invisible owner-linked workspace that still consumes quota; concurrent creates can exceed the free-plan limit of three. The exposed `POST /api/workspaces` route uses this path. This is distinct from the existing Better Auth signup provisioning hook.
+- Required: one Neon-compatible atomic statement/CTE or proven transaction that serializes quota reservation and creates workspace plus exactly one owner membership; test second-insert failure rollback and concurrent creates at the cap. No database or concurrency test was run.
+- Existing P0/P1 auth, migration, tenant, checkpoint, approval, LangGraph, reasoning/evaluation, privacy, connector, worker and CI blockers remain open.
+- Product checklist count: **21 implemented-unverified, 0 verified, 133 open, 0 blocked, 0 superseded = 154**.
+- Library inventory: 18 manifests, 17 Bun workspaces, 612 lockfile entries, 43 direct runtime dependencies (13 internal/30 external), 10 unique direct dev dependencies across root/workspaces (13 including standalone template), 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3; Bun/Docker/psql/local checkout unavailable; shell DNS fails; Docling absent.
+- CI/release: main protected=false, required checks off, rulesets empty, exact-head check-runs 0, combined status entries 0/pending, Actions history 283 with latest returned failure on an old SHA dated 2026-09-24.
+- Required install/test/test:python/typecheck/lint/build, PostgreSQL/concurrency, browser/security, MCP, provider/workflow, Docker and deployment gates NOT RUN. Source inspection is not a repository test pass.
+- Estimates: implementation **9.27–9.95%**; production readiness **0–0.01%**. No verification credit.
+
+---
+
 ## Latest audit run — checkpoint membership and planning-registry integrity (2026-11-02)
 
 - Audited live main SHA `6eb7347720dc30755a3d1eb03928b673a967e7d6`; reviewed ten recent commit diffs and compared 15 commits since application-runtime baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713` (0 behind). No application runtime, package manifest or lockfile changes in that range.
@@ -559,6 +574,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 ## P1 — User, workspace and membership lifecycle
 
 - [ ] Implement the normative User `ACTIVE → SUSPENDED → DELETED`, Workspace `PROVISIONING → ACTIVE → SUSPENDED → DELETED`, and WorkspaceMember `INVITED → ACTIVE → REVOKED` state machines from `docs/data-model/entities.md`; add safe schema migrations/backfills, soft-delete/revocation semantics, immutable transition audit, and current-state enforcement in every session/API-key/OAuth/MCP/worker authorization path. Verify stale credentials and in-flight work are denied after suspension/revocation.
+- [ ] Make `DeboWorkspaceService.createWorkspace()` atomic: the current `POST /api/workspaces` path inserts `workspaces` and `workspace_members` in separate statements after a preflight quota count. A failed owner-membership insert leaves an invisible owner-linked workspace that still consumes quota; concurrent creates can exceed the free-plan three-workspace limit. Use one Neon-compatible SQL statement/CTE (or a proven transaction) to serialize the per-user quota check and insert both workspace and exactly one owner membership; return success only when both rows exist. Test membership-insert failure rollback and concurrent creation at the quota boundary.
 
 ## P2 — Authorization model reconciliation
 
