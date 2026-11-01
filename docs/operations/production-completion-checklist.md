@@ -1,3 +1,23 @@
+## Latest audit run — Trigger.dev retry/compensation semantics (2026-11-01)
+
+- Audited exact source main SHA `b7176fc1c4d56c48fe83b12a873d6db331044603`; inspected eight recent commits/diffs. Application implementation remains `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
+- **New P2:** `packages/workflows/src/trigger.ts` executes all registered compensations on every thrown error, then rethrows into Trigger.dev's configured retry policy. The normative workflow spec requires compensation for non-retryable failures. Compensation failures are logged/swallowed, allowing retry with uncertain partial state. Source-confirmed mismatch; no production incident reproduced.
+- The existing process-local Trigger `runStep` cache remains a separate open blocker and is not duplicated. The in-memory TaskExecutor's retry/compensation loop is not proof of Trigger adapter correctness.
+- Production worker still fails closed without a durable executor. No production Trigger task registration or deployed exposure was established. Existing wrapper test covers success/workspace guard only; retry/compensation/restart cases were not executed.
+- Required fix: verify current Trigger.dev 4.x retry/error API, compensate only after terminal failure, make compensation durable/idempotent/observable, and fail safely on cleanup failure. Test retry, terminal failure, cleanup failure, duplicate delivery and restart.
+- Revalidated P0 migrations 0005/0006, unprotected main, tenant membership/lifecycle gaps, MCP mismatch, incomplete approval executor, native LangGraph saver, model/evaluation, multi-store privacy and document-worker blockers.
+- Library inventory: 18 package manifests, 17 workspace records, 612 lockfile entries, 43 direct runtime dependencies (13 internal, 30 external), 10 direct development dependencies across workspaces (13 including standalone template), 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling unavailable.
+- CI: main unprotected, required checks off, rulesets empty; exact-head check-runs/statuses/Actions runs are zero. Historical main Actions query returned 283 runs; latest returned run is a failure on old SHA `a0272adea567616c65e63d97d9e495fd597b0e2a` from 2026-09-24. Current-main CI success not established.
+- Gates: frozen install, TypeScript/Python tests, typecheck, lint, build, PostgreSQL, Trigger retry/recovery, MCP, browser/security, provider/workflow, Docker and deployment NOT RUN.
+- Checklist: **21 [x], 0 [v], 125 [ ], 0 [!], 0 [~] = 146**.
+- Estimates: implementation **9.6–10.4%**; production readiness **0–0.01%**.
+- Documentation-only audit synchronization; no application/dependency/DB/provider/deployment change and no test/build/CI pass claimed.
+
+### New open acceptance gate
+
+- [ ] Make the Trigger.dev adapter compensation policy match `docs/specs/workflow-spec.md`: do not compensate on retryable failures before the platform retry; use current supported Trigger.dev 4.x retry/error semantics to identify terminal failure; persist compensation execution/idempotency and surface cleanup failures rather than logging and swallowing them. Test transient retry, terminal failure, compensation failure, duplicate delivery and process restart with side-effect fixtures. Keep production workflow execution fail-closed until durable steps and recovery are verified.
+
 ## Latest audit run — worker task placeholder and false-completion audit (2026-11-01)
 
 - Audited exact source main SHA 03adfa80908555968d31a21d26c21a76ab9ce5ec; inspected eight recent commit diffs. Latest application implementation remains f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713.
