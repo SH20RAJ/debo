@@ -692,13 +692,13 @@ TBD
 
 ---
 
-# DEBO-0020 — Trigger.dev v3 Project Setup & Task Runner
+# DEBO-0020 — Trigger.dev 4.x Project Setup & Task Runner
 
 Status: [ ]
 Priority: P0
 
 ## Goal
-Configure `@debo/workflows` with Trigger.dev v3 client and local dev tunneling.
+Configure `@debo/workflows` with the Trigger.dev 4.x SDK and local development runner.
 
 ## Context
 Provides durable execution for long-running ingestion jobs per ADR-0005.
@@ -707,7 +707,7 @@ Provides durable execution for long-running ingestion jobs per ADR-0005.
 DEBO-0001, DEBO-0002.
 
 ## Acceptance Criteria
-- `trigger.config.ts` initialized in `@debo/workflows`.
+- `trigger.config.ts` initialized in `@debo/workflows` using the supported Trigger.dev 4.x configuration and task APIs.
 - Local dev runner `bun run dev:workflows` tunnels tasks successfully.
 - Base task definition with retry policies and exponential backoff.
 
@@ -774,13 +774,13 @@ Priority: P0
 Build and deploy standalone MCP Server in `apps/mcp` using `@modelcontextprotocol/sdk`.
 
 ## Context
-Exposes Debo memory to Claude Desktop and Cursor over stdio and SSE per ADR-0007.
+Exposes Debo memory over Streamable HTTP (MCP 2026-07-28) and stdio per ADR-0007; legacy HTTP+SSE is not the remote transport.
 
 ## Dependencies
 DEBO-0004, DEBO-0008.
 
 ## Acceptance Criteria
-- Server supports SSE transport at `/mcp` and local stdio transport.
+- Server supports Streamable HTTP at `/mcp` and local stdio transport. `/mcp` accepts POST only; GET and DELETE return HTTP 405 with `Allow: POST`.
 - Authenticates API key via SHA-256 hash lookup in Neon DB.
 - Implements tools handshake and capability discovery.
 

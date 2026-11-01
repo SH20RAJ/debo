@@ -72,7 +72,7 @@ graph TD
 - **`DEBO-0007`**: Source grounding verifier, character span validation, bounding box mapping, anti-hallucination guard.
 
 ### Wave 4: Processing Workers & Connectors (Phase 7, 8, 12)
-- **`DEBO-0009`**: Trigger.dev v3 background task pipelines, retries, cron schedules.
+- **`DEBO-0009`**: Trigger.dev 4.x background task pipelines, retries, cron schedules.
 - **`DEBO-0010`**: Python Docling worker, layout OCR, table extraction, HTTP service.
 - **`DEBO-0011`**: Composio tool actions, Nango continuous OAuth sync, encrypted credentials vault.
 
