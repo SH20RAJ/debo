@@ -1,3 +1,17 @@
+## Latest audit run — MCP pre-authentication database-load boundary and checklist reconciliation (2026-11-01)
+
+- Audited exact live main SHA `0483028850dc69a358d8e1e0e5c28516a82ece74`; reviewed nine commits since application-runtime baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`. No application runtime source changed.
+- **New P2:** MCP authenticates before calling its per-identity limiter. Random invalid `debo_live_` credentials still trigger SHA-256 plus a Neon `api_keys.key` lookup; valid keys perform more DB admission/membership work before the MCP limiter. The in-process limiter cannot throttle unauthenticated attempts. Source-confirmed ordering; no production incident/load test reproduced.
+- Edge rate-limit configuration and origin/tunnel isolation are not verifiable from this repository/integration. The Wrangler config has no rate-limit binding. Do not infer external Cloudflare dashboard rules are absent; verify them before production.
+- Required: trusted pre-auth source-IP/connection throttle before DB-backed credential resolution; no trust in caller-supplied forwarding headers; verify origin is tunnel-only; retain shared per-identity limits and test invalid/valid credential floods, proxy spoofing and multiple instances.
+- **Checklist reconciliation:** product region was 20 [x], 0 [v], 118 [ ], 0 [!], 0 [~] = 138, not the previous summary's 21 [x], 125 [ ] = 146. Integrated seven previously logged but missing gates (Trigger retry-aware compensation; worker placeholders; API-key unique lookup; migration 0005/0006; no-extractable-content; whitespace-free worker secret; parser error redaction) and split MCP pre-auth vs shared identity throttling. Canonical product count is now **20 [x], 0 [v], 126 [ ], 0 [!], 0 [~] = 146**.
+- Main remains unprotected; exact-head check-runs 0, combined status pending with zero entries, Actions runs total_count 0, rulesets empty.
+- Library inventory unchanged: 18 manifests, 17 workspaces, 612 lockfile entries, 43 direct runtime dependencies, 10 direct dev dependencies across workspaces (13 including standalone template), 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling/docling-core unavailable.
+- Required install/test/typecheck/lint/build, PostgreSQL, MCP/browser/security/provider/workflow, Docker and deployment gates NOT RUN.
+- Estimates: implementation **9.3–10.0%**; production readiness **0–0.01%**. No verification credit.
+- Documentation-only synchronization; no application/dependency/database/provider/deployment changes and no tests/build/CI pass claimed.
+
 ## Latest audit run — Trigger.dev retry/compensation semantics (2026-11-01)
 
 - Audited exact source main SHA `b7176fc1c4d56c48fe83b12a873d6db331044603`; inspected eight recent commits/diffs. Application implementation remains `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
@@ -550,6 +564,10 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Enforce a streamed ASGI request-body byte ceiling before FastAPI JSON/multipart parsing; Pydantic field `max_length` alone is not a transport-memory limit.
 - [ ] Enforce the 300-second processing timeout, cancellation and memory-based admission at the worker boundary; verify the actual container memory limit and concurrency budget.
 - [ ] Verify raw-source retention/cleanup when ingestion or account deletion fails.
+- [ ] Replace worker task placeholders with real source-grounded durable processing: no synthetic Markdown or hardcoded page count; verify workspace-bound source metadata and exact R2 object; dispatch Docling only through an accepted durable task; persist canonical Neon source/chunk/provenance plus outbox; implement actual memory consolidation and truthful counters; prove idempotent retry, restart recovery, provider failure and cross-tenant isolation.
+- [ ] Return typed `NO_EXTRACTABLE_CONTENT` when Docling/PDF processing yields no non-empty provenance-valid chunks; never mark a zero-chunk job `COMPLETED`.
+- [ ] Reject whitespace-bearing `DEBO_INTERNAL_AUTH_SECRET` values with the same strict validator at readiness and Bearer authentication; test leading, trailing and embedded whitespace.
+- [ ] Redact document-parser/provider exception details from HTTP responses; return stable error codes/correlation IDs and retain sanitized diagnostics server-side.
 
 ## P1 — Workflows, events and connectors
 - [ ] Wire a durable Trigger.dev adapter into the TypeScript worker event path and resolve canonical tenant identity/membership before processing; keep production readiness fail-closed until verified.
@@ -560,6 +578,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Reconcile optional workflow userId with AGENTS.md: require a canonical user actor or an explicit authenticated system/service actor, and resolve authorization before every side effect.
 - [ ] Enforce idempotency keys and causal ordering; test replay/duplicate delivery.
 - [ ] Add bounded retry/backoff, dead-letter visibility, cancellation, compensation, operator repair and alerting.
+- [ ] Make Trigger.dev compensation terminal-failure-only: do not compensate before platform retries; persist idempotent compensation state and surface cleanup failures. Test transient retry, terminal failure, compensation failure, duplicate delivery and process restart.
 - [ ] Keep third-party OAuth tokens in approved vaults/encrypted storage, never plaintext product tables.
 - [x] Enforce exact `(workspaceId, userId)` ownership and `CONNECTED` status in the in-memory registry; return detached connection snapshots so callers cannot mutate canonical owner/provider identity; same-workspace cross-user and mutation regression cases are authored in `${sourceSha}` (tests NOT RUN; durable Neon persistence remains open).
 - [ ] Persist canonical Connection records in Neon with durable status/revocation and exact workspace/user ownership; remove the process-local registry from production paths.
@@ -572,7 +591,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 ## P1 — MCP, gateway and deploy safety
 - [ ] Verify official pinned MCP SDK/protocol, Streamable HTTP and stdio implementations.
 - [ ] Test real auth/tenant/capability/rate/output limits and audit for every MCP tool/resource.
-- [ ] Configure and verify shared/edge MCP rate limits across instances and restarts; the process-local MemoryRateLimiter MUST NOT be the sole production quota control.
+- [ ] Enforce trusted edge/source-IP or connection throttling before MCP bearer authentication and database-backed API-key lookup, including invalid `debo_live_` attempts; verify the origin cannot be reached outside the trusted proxy/tunnel and never trust caller-supplied forwarding headers.
+- [ ] Configure and verify shared per-identity MCP rate limits across instances and restarts; the process-local MemoryRateLimiter MUST NOT be the sole production quota control.
 - [ ] Validate MCP response contracts and ensure provider errors never masquerade as successful empties.
 - [x] Replace static gateway 200 OK health claims with a non-monitor notice.
 - [x] Remove unmeasured zero-hallucination and exact-zero tenant-fuzzing claims.
@@ -594,9 +614,11 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 ## P1 — Plans, quotas and schema
 - [ ] Enforce plan quotas in authenticated APIs/transactions, not only in UI.
 - [ ] Test workspace/member/API-key limits, per-plan connector gates, rate limits and concurrent quota races.
+- [ ] Preserve unique API-key credential identity through migration: backfill `api_keys.key` from `key_hash`, validate duplicate/null digests, enforce `UNIQUE(api_keys.key)`, and prove one digest cannot resolve to multiple workspace rows.
 - [ ] Audit workspace tables for tenant foreign keys, indexes, timestamps, uniqueness and cascade behavior.
 - [ ] Reconcile ID prefix/schema conventions with data spec or document accepted exceptions; OAuth client/code/consent/token row IDs currently use prefix + 32 hex characters instead of the required prefixed 26-character ULID (source review 2026-10-31; no code/migration change).
 - [ ] Verify repeatable migrations against clean PostgreSQL and a safe upgrade/rollback strategy.
+- [ ] Repair the ordered migration 0005/0006 chain and restore Drizzle snapshot ancestry: remove duplicate consent column/index/FK DDL, backfill existing API-key fields safely, explicitly revoke legacy sessions that cannot be reconstructed, and prove clean-install plus populated-database upgrade/rollback against PostgreSQL.
 
 ## P2 — Observability, recovery and assurance
 - [ ] Propagate request/trace/workspace/agent/tool/workflow IDs across web, graph, workers, MCP and providers.
