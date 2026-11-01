@@ -1,3 +1,16 @@
+## Latest audit run — checkpoint membership and planning-registry integrity (2026-11-02)
+
+- Audited live main SHA `6eb7347720dc30755a3d1eb03928b673a967e7d6`; reviewed ten recent commit diffs and compared 15 commits since application-runtime baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713` (0 behind). No application runtime, package manifest or lockfile changes in that range.
+- **NEW P1:** `NeonAgentCheckpointer.currentMembershipPredicate()` accepts `workspaces.owner_id = userId` even without a current `workspace_members` row. The checkpoint unit test explicitly expects `owner_id`, contradicting the security spec, agent-state contract, ADR-0015 membership hierarchy and WorkspaceMember lifecycle. The graph remains fail-closed in production until a native durable LangGraph saver exists; no production exposure or DB test was established.
+- **NEW P2:** `TASKS.yaml` is a stale 2026-10-04 registry: DEBO-0008/0009 IDs conflict with different canonical BACKLOG tickets, and 15/17 entries say `verified` despite unmet DoD criteria and null commit/PR fields. BACKLOG.md is canonical. The YAML is marked legacy/non-authoritative until remapped; no IDs were renumbered.
+- **Checklist count correction:** excluding status legend and audit-log checkboxes, the canonical requirement region was 20 [x], 0 [v], 130 [ ], 0 [!], 0 [~] = 150 before this round. Round 31 accidentally counted the legend's [x]. Two new open gates yield **20 [x], 0 [v], 132 [ ], 0 [!], 0 [~] = 152**.
+- Library inventory: 18 manifests, 17 Bun workspaces, 612 resolved lockfile entries, 43 unique runtime dependencies (13 internal/30 external), 10 direct development dependencies across root/workspaces (13 including standalone template), 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3; Bun/Docker/psql/local checkout unavailable; shell GitHub DNS fails; Docling/docling-core unavailable.
+- CI/release: main metadata says protected=false, required status enforcement off; rulesets empty; exact-head check-runs/status entries/Actions runs are zero. Current-main CI success not established.
+- Required install/test/test:python/typecheck/lint/build, PostgreSQL, Better Auth/browser, checkpoint membership/restart, MCP, provider/workflow, Docker and deployment gates NOT RUN. Documentation/source assertions are not repository test passes.
+- Estimates: implementation **8.9–9.6%**; production readiness **0–0.01%**. No verification credit.
+
+
 ## Latest audit run — Better Auth signed session-cookie verification (2026-11-02)
 
 - Audited live main SHA `c83fe947baeb0a97d1f4f8da5f65b08cc4a056a3`; inspected the ten newest commit diffs and compared 13 commits since application baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713` (0 behind). The full comparison contains only status/audit/checklist/worker-contract documentation and one blank-line-only Python test change; no application runtime, package manifest or lockfile changes.
@@ -564,6 +577,9 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [x] Harden the standalone approval-token helper to require complete cryptographic bindings and canonical JSON parameters; this is not durable issuance or one-time consumption.
 - [ ] Keep external/destructive writes disabled until the approval, executor, audit, idempotency and adversarial gates pass.
 
+## P1 — Checkpoint membership authorization
+- [ ] Remove the `workspaces.owner_id` shortcut from `currentMembershipPredicate()` in `packages/agent/src/neon-checkpointer.ts`. Every checkpoint save/latest/history operation must require a current canonical `workspace_members` row for the exact workspace/user; owner access must be represented by an owner membership row, never by `workspaces.owner_id` alone. Fail closed on absent or duplicate membership, and require ACTIVE status once lifecycle fields exist. Replace the test that expects `owner_id` with owner-without-membership denial, valid owner membership, revoked membership, and cross-workspace/user/thread cases. Keep production graph construction fail-closed until native LangGraph saver and restart/concurrency tests pass.
+
 ## P0 — Agent reasoning, durable checkpoints and citations
 - [ ] Replace the default in-memory LangGraph checkpointer with transactional Neon checkpointing bound to canonical user/workspace/thread identity.
 - [ ] Define checkpoint schema, concurrency, retention, recovery and authorization; test restart, interruption, collisions and cross-tenant reuse.
@@ -682,6 +698,9 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Reconcile ID prefix/schema conventions with data spec or document accepted exceptions; OAuth client/code/consent/token row IDs currently use prefix + 32 hex characters instead of the required prefixed 26-character ULID (source review 2026-10-31; no code/migration change).
 - [ ] Verify repeatable migrations against clean PostgreSQL and a safe upgrade/rollback strategy.
 - [ ] Repair the ordered migration 0005/0006 chain and restore Drizzle snapshot ancestry: remove duplicate consent column/index/FK DDL, backfill existing API-key fields safely, explicitly revoke legacy sessions that cannot be reconstructed, and prove clean-install plus populated-database upgrade/rollback against PostgreSQL.
+
+## P2 — Planning registry identity integrity
+- [ ] Reconcile or retire `docs/planning/TASKS.yaml`: its DEBO-0008/0009 IDs identify different work than canonical `docs/planning/BACKLOG.md`, and 15/17 task statuses are `verified` despite unmet Definition-of-Done criteria and null commit/PR evidence. Choose one canonical task registry; remap IDs, dependencies, statuses and verification SHAs before any automation consumes the YAML. Until then, treat it as legacy/non-authoritative and never use its `verified` values as completion evidence.
 
 ## P2 — Observability, recovery and assurance
 - [ ] Propagate request/trace/workspace/agent/tool/workflow IDs across web, graph, workers, MCP and providers.

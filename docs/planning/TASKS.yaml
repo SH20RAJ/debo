@@ -1,3 +1,10 @@
+# LEGACY / NON-CANONICAL REGISTRY (2026-11-02)
+# docs/planning/BACKLOG.md is the canonical engineering ticket backlog.
+# This seed registry was last updated 2026-10-04 and reuses DEBO-0008/0009 IDs
+# for different work than BACKLOG.md. Its 15/17 "verified" statuses do not meet
+# the current Definition of Done and affected commit/PR fields are null.
+# Do not use this file's IDs or statuses for sequencing/completion/verification
+# until the registry is fully remapped and reconciled.
 version: "1.0"
 updated_at: "2026-10-04T12:47:00Z"
 tasks:
