@@ -1,3 +1,22 @@
+## Latest audit run — worker task placeholder and false-completion audit (2026-11-01)
+
+- Audited exact source main SHA 03adfa80908555968d31a21d26c21a76ab9ce5ec; inspected eight recent commit diffs. Latest application implementation remains f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713.
+- **New P2:** document-process.ts fabricates extracted text when Markdown is absent, indexes it, and hardcodes one page without R2/Docling/provenance. ingest-source.ts returns QUEUED_FOR_PARSING without actually dispatching parsing when no initial content exists. memory-consolidation.ts reports every searched memory as consolidated without performing a consolidation. These are development/test task stubs; production worker currently fails closed because its executor is null outside development/test. Do not promote/count these as production integrations.
+- Existing connector-sync fixed-count simulation and Docling heuristic/provenance gaps were already recorded; no duplicate gates added.
+- Required fix: authentic R2/source validation, real Docling dispatch, canonical Neon source/chunk/outbox persistence, durable Trigger.dev idempotency/recovery, actual memory consolidation and truthful counters.
+- Revalidated P0 migrations 0005/0006, main protection disabled, lifecycle/role gaps, duplicate membership ambiguity, MCP protocol mismatch, approval executor, native LangGraph saver, model reasoning/evals, privacy export/erasure and document-worker boundaries.
+- Library inventory: 18 package manifests (17 workspaces + standalone template), 17 workspace records, 612 lockfile entries, 43 unique direct runtime dependencies (13 internal, 30 external), 10 direct development dependencies across workspaces (13 including standalone template), 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest available; FastAPI/Pydantic/pypdf/httpx/multipart installed; Docling absent; Bun/Docker/psql/local checkout unavailable.
+- CI: main unprotected, required status enforcement off, rulesets empty; exact-head statuses and PR-triggered runs empty; repository Actions runs endpoint returned total_count 0. Current-main CI success not established.
+- Gates: frozen install, TS/Python tests, typecheck, lint, build, PostgreSQL, MCP, browser/security, provider/workflow recovery, Docker and deployment tests NOT RUN.
+- Checklist: 21 [x], 0 [v], 124 [ ], 0 [!], 0 [~] = 145.
+- Estimates: implementation 9.7–10.4%; production readiness 0–0.01%.
+- No application code, dependencies, database/provider or deployment changed; no tests/build/CI pass claimed.
+
+### New open acceptance gate
+
+- [ ] Replace worker task placeholders with real source-grounded durable processing: no synthetic Markdown fallback or hardcoded page count; verify workspace-bound source metadata and exact R2 object before parsing; dispatch Docling through a durable accepted Trigger.dev task; persist canonical Neon source/chunk/provenance plus an outbox; do not return QUEUED_FOR_PARSING without a durable enqueue; implement real memory consolidation and truthful counters; prove idempotent retries, restart recovery, provider failure handling and cross-tenant isolation. Keep production worker fail-closed until these gates pass.
+
 ## Latest audit run — identity lifecycle and authorization-model reconciliation (2026-11-01)
 
 - Audited exact source main SHA `ea0f8d39d162de978df95c112c76faef99b277d0`; inspected eight recent commit diffs before source review. Latest application implementation remains `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
