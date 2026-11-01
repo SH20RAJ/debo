@@ -1,3 +1,21 @@
+## Latest audit run — migration chain integrity (2026-11-01)
+
+- Audited exact source main SHA `584384bbed910177a3da45a1bf0fec0805907bb1`; recent commits/diffs inspected before source review.
+- **New P0:** journal applies migration 0005 before 0006, but 0006 repeats 0005's `oauth_tokens.consent_id` column, unique index and FK without idempotent guards. The current sequential migration chain therefore fails at 0006 after 0005. No DB migration was executed.
+- **P0 populated-database hazard:** 0006 adds NOT NULL `api_keys.key`, `api_keys.reference_id`, and `user_sessions.token` without defaults/backfills; existing rows cannot satisfy these columns. The raw session-token column also conflicts with the hash-at-rest security requirement and current middleware reads plaintext token.
+- Snapshot history omits `0005_snapshot.json`; 0006 snapshot points to the 0004 snapshot. Drizzle generation was not run.
+- Revalidated: no composite workspace membership uniqueness; unordered MCP/OAuth membership lookups; approval ledger not wired to route/graph/executor; no native LangGraph saver; process-local Trigger step cache; in-memory connector registry; incomplete privacy export and HTTP 501 purge. OAuth authorization-code one-time consumption has a conditional atomic UPDATE; this does not prove the separate approval lifecycle.
+- Main protection is disabled; rulesets empty; exact-head check-runs 0; combined status pending with zero entries; exact-head Actions runs 0. Current-main CI success not established.
+- Library inventory: 17 Bun workspace records, 612 lockfile entries, 43 direct runtime dependencies (13 internal, 30 external), 10 direct development dependencies, 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling unavailable. All repository test/build/typecheck/lint/browser/database/provider/deployment gates NOT RUN.
+- Checklist: **21 [x], 0 [v], 120 [ ], 0 [!], 0 [~] = 141**. One new open P0 migration gate; no verification credit.
+- Estimates: implementation **10–11%** (21 × 0.70 / 141 = 10.4% weighted estimate); production readiness **0–0.01%**.
+
+### New open acceptance gate
+
+- [ ] Reconcile and repair migrations 0005/0006: remove duplicate consent column/index/FK DDL, provide explicit safe backfill/revocation for existing API-key/session rows, preserve session-token hash-at-rest, restore snapshot ancestry, and prove both clean-install and populated-database upgrades using the prescribed PostgreSQL/Drizzle tooling. Do not run against production data until reviewed and authorized.
+
+
 ## Latest audit run — document-worker completion and error-boundary correctness (2026-11-01)
 
 - Audited source SHA `1652a6248573c3aeceb9023a77eac4314c778627`; no application change after `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
