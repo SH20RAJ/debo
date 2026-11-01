@@ -1,3 +1,23 @@
+## Latest audit run — document-worker completion and error-boundary correctness (2026-11-01)
+
+- Audited source SHA `1652a6248573c3aeceb9023a77eac4314c778627`; no application change after `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
+- **New P2:** whitespace-only text and zero-item Docling output can yield zero chunks while routes return `COMPLETED`; require typed `NO_EXTRACTABLE_CONTENT` and at least one non-empty, provenance-valid chunk.
+- **New P2:** embedded whitespace passes the Python secret readiness validator but cannot be represented by the Bearer parser; readiness and auth must share a strict whitespace-free validator.
+- **New P2:** both processing routes expose raw exception strings in HTTP errors; use sanitized codes/correlation IDs and redacted server-side diagnostics.
+- Revalidated P1s: auth after FastAPI body parsing; Docling-to-heuristic fallback; synthetic provenance; coordinate normalization; text offsets/UTF-8; cross-language box schema.
+- Canonical planning files are uppercase `ROADMAP.md`, `PHASES.md`, `BACKLOG.md`; previous lowercase path probes were non-canonical.
+- Bun lockfile: 17 workspace records, 612 resolved packages, 43 direct runtime dependencies, 10 direct development dependencies, 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Runtime: Node 22.16.0, Python 3.13.5, pytest 9.0.2; Bun/Docker/psql/local checkout/Docling unavailable. Repository test/build/integration/deployment gates NOT RUN.
+- Release controls: branch metadata `protected:false`; rulesets `[]`; exact-head checks/statuses/Actions runs returned zero. Current-main CI success not established.
+- Product checklist: **21 [x], 0 [v], 119 [ ], 0 [!], 0 [~] = 140**. Three new open acceptance gates; no verification credit.
+- Estimates: implementation **11–12%**; production readiness **0–0.01%**.
+
+### New open acceptance gates
+
+- [ ] Reject whitespace-only input and zero-chunk Docling/PDF results with typed `NO_EXTRACTABLE_CONTENT`; never return `COMPLETED` without a non-empty, provenance-valid chunk.
+- [ ] Reject whitespace-bearing `DEBO_INTERNAL_AUTH_SECRET` values and use the same strict validator for readiness and Bearer authentication.
+- [ ] Replace raw parser exception details in HTTP responses with stable sanitized error codes and correlation IDs; keep redacted diagnostics server-side.
+
 ## Latest audit run — document-worker authentication before body parsing (2026-11-01)
 
 - Audited exact starting main SHA `d71ff9f2329979a8eae14d635605ac649d5f798b`; no application commit landed after the Docling resource-limit implementation `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
