@@ -1,3 +1,15 @@
+## Latest audit run — Better Auth production trusted-origin allowlist (2026-11-01)
+
+- Audited exact live main SHA c2d8fa266f652662ec2f42cf363f2ccf077c35eb; compared 12 commits since application baseline f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713. No application runtime, package manifest, or lockfile changes; latest commits are audit/status/contract updates plus a blank-line-only test change.
+- NEW P2: createDeboAuth() unconditionally trusts http://localhost:3002, including when NODE_ENV=production. Production validates BETTER_AUTH_URL but does not filter the trusted-origin list. Extra BETTER_AUTH_TRUSTED_ORIGINS entries are appended without environment-specific validation. Better Auth uses this allowlist for CSRF origin and redirect/callback validation; official guidance says localhost must not remain in a production instance.
+- Not a reproduced exploit: no browser/redirect request was executed and no production deployment was tested. The auth tests cover secret strength but no trusted-origin production assertion.
+- Required: localhost/loopback only in development/test; production exact verified HTTPS origins only; validate environment-supplied origins; test CSRF and callback/redirect rejection. Review the continuing need/control of https://ai.campusloop.space.
+- Canonical product count after this gate: 21 implemented-unverified, 0 verified, 129 open, 0 blocked, 0 superseded = 150.
+- Library inventory unchanged: 18 manifests, 17 Bun workspaces, 612 lock entries, 43 direct runtime dependencies (13 internal/30 external), 10 direct development dependencies across root/workspaces (13 including standalone template), 8 Python requirements. Have all listed libraries been completely utilized? No.
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling unavailable; shell GitHub DNS fails.
+- Required install/test/typecheck/lint/build, PostgreSQL, MCP/browser/security, provider/workflow, Docker and deployment gates NOT RUN. Exact-head checks/statuses and PR-triggered runs are empty; Actions history has 283 runs with latest returned main push failure #75 on old SHA dated 2026-09-24. Rulesets empty; branch-protection read 403 (last available metadata protected:false).
+- Estimates: implementation 9.5–10.2%; production readiness 0–0.01%. No verification credit; no application code, dependencies, DB/provider or deployment changed.
+
 ## Latest audit run — Nango sync connection identity binding (2026-11-01)
 
 - Audited exact live main SHA 5fe71828f09e172b68490e2fc14fb55127997809; inspected ten recent commits/diffs and re-read connector ADR/spec/contract/research, source, tests, project status and prior operational audit.
@@ -631,6 +643,9 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 ## P2 — MCP authentication failure classification
 - [ ] Preserve typed MCP authentication outcomes end-to-end: invalid/expired/revoked credentials remain generic HTTP 401; authenticated forbidden capabilities use generic 403; API-key quota exhaustion returns generic 429 with bounded Retry-After; canonical membership/Neon and unexpected infrastructure failures return generic 503. Do not swallow RateLimitError or database failures into null/401, and never expose raw SQL/provider errors, tokens, hashes or sensitive metadata. Add resolver-to-createHttpHandler integration tests for invalid, expired, revoked, malformed-scope, removed-membership, quota-exhaustion and database-outage paths, including response status/body/headers and credential non-disclosure.
 
+## P2 — Better Auth production trusted-origin hygiene
+
+- [ ] Exclude http://localhost:3002 and all loopback/local origins from production Better Auth trustedOrigins; allow localhost only in explicit development/test. Validate BETTER_AUTH_TRUSTED_ORIGINS at startup and permit only exact, operator-verified HTTPS production origins (no unreviewed wildcard). Test production configuration, CSRF Origin rejection, and callback/redirect allowlist behavior; review every extra origin, including https://ai.campusloop.space.
 ## P1 — UI, generative UI and product claims
 - [ ] Audit responsive layout and WCAG 2.1 AA keyboard/contrast/screen-reader/reduced-motion behavior from mobile to ultrawide.
 - [ ] Verify citations open authentic sources and highlight exact quotes/pages/timecodes; remove mock previews.
