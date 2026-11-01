@@ -1,15 +1,29 @@
+## Latest audit run — MCP authentication error classification (2026-11-01)
+
+- Audited exact live main SHA 0d44e77630a1ff0845d819723b548e698c328b97; compare against main was identical. Reviewed 10 newest commits/diffs; no application runtime or dependency/lockfile changes.
+- **New P2:** createMcpAuthResolver swallows all errors from canonical membership lookup and first-party API-key verification. verifyApiKey throws typed 429 RateLimitError on quota exhaustion and can surface database errors; the MCP handler maps thrown resolver failures to generic 503 but maps null to generic 401. Quota exhaustion and DB outages therefore appear as invalid credentials. Fail-closed; no bypass or incident reproduced.
+- Required: preserve generic 401 for invalid/expired/revoked credentials, generic 403 for forbidden capabilities, 429 plus bounded Retry-After for quota exhaustion, and generic 503 for database/infrastructure failures. Never expose raw exception details or credentials. Add resolver-to-HTTP tests for each path.
+- Round 26's pre-authentication DB-throttling finding remains separate and open.
+- Revalidated: approval primitives exist but no executor/resume; no native LangGraph saver; excerpt-only reasoning; journal-only export and HTTP 501 purge; migration 0005/0006 conflict and missing 0005 snapshot; missing membership uniqueness; process-local connector/Trigger state; worker placeholders; custom MCP protocol mismatch.
+- Release controls: branch object protected: false, rulesets empty; exact-head check-runs 0; combined status pending with 0 entries. Build/test workflow is configured for push/PR to main, but no run exists for this head. Actions history: 283 runs; latest returned main push run #75 failed on old SHA a0272adea567616c65e63d97d9e495fd597b0e2a on 2026-09-24. Current-main CI success not established.
+- Checklist correction: pre-round-26 product section was 21 [x], 0 [v], 118 [ ] = 139; post-round-26 was 21 [x], 0 [v], 126 [ ] = 147. The previous round-26 note incorrectly reported 20 implemented items. Adding this gate gives 21 [x], 0 [v], 127 [ ] = 148.
+- Library inventory unchanged: 18 manifests, 17 Bun workspaces, 612 lockfile entries, 43 direct runtime dependencies (13 internal, 30 external), 10 direct dev dependencies across root/workspaces (13 including standalone template), 8 Python requirements. Major libraries remain partial/unverified; planned-but-absent and custom adapters are listed in the operational audit. Have all listed libraries been completely utilized? No.
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling unavailable.
+- Required install/test/typecheck/lint/build, PostgreSQL, MCP/browser/security, provider/workflow, Docker and deployment gates NOT RUN.
+- Estimates: implementation 9.6–10.4%; production readiness 0–0.01%. No verification credit.
+- Documentation-only update; no application/dependency/DB/provider/deployment change and no test/build/CI pass claimed.
 ## Latest audit run — MCP pre-authentication database-load boundary and checklist reconciliation (2026-11-01)
 
 - Audited exact live main SHA `0483028850dc69a358d8e1e0e5c28516a82ece74`; reviewed nine commits since application-runtime baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`. No application runtime source changed.
 - **New P2:** MCP authenticates before calling its per-identity limiter. Random invalid `debo_live_` credentials still trigger SHA-256 plus a Neon `api_keys.key` lookup; valid keys perform more DB admission/membership work before the MCP limiter. The in-process limiter cannot throttle unauthenticated attempts. Source-confirmed ordering; no production incident/load test reproduced.
 - Edge rate-limit configuration and origin/tunnel isolation are not verifiable from this repository/integration. The Wrangler config has no rate-limit binding. Do not infer external Cloudflare dashboard rules are absent; verify them before production.
 - Required: trusted pre-auth source-IP/connection throttle before DB-backed credential resolution; no trust in caller-supplied forwarding headers; verify origin is tunnel-only; retain shared per-identity limits and test invalid/valid credential floods, proxy spoofing and multiple instances.
-- **Checklist reconciliation:** product region was 20 [x], 0 [v], 118 [ ], 0 [!], 0 [~] = 138, not the previous summary's 21 [x], 125 [ ] = 146. Integrated seven previously logged but missing gates (Trigger retry-aware compensation; worker placeholders; API-key unique lookup; migration 0005/0006; no-extractable-content; whitespace-free worker secret; parser error redaction) and split MCP pre-auth vs shared identity throttling. Canonical product count is now **20 [x], 0 [v], 126 [ ], 0 [!], 0 [~] = 146**.
+- **Checklist reconciliation:** product region was 21 [x], 0 [v], 118 [ ], 0 [!], 0 [~] = 139, not the previous summary's 21 [x], 125 [ ] = 146. Integrated seven previously logged but missing gates (Trigger retry-aware compensation; worker placeholders; API-key unique lookup; migration 0005/0006; no-extractable-content; whitespace-free worker secret; parser error redaction) and split MCP pre-auth vs shared identity throttling. Canonical product count is now **21 [x], 0 [v], 126 [ ], 0 [!], 0 [~] = 147**.
 - Main remains unprotected; exact-head check-runs 0, combined status pending with zero entries, Actions runs total_count 0, rulesets empty.
 - Library inventory unchanged: 18 manifests, 17 workspaces, 612 lockfile entries, 43 direct runtime dependencies, 10 direct dev dependencies across workspaces (13 including standalone template), 8 Python requirements. **Have all listed libraries been completely utilized? No.**
 - Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2; Bun, Docker, psql, local checkout and Docling/docling-core unavailable.
 - Required install/test/typecheck/lint/build, PostgreSQL, MCP/browser/security/provider/workflow, Docker and deployment gates NOT RUN.
-- Estimates: implementation **9.3–10.0%**; production readiness **0–0.01%**. No verification credit.
+- Estimates: implementation **9.7–10.4%**; production readiness **0–0.01%**. No verification credit.
 - Documentation-only synchronization; no application/dependency/database/provider/deployment changes and no tests/build/CI pass claimed.
 
 ## Latest audit run — Trigger.dev retry/compensation semantics (2026-11-01)
@@ -600,6 +614,9 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Add shell integration tests for wrong branch, dirty tree, divergent history, failed gates and proof deployment is skipped.
 - [ ] Verify real origins, TLS, redirects/cache policy, proxy loops and service health after authorized deployment.
 - [ ] Match every live health/deployment report to the exact deployed source SHA.
+
+## P2 — MCP authentication failure classification
+- [ ] Preserve typed MCP authentication outcomes end-to-end: invalid/expired/revoked credentials remain generic HTTP 401; authenticated forbidden capabilities use generic 403; API-key quota exhaustion returns generic 429 with bounded Retry-After; canonical membership/Neon and unexpected infrastructure failures return generic 503. Do not swallow RateLimitError or database failures into null/401, and never expose raw SQL/provider errors, tokens, hashes or sensitive metadata. Add resolver-to-createHttpHandler integration tests for invalid, expired, revoked, malformed-scope, removed-membership, quota-exhaustion and database-outage paths, including response status/body/headers and credential non-disclosure.
 
 ## P1 — UI, generative UI and product claims
 - [ ] Audit responsive layout and WCAG 2.1 AA keyboard/contrast/screen-reader/reduced-motion behavior from mobile to ultrawide.
