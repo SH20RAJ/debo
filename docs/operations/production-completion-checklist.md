@@ -1,15 +1,14 @@
-## Latest audit run — citation geometry, worker request bounds and release-control revalidation (2026-11-01)
+## Latest audit run — document-worker authentication before body parsing (2026-11-01)
 
-- Audited exact starting main SHA `a4919a181690182ac828a790b405e3846db2f398`; no application commit landed after the Docling resource-limit implementation `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
-- Revalidated the Docling coordinate defect: raw `l/t/r/b` are forwarded without page-size normalization or `coord_origin` conversion; missing provenance receives a generic box. Official Docling Core exposes `normalized(page_size)`, page `Size`, and TOPLEFT/BOTTOMLEFT origins. The fake converter test does not exercise real provenance.
-- Added a distinct cross-language contract gate: Python worker emits `x0,y0,x1,y1`, while TypeScript `ProvenanceLocation.boundingBox` expects `x1,y1,x2,y2`; the worker contract does not define the chunk schema.
-- Revalidated text provenance and parser failure paths: text is decoded with replacement and receives fabricated PDF boxes rather than character offsets; Docling/pypdf exceptions can fall through to heuristic PDF parsing and placeholder content.
-- Added gates for pre-parse streamed JSON body limits and the contract's 300-second timeout / 4096 MiB / 90% memory admission controls, which are not implemented in the active FastAPI service code.
-- GitHub release evidence: current main metadata says `protected: false`, required status enforcement off, rulesets empty; exact-main check-runs and combined statuses are zero. Latest returned main push run is Verify Debo #36023335869 on 2026-09-24, failure on an older SHA. Current Build & Test workflow has a main push trigger, but no successful current-main run is established.
-- Product checklist: **21 [x], 0 [v], 115 [ ], 0 [!], 0 [~] = 136**. Six new open acceptance gates were added; no verification credit.
-- Library inventory: 18 manifests (17 Bun workspace records plus one skill-template manifest), 612 resolved lockfile entries, 43 direct runtime names, 13 direct development names, 8 Python requirements. **Have all listed libraries been completely utilized? No.** Planned-but-absent libraries and custom adapters/simulations are detailed in PROJECT_STATUS and the operational audit.
-- Estimates: implementation **12–13%**; production readiness **0–0.01%**. Tests, builds, CI success and deployment remain unverified.
-- This is a documentation/checklist update only; no application code or dependencies changed.
+- Audited exact starting main SHA `d71ff9f2329979a8eae14d635605ac649d5f798b`; no application commit landed after the Docling resource-limit implementation `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
+- **New P1:** FastAPI reads/decodes JSON or parses multipart forms before resolving route dependencies. The document worker puts `verify_bearer_token` in `Depends`, so unauthenticated requests can consume body/form parsing resources before authentication. Confirmed in official FastAPI 0.115.0 (declared minimum) and 0.128.2 (available runtime). Multipart upload spooling precedes the endpoint's bounded file read.
+- Added a normative contract gate: enforce bearer auth at an outer ASGI boundary before body/form parsing, reject unauthorized bodies without consuming them, and count actual streamed bytes for JSON/multipart including framing. A route-level dependency and Pydantic field limit do not satisfy this.
+- Exact-main check-runs, combined status entries and Actions runs are all zero. Main is unprotected, required status enforcement is off, and repository rulesets are empty. Latest returned main push run is Verify Debo #36023335869 on old SHA `a0272adea567616c65e63d97d9e495fd597b0e2a`, failed 2026-09-24.
+- Product checklist: **21 [x], 0 [v], 116 [ ], 0 [!], 0 [~] = 137**. One new open acceptance gate; no verification credit.
+- Library inventory: 18 manifests, 17 Bun workspace records, 612 lockfile entries, 43 direct runtime names, 13 direct development names, 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- Estimates: implementation **11.5–12.5%**; production readiness **0–0.01%**. Repository tests/build/typecheck/lint, Python tests, DB/browser/provider/workflow and deployment gates remain NOT RUN.
+- Documentation-only change; no application code or dependencies changed.
+
 
 ## Latest audit run — Docling conversion resource limits (2026-11-01)
 
@@ -329,7 +328,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Pass formatting/lint on all relevant source and configuration files.
 - [ ] Build all workspaces/apps from a clean checkout with validated environment fixtures.
 - [ ] Obtain completed CI for the exact release SHA; expose failed, cancelled and skipped jobs clearly.
-- [ ] Require branch protection and required status checks on main; current branch metadata at `a4919a181690182ac828a790b405e3846db2f398` reports `protected: false`, protection disabled, required-status enforcement off, and repository rulesets empty (branch-protection detail endpoint returned 403 to this integration).
+- [ ] Require branch protection and required status checks on main; current branch metadata at `d71ff9f2329979a8eae14d635605ac649d5f798b` reports `protected: false`, protection disabled, required-status enforcement off, and repository rulesets empty (branch-protection detail endpoint returned 403 to this integration).
 - [ ] Add dependency vulnerability, license-policy, secret-scanning, lockfile-reproducibility, SBOM and provenance gates.
 - [ ] Commit a hash-locked Python worker dependency resolution and make CI/Docker install from the same locked set; no floating lower-bound-only production installs.
 - [ ] Pin the document-worker base image by immutable digest and pin/snapshot OS packages; verify reproducible image digest, SBOM and provenance.
@@ -423,7 +422,8 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Normalize every Docling bounding box against the actual page `Size`, convert `coord_origin` to the documented top-left convention, and reject missing/invalid/out-of-page geometry.
 - [ ] Reconcile Python worker bounding-box keys with TypeScript `ProvenanceLocation.boundingBox`; define one cross-language schema and add a shared serialization fixture.
 - [ ] Preserve original-source character offsets for text chunks, reject invalid UTF-8, and never serialize text provenance as fabricated PDF page/bounding-box coordinates.
-- [ ] Enforce a streamed ASGI request-body byte ceiling before FastAPI JSON parsing; Pydantic field `max_length` alone is not a transport-memory limit.
+- [ ] Authenticate protected document-worker routes at the ASGI boundary before FastAPI reads/parses JSON or multipart bodies; reject unauthorized requests without consuming their body.
+- [ ] Enforce a streamed ASGI request-body byte ceiling before FastAPI JSON/multipart parsing; Pydantic field `max_length` alone is not a transport-memory limit.
 - [ ] Enforce the 300-second processing timeout, cancellation and memory-based admission at the worker boundary; verify the actual container memory limit and concurrency budget.
 - [ ] Verify raw-source retention/cleanup when ingestion or account deletion fails.
 
