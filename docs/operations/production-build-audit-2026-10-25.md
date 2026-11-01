@@ -2467,3 +2467,56 @@ The service deployments also need their own production config, including `DATABA
 4. Finish service-by-service auth, tenant isolation, request validation, rate limiting, and safe-error audit.
 5. Complete privacy export/purge workflows and confirm storage/memory-provider deletion.
 6. Smoke-test sign-in/signup, journal CRUD, memory indexing, Ask Debo, workspace switching, MCP auth and all deployment origins.
+
+
+---
+
+## 2026-11-02 — Audit round 33: canonical dependency-graph reconciliation
+
+**Audited source main:** `ede4ee2e98568c09b4137c67e3c26eae19b34997` (freshly confirmed before the write).
+
+### Finding — P2 planning identity drift
+
+The canonical backlog is `docs/planning/BACKLOG.md`, but the active dependency graph used stale ticket IDs and labels. For example, the graph assigned DEBO-0008 to the MCP server and DEBO-0009 to Trigger.dev, while the canonical backlog assigns those IDs to the Memory Provider interface and Supermemory adapter. It also mislabelled DEBO-0002 through DEBO-0007 and DEBO-0010/0011/0013/0014, and omitted 13 canonical tickets.
+
+**Fix:** `docs/planning/dependency-graph.md` now contains all 27 canonical ticket IDs and titles. Every prerequisite edge is copied from the matching BACKLOG ticket's Dependencies section; no inferred dependencies or completion statuses are introduced. The graph explicitly defers to BACKLOG.md and is a visualization only. `TASKS.yaml` remains legacy/non-authoritative pending full ID/status/verification reconciliation.
+
+### Checklist arithmetic correction
+
+A direct recount of the canonical product requirement region (P0 through P2, excluding audit history) gives:
+
+| Status | Count |
+|---|---:|
+| Implemented-unverified `[x]` | 21 |
+| Verified `[v]` | 0 |
+| Open `[ ]` | 132 |
+| Blocked `[!]` | 0 |
+| Superseded `[~]` | 0 |
+| **Total** | **153** |
+
+Round 32's 20/152 count omitted one implemented-unverified requirement. No requirement is newly verified.
+
+### Whole-project revalidation
+
+The P0 migration 0005/0006 conflict, absent snapshot ancestry and unsafe populated-database additions remain open. Main is unprotected. Better Auth signed-cookie verification and production localhost-origin hygiene remain open. Workspace membership uniqueness/lifecycle and exact-one authorization remain incomplete. The Neon snapshot adapter still uses the owner-ID fallback instead of requiring canonical membership, although production graph construction fails closed because no native LangGraph saver exists. Approval issuance/consumption is not connected to a real idempotent executor. Model-backed reasoning and measured citation/retrieval evaluations are missing. Privacy export remains journal-only and purge returns HTTP 501. Nango identity binding, durable connectors, Trigger.dev retry recovery, worker provenance/placeholders and MCP protocol/ingress/error handling remain incomplete.
+
+### Library utilization
+
+**Have all listed libraries been completely utilized? No.**
+
+The manifest/lockfile inventory is unchanged: 18 package manifests, 17 Bun workspace records, 612 resolved lockfile entries, 43 direct runtime dependencies (13 internal and 30 external), 10 direct development dependencies across root/workspaces (13 including the standalone template), and 8 Python requirements. Major frameworks are declared/imported but only partially integrated; no repository tests ran and no major library is production verified. Official MCP SDK v2, OpenUI Lang, CopilotKit, assistant-ui, official Composio/Nango/Supermemory SDKs, direct Sentry, direct Playwright/Stagehand, and unified `@debo/ai` remain absent. Custom MCP JSON-RPC, snapshot checkpointing, process-local workflow state, in-memory connectors, provider HTTP adapters, sync simulation and worker placeholders are not complete production integrations.
+
+### Verification limitations
+
+- Runtime: Node v22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3.
+- Bun, Docker, psql and a local repository checkout are unavailable. GitHub DNS resolution from the shell fails. Docling/docling-core are not installed.
+- Exact-head GitHub check-runs: 0; combined statuses: 0; Actions runs: 0; repository rulesets: empty; branch metadata reports `protected: false`.
+- Frozen install, TypeScript/Python tests, typecheck, lint, build, database migration/concurrency, browser/security, provider/workflow, Docker and deployment gates: **NOT RUN**.
+- Documentation consistency assertions passed, but are not repository test passes. No live database/provider or deployment was used.
+
+### Estimates
+
+- **Whole-project implementation completion: 9.33–10.02%.** Basis: 21/153 = 13.73% raw implemented-unverified checklist ratio, weighted at 68–73% because partial adapters and unverified behavior are not complete implementations.
+- **Production readiness: 0–0.01%.** Basis: zero verified requirements, unresolved P0 migration and release-control blockers, incomplete tenant/auth controls, and no successful current-main CI/deployment evidence.
+
+No application source, migration, dependency, secret, live database/provider, or deployment changed in this round.

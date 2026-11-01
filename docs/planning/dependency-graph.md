@@ -1,87 +1,129 @@
 # Debo Implementation Dependency Graph
 
-This document details the topological dependency graph across all system modules, packages, and services. Work cannot advance to a downstream layer until upstream contracts and baseline implementations are verified.
+This graph is a derived view of the **canonical ticket backlog** in `docs/planning/BACKLOG.md`. Ticket IDs, titles, and prerequisite edges below are copied from each ticket's `## Dependencies` section. The backlog is authoritative; this file is not a second task registry and carries no implementation or verification status.
+
+**Edge direction:** prerequisite → dependent. A downstream task must not be treated as ready merely because its node appears in the graph; the prerequisite ticket must meet the Definition of Done.
 
 ```mermaid
 graph TD
-    classDef foundation fill:#1e293b,stroke:#475569,stroke-width:2px,color:#f8fafc;
-    classDef platform fill:#0f766e,stroke:#14b8a6,stroke-width:2px,color:#f0fdfa;
-    classDef memory fill:#4338ca,stroke:#6366f1,stroke-width:2px,color:#e0e7ff;
-    classDef agent fill:#7e22ce,stroke:#a855f7,stroke-width:2px,color:#faf5ff;
-    classDef surface fill:#b45309,stroke:#f59e0b,stroke-width:2px,color:#fef3c7;
-
-    F1["DEBO-0001: Monorepo Foundation & Tooling"]:::foundation
-    F2["DEBO-0002: Domain Types & Error Envelopes"]:::foundation
-    
-    P1["DEBO-0003: Neon DB Schema & Drizzle ORM"]:::platform
-    P2["DEBO-0004: Identity, Tenancy & Non-LLM Auth"]:::platform
-    P3["DEBO-0005: R2 Storage & Presigned URLs"]:::platform
-    
-    M1["DEBO-0006: MemoryProvider & Supermemory"]:::memory
-    M2["DEBO-0007: Source Grounding & Citations"]:::memory
-    
-    W1["DEBO-0009: Durable Workflows (Trigger.dev)"]:::platform
-    W2["DEBO-0010: Document Worker (Docling FastAPI)"]:::platform
-    W3["DEBO-0011: Connectors (Composio / Nango)"]:::platform
-    
-    A1["DEBO-0012: LangGraph JS Agent Runtime"]:::agent
-    
-    S1["DEBO-0008: Official MCP Server (apps/mcp)"]:::surface
-    S2["DEBO-0013: Agentic UI & Web App (apps/web)"]:::surface
-    S3["DEBO-0014: E2E Verification & Hardening"]:::surface
-
-    F1 --> F2
-    F2 --> P1
-    F2 --> P2
-    P1 --> P2
-    P2 --> P3
-    P1 --> M1
-    F2 --> M1
-    P3 --> M2
-    M1 --> M2
-    P3 --> W2
-    P1 --> W1
-    M1 --> W1
-    P2 --> W3
-    M1 --> A1
-    M2 --> A1
-    P2 --> A1
-    A1 --> S1
-    M1 --> S1
-    A1 --> S2
-    P2 --> S2
-    S1 --> S3
-    S2 --> S3
+classDef foundation fill:#1e293b,stroke:#475569,stroke-width:2px,color:#f8fafc;
+classDef data fill:#0f766e,stroke:#14b8a6,stroke-width:2px,color:#f0fdfa;
+classDef memory fill:#4338ca,stroke:#6366f1,stroke-width:2px,color:#e0e7ff;
+classDef agent fill:#7e22ce,stroke:#a855f7,stroke-width:2px,color:#faf5ff;
+classDef surface fill:#b45309,stroke:#f59e0b,stroke-width:2px,color:#fef3c7;
+classDef platform fill:#155e75,stroke:#0891b2,stroke-width:2px,color:#ecfeff;
+classDef connectors fill:#854d0e,stroke:#eab308,stroke-width:2px,color:#fefce8;
+classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
+    D0001["DEBO-0001: Monorepo Root & Workspace Setup"]:::foundation
+    D0002["DEBO-0002: Base TypeScript Configuration & Biome Linting"]:::foundation
+    D0003["DEBO-0003: Neon DB Connection & Drizzle ORM Setup"]:::data
+    D0004["DEBO-0004: Core Tenancy Schemas (User, Workspace, Member)"]:::data
+    D0005["DEBO-0005: Authentication Middleware & Session Verification"]:::platform
+    D0006["DEBO-0006: Cloudflare R2 Client & Pre-Signed URL Generator"]:::platform
+    D0007["DEBO-0007: Source & Media Relational Ingestion Tables"]:::data
+    D0008["DEBO-0008: Memory Provider Interface & Types"]:::memory
+    D0009["DEBO-0009: Supermemory Client Adapter Integration"]:::memory
+    D0010["DEBO-0010: Hybrid Search & BM25 Keyword Retrieval"]:::memory
+    D0011["DEBO-0011: Automated Memory Benchmark Test Harness"]:::memory
+    D0012["DEBO-0012: LangGraph Agent Graph Compilation (AskDebo)"]:::agent
+    D0013["DEBO-0013: Deterministic Citation Validation Node"]:::agent
+    D0014["DEBO-0014: Drizzle Checkpointer for Agent State"]:::agent
+    D0015["DEBO-0015: AG-UI Streaming Protocol Route Handler"]:::surface
+    D0016["DEBO-0016: Editorial Design Tokens & Radix UI Components"]:::surface
+    D0017["DEBO-0017: Interactive Citation Preview Drawer"]:::surface
+    D0018["DEBO-0018: Composio Core Integration & Action Gateway"]:::connectors
+    D0019["DEBO-0019: Human-in-the-Loop Approval Interruption Node"]:::agent
+    D0020["DEBO-0020: Trigger.dev 4.x Project Setup & Task Runner"]:::platform
+    D0021["DEBO-0021: Background Document Ingestion Pipeline Task"]:::platform
+    D0022["DEBO-0022: Official MCP Server Implementation (apps/mcp)"]:::surface
+    D0023["DEBO-0023: Standard Memory & Source MCP Tools"]:::surface
+    D0024["DEBO-0024: MCP Apps Sandboxed Decision Canvas"]:::surface
+    D0025["DEBO-0025: Python Document Worker Container (Docling OCR)"]:::platform
+    D0026["DEBO-0026: OpenTelemetry Distributed Tracing & LangSmith Setup"]:::platform
+    D0027["DEBO-0027: Multi-Tenant Security & 10,000-Probe Audit Suite"]:::security
+    D0001 --> D0002
+    D0001 --> D0003
+    D0002 --> D0003
+    D0003 --> D0004
+    D0004 --> D0005
+    D0001 --> D0006
+    D0002 --> D0006
+    D0004 --> D0007
+    D0006 --> D0007
+    D0001 --> D0008
+    D0002 --> D0008
+    D0008 --> D0009
+    D0004 --> D0010
+    D0009 --> D0010
+    D0010 --> D0011
+    D0008 --> D0012
+    D0010 --> D0012
+    D0012 --> D0013
+    D0004 --> D0014
+    D0012 --> D0014
+    D0005 --> D0015
+    D0012 --> D0015
+    D0001 --> D0016
+    D0002 --> D0016
+    D0013 --> D0017
+    D0016 --> D0017
+    D0004 --> D0018
+    D0014 --> D0019
+    D0018 --> D0019
+    D0001 --> D0020
+    D0002 --> D0020
+    D0006 --> D0021
+    D0007 --> D0021
+    D0009 --> D0021
+    D0020 --> D0021
+    D0004 --> D0022
+    D0008 --> D0022
+    D0022 --> D0023
+    D0022 --> D0024
+    D0001 --> D0025
+    D0005 --> D0026
+    D0012 --> D0026
+    D0004 --> D0027
+    D0010 --> D0027
+    D0022 --> D0027
 ```
 
----
+## Canonical ticket mapping
 
-## Topological Execution Waves
+| Ticket | Canonical title | Prerequisites from BACKLOG.md |
+|---|---|---|
+| DEBO-0001 | Monorepo Root & Workspace Setup | None |
+| DEBO-0002 | Base TypeScript Configuration & Biome Linting | DEBO-0001 |
+| DEBO-0003 | Neon DB Connection & Drizzle ORM Setup | DEBO-0001, DEBO-0002 |
+| DEBO-0004 | Core Tenancy Schemas (User, Workspace, Member) | DEBO-0003 |
+| DEBO-0005 | Authentication Middleware & Session Verification | DEBO-0004 |
+| DEBO-0006 | Cloudflare R2 Client & Pre-Signed URL Generator | DEBO-0001, DEBO-0002 |
+| DEBO-0007 | Source & Media Relational Ingestion Tables | DEBO-0004, DEBO-0006 |
+| DEBO-0008 | Memory Provider Interface & Types | DEBO-0001, DEBO-0002 |
+| DEBO-0009 | Supermemory Client Adapter Integration | DEBO-0008 |
+| DEBO-0010 | Hybrid Search & BM25 Keyword Retrieval | DEBO-0004, DEBO-0009 |
+| DEBO-0011 | Automated Memory Benchmark Test Harness | DEBO-0010 |
+| DEBO-0012 | LangGraph Agent Graph Compilation (AskDebo) | DEBO-0008, DEBO-0010 |
+| DEBO-0013 | Deterministic Citation Validation Node | DEBO-0012 |
+| DEBO-0014 | Drizzle Checkpointer for Agent State | DEBO-0004, DEBO-0012 |
+| DEBO-0015 | AG-UI Streaming Protocol Route Handler | DEBO-0005, DEBO-0012 |
+| DEBO-0016 | Editorial Design Tokens & Radix UI Components | DEBO-0001, DEBO-0002 |
+| DEBO-0017 | Interactive Citation Preview Drawer | DEBO-0013, DEBO-0016 |
+| DEBO-0018 | Composio Core Integration & Action Gateway | DEBO-0004 |
+| DEBO-0019 | Human-in-the-Loop Approval Interruption Node | DEBO-0014, DEBO-0018 |
+| DEBO-0020 | Trigger.dev 4.x Project Setup & Task Runner | DEBO-0001, DEBO-0002 |
+| DEBO-0021 | Background Document Ingestion Pipeline Task | DEBO-0006, DEBO-0007, DEBO-0009, DEBO-0020 |
+| DEBO-0022 | Official MCP Server Implementation (apps/mcp) | DEBO-0004, DEBO-0008 |
+| DEBO-0023 | Standard Memory & Source MCP Tools | DEBO-0022 |
+| DEBO-0024 | MCP Apps Sandboxed Decision Canvas | DEBO-0022 |
+| DEBO-0025 | Python Document Worker Container (Docling OCR) | DEBO-0001 |
+| DEBO-0026 | OpenTelemetry Distributed Tracing & LangSmith Setup | DEBO-0005, DEBO-0012 |
+| DEBO-0027 | Multi-Tenant Security & 10,000-Probe Audit Suite | DEBO-0004, DEBO-0010, DEBO-0022 |
 
-### Wave 1: Repository Foundation (Phase 1)
-- **`DEBO-0001`**: Monorepo scaffolding, Bun workspaces, Turborepo, shared tsconfig, Biome linting.
-- **`DEBO-0002`**: Domain primitives, error types, result envelopes, zero-dependency contract types.
+## Reconciliation rules
 
-### Wave 2: Persistence & Authorization (Phase 2 & 3)
-- **`DEBO-0003`**: PostgreSQL Drizzle schema, 24 normalized entities, tenant foreign keys, migration generator.
-- **`DEBO-0004`**: Deterministic auth resolver, session verification, workspace context, Non-LLM Authority invariant.
-- **`DEBO-0005`**: Cloudflare R2 object storage client, SigV4 presigned upload/download URLs.
-
-### Wave 3: Memory Subsystem & Provenance (Phase 4)
-- **`DEBO-0006`**: `MemoryProvider` contract, Supermemory SDK adapter, semantic recall, fallback degraded mode.
-- **`DEBO-0007`**: Source grounding verifier, character span validation, bounding box mapping, anti-hallucination guard.
-
-### Wave 4: Processing Workers & Connectors (Phase 7, 8, 12)
-- **`DEBO-0009`**: Trigger.dev 4.x background task pipelines, retries, cron schedules.
-- **`DEBO-0010`**: Python Docling worker, layout OCR, table extraction, HTTP service.
-- **`DEBO-0011`**: Composio tool actions, Nango continuous OAuth sync, encrypted credentials vault.
-
-### Wave 5: Agent Intelligence Core (Phase 5)
-- **`DEBO-0012`**: LangGraph JS cyclic state graph engine, tool permission pipeline, human approval interrupts.
-
-### Wave 6: Presentation & External Gateways (Phase 6, 9)
-- **`DEBO-0008`**: Official MCP server (`apps/mcp`), Streamable HTTP & stdio transports, tool taxonomy.
-- **`DEBO-0013`**: Next.js App Router web application (`apps/web`), AG-UI streaming protocol, calm editorial Radix/Tailwind components.
-
-### Wave 7: Verification & Hardening (Phase 16)
-- **`DEBO-0014`**: Full-system E2E test suite, memory evaluation benchmarks, security penetration checks, Cloudflare Tunnel verification.
+1. `docs/planning/BACKLOG.md` is the canonical engineering ticket registry.
+2. Update this graph only from the dependency declarations in the corresponding backlog tickets; do not invent or silently infer edges.
+3. Keep `docs/planning/TASKS.yaml` non-authoritative until its legacy IDs, dependencies, statuses, and verification evidence are fully reconciled.
+4. A graph node or dependency edge is not evidence that work is implemented, tested, or verified. Use `PROJECT_STATUS.md`, the production completion checklist, and exact-SHA CI evidence for status.
+5. If a backlog ticket is added, removed, renamed, or has its prerequisites changed, update this derived graph in the same documentation change and validate that every referenced ID exists exactly once.
