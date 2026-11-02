@@ -1,6 +1,6 @@
 # HTTP API Contract Specification
 
-This document defines the primary REST and streaming route handlers implemented in `apps/web/src/app/api/*`.
+This document defines normative REST and streaming route contracts for `apps/web/src/app/api/*`. It does not imply that every documented route has a handler: unimplemented routes MUST be marked planned and MUST NOT be advertised as available. At audited main SHA `b4195a43ce1e98818578a0bbe60cee97a61cde81`, the source upload/process routes below are PLANNED / NOT IMPLEMENTED because no `apps/web/src/app/api/sources` handlers exist.
 
 ---
 
@@ -48,8 +48,9 @@ If `active_workspace_id` is missing, the server may auto-select a workspace only
   - `event: citation` -> `{ "citationId": "cit_...", "chunkId": "chk_..." }`
   - `event: done` -> `{ "isComplete": true }`
 
-### `POST /api/sources/upload` (Direct R2 Upload)
-- **Description**: Generates an authenticated, pre-signed AWS S3/R2 PUT URL for direct browser-to-bucket upload.
+### Planned — NOT IMPLEMENTED: `POST /api/sources/upload` (Direct R2 Upload)
+**Implementation status at audited main SHA `b4195a43ce1e98818578a0bbe60cee97a61cde81`: NOT IMPLEMENTED.** No handler exists in the current web API route tree; DEBO-0032 owns delivery. Do not advertise this endpoint or return a success response until its route and integration tests are verified.
+- **Description**: The planned handler generates an authenticated, pre-signed AWS S3/R2 PUT URL for direct browser-to-bucket upload. The server derives the actor/workspace, creates the canonical Source row, and derives the object key; request fields never establish identity or supply an arbitrary key.
 - **Request Body**:
   ```json
   {
@@ -68,9 +69,10 @@ If `active_workspace_id` is missing, the server may auto-select a workspace only
   }
   ```
 
-### `POST /api/sources/{sourceId}/process`
-- **Description**: Notifies Debo that the raw file has been uploaded to R2, initiating the Trigger.dev parsing pipeline.
-- **Response**: `202 Accepted` with `{ "jobId": "wfr_01J..." }`.
+### Planned — NOT IMPLEMENTED: `POST /api/sources/{sourceId}/process`
+**Implementation status at audited main SHA `b4195a43ce1e98818578a0bbe60cee97a61cde81`: NOT IMPLEMENTED.** No handler exists in the current web API route tree; DEBO-0032 owns delivery. Do not advertise this endpoint or return a success response until its route and integration tests are verified.
+- **Description**: The planned handler resolves the source by canonical workspace and source ID, revalidates current membership, validates the exact persisted R2 key with `isSourceStorageKeyFor`, verifies the uploaded object's actual size/checksum/content type, and atomically starts the durable ingestion job. The body cannot choose a workspace, actor, or storage key.
+- **Response**: `202 Accepted` with `{ "jobId": "wfr_01J..." }` only after durable Trigger.dev dispatch is accepted; unavailable storage/dispatch returns a safe failure rather than a synthetic success.
 
 ## 3. Generative UI actions
 

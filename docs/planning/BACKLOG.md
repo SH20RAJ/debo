@@ -238,15 +238,21 @@ Provides tracking for file uploads, processing statuses (`PENDING`, `PROCESSING`
 DEBO-0004, DEBO-0006.
 
 ## Acceptance Criteria
-- Tables created matching specifications in `docs/data-model/entities.md`.
-- Status enum values strictly enforced.
-- Migration generated and applied cleanly.
+- Drizzle schema and migrations implement `Source`, `Document`, `Media`, and canonical `SourceChunk` entities matching `docs/data-model/entities.md`; the current schema has only `sources` and `source_chunks`.
+- Source status values MUST preserve the canonical lifecycle `PENDING -> PROCESSING -> INDEXED -> FAILED -> DELETED` (lowercase database representation is acceptable); `ready` MUST NOT be an undocumented alias for `indexed`, and the deleted state/transition must be represented.
+- Every source-owned child relation MUST enforce same-workspace ancestry with composite foreign keys or equivalent database constraints. Independent FKs to `sources.id` and `workspaces.id` are insufficient. Include source_chunks and ensure source-linked memories/citations/journal rows cannot reference a source or chunk from another workspace.
+- Citation chunk binding MUST also prove that the referenced chunk belongs to the cited source.
+- Existing rows MUST be audited for mismatched source/workspace relationships before constraints are added; migration MUST fail closed or require explicit reconciliation rather than silently reassigning tenant data.
+- Migration generated with complete snapshot ancestry and applied cleanly against a disposable PostgreSQL fixture.
 
 ## Security
-`workspace_id` foreign key index on all tables.
+Every source/document/media/chunk relation MUST preserve the canonical workspace boundary at the database layer; application query filters are additional controls, not substitutes. `workspace_id` foreign keys and indexes remain mandatory.
 
 ## Tests
-- CRUD integration test on `Source` and `Document` records.
+- CRUD integration tests for Source, Document, Media, and SourceChunk records.
+- PostgreSQL negative tests prove that cross-workspace source/chunk, memory/source, citation/source/chunk, and journal/source combinations are rejected.
+- Lifecycle transition tests cover pending, processing, indexed, failed, and deleted states.
+- Migration tests cover populated databases, duplicate/mismatched legacy rows, rollback, and snapshot ancestry.
 
 ## Documentation
 `docs/data-model/entities.md` verified.
@@ -1013,6 +1019,7 @@ P0 blocking test gate for all production releases. Internal service authenticati
 
 ## Tests
 - Automated execution in CI with PostgreSQL-backed authorization and cross-tenant run-ledger fixtures.
+- Attempt mismatched source/workspace and source/chunk/citation parent-child references; database constraints must reject every cross-tenant association.
 
 ## Documentation
 `docs/security/threat-model.md` verified.
@@ -1091,6 +1098,7 @@ DEBO-0007, DEBO-0009, DEBO-0013, DEBO-0020.
 - On journal content edits, update/supersede the same canonical derived memory and provider index without leaving the old text searchable. When content is cleared, invalidate the prior memory and enqueue provider deletion. A retry after a committed journal write must not create a second journal/source/chunk/memory projection.
 - Keep journal DELETE at HTTP 501 until the server-owned approval and verified deletion executor exist. When deletion is enabled, tombstone canonical records and enqueue provider/R2 erasure through an idempotent, auditable workflow.
 - Resolve every provider search hit to its canonical Neon memory/source/chunk record before exposing it to the agent. Citations must reference canonical source_chunks.id, verify same-workspace source ancestry, and never use a Supermemory document ID as a chunk ID.
+- Enforce database-level workspace-consistent relationships among Source, SourceChunk, Memory, and Citation rows; a memory/citation workspace MUST match its source and chunk, and a citation chunk MUST belong to its cited source.
 - Define and test whether journal entries in team workspaces are shared or user-private. If private, list/get/update queries must also enforce canonical user_id; personal workspaces remain strictly single-member.
 
 ## Security
@@ -1194,6 +1202,54 @@ Workspace-wide credential metadata is privileged even when secret material is re
 
 ## Documentation
 `docs/specs/security-spec.md`, `docs/contracts/http-api.md`, and `docs/operations/production-completion-checklist.md` MUST remain aligned.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD
+
+
+# DEBO-0032 — Authenticated Source Upload & Processing API
+
+Status: [ ]
+Priority: P1
+
+## Goal
+Implement the authenticated web API that creates canonical source records, issues tenant-scoped R2 upload URLs, verifies completed uploads, and durably starts ingestion.
+
+## Context
+`docs/contracts/http-api.md` currently describes `POST /api/sources/upload` and `POST /api/sources/{sourceId}/process`, but the audited `apps/web/src/app/api` tree contains no `sources` route directory or handlers. The storage package exposes low-level signing/key helpers, while the source schema and durable ingestion path remain incomplete. A contract entry is not evidence that an endpoint exists.
+
+## Dependencies
+DEBO-0005, DEBO-0006, DEBO-0007, DEBO-0020, DEBO-0021.
+
+## Acceptance Criteria
+- Implement `POST /api/sources/upload` and `POST /api/sources/{sourceId}/process` under the canonical Next.js API route tree.
+- Require a verified interactive session and current member-or-higher `source.upload` capability; do not accept caller-supplied `workspaceId`, `userId`, `sourceId`, or `storageKey` as authority. Any future API-key/OAuth support requires a separately reviewed method/path scope policy.
+- Validate JSON shape, filename, MIME allowlist, configured plan/size limits, actual streamed bytes, and same-origin mutation protections before database or R2 side effects.
+- Create the canonical Source row first with a server-generated ID and lifecycle state; derive the R2 key from canonical workspace/source IDs and a content hash. Validate it with `isSourceStorageKeyFor`; never sign an arbitrary caller-supplied object key.
+- Issue a private, short-lived (maximum 900 seconds) PUT URL bound to the expected content type and supported integrity/size constraints. Do not expose bucket credentials.
+- The process route MUST resolve the source by both source ID and canonical workspace, verify current membership/ownership, exact persisted storage key, lifecycle state, and actual R2 object presence/size/checksum/content type before dispatch.
+- Transition source state and enqueue a versioned `source.created` event with stable idempotency identity through the accepted durable Trigger.dev boundary. Repeated process requests MUST return the same canonical job/result and MUST NOT create duplicate work.
+- Return HTTP 202 only after durable dispatch is accepted. If the durable adapter or object verification is unavailable, fail closed with a safe 503/409/404 response; never report processing as started.
+- Keep download authorization source/workspace-bound and issue a signed GET URL only after canonical source lookup and `isSourceStorageKeyFor` validation.
+- Keep raw object storage private; signed URLs expire within 15 minutes and must not be cached or logged.
+
+## Security
+R2 signing helpers are low-level primitives, not authorization boundaries. Every route must derive identity from the verified session and canonical membership, bind all source/object/job state to one workspace, and reject cross-tenant source IDs, arbitrary keys, stale membership, oversized objects, and replayed dispatches.
+
+## Tests
+- Authenticated owner/admin/member upload succeeds only within the active canonical workspace; viewer/guest and unsupported credentials fail closed.
+- Forged workspace/user/source/storage-key fields cannot widen scope.
+- Missing, malformed, oversized, wrong-MIME, or content-length-underreported requests are rejected before side effects.
+- Cross-workspace source IDs, mismatched storage keys, missing objects, size/checksum/content-type mismatches, and stale membership are rejected.
+- Concurrent/repeated process calls dispatch one durable job and preserve a stable response.
+- Trigger.dev outage or enqueue ambiguity is reconciled without false 202 or duplicate work.
+- PostgreSQL/R2 integration tests exercise authorization and object verification; mocks alone do not establish production readiness.
+
+## Documentation
+Keep `docs/contracts/http-api.md`, `docs/specs/storage-spec.md`, `docs/specs/security-spec.md`, `docs/data-model/entities.md`, and `docs/contracts/worker-http.md` aligned.
 
 ## Implementation Commit
 TBD
