@@ -496,10 +496,11 @@ DEBO-0004, DEBO-0012.
 - Supports `getTuple` and `put` operations.
 
 ## Security
-Checkpoints partitioned by `thread_id` and `workspace_id`.
+Checkpoints partitioned by `thread_id`, `workspace_id`, and `user_id`; every read/write requires current canonical membership. Thread registration/update and checkpoint append must recheck membership in the final SQL mutation or a transaction with proven serialization against revocation; a preflight SELECT is insufficient.
 
 ## Tests
-- Checkpoint write and restore roundtrip test.
+- Checkpoint write/restore roundtrip, restart, thread-collision and cross-tenant tests.
+- Revoke membership after preflight but before append; prove no thread/checkpoint mutation commits after revocation.
 
 ## Documentation
 `docs/agents/orchestration.md` verified.
@@ -1017,6 +1018,51 @@ Recheck current membership and role at the mutation boundary; preserve tenant is
 
 ## Documentation
 `docs/specs/security-spec.md`, `docs/data-model/entities.md`, `docs/data-model/tenancy.md`, and `docs/operations/production-completion-checklist.md` remain aligned.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD
+
+---
+
+# DEBO-0029 — Canonical Journal-to-Memory Projection & Outbox
+
+Status: [ ]
+Priority: P1
+
+## Goal
+Make journal content, canonical source/chunk/memory provenance, and Supermemory's derived index consistent across create, update, retry, and eventual deletion.
+
+## Context
+The journal API currently commits journal_entries in Neon and then calls Supermemory separately. A provider failure can return an error after the journal commit; retry generates a new journal ID. PUT creates a new provider memory only for non-empty submitted text and does not update/forget the prior provider record, so edits and content clearing can leave stale indexed text. The route does not create canonical Source/SourceChunk rows. Memory has no chunkId, memories.source_id is nullable, and retrieval uses a provider memory ID as the citation chunk ID. This conflicts with ADR-0003, the memory specification, and Neon/R2/provider ownership rules.
+
+## Dependencies
+DEBO-0007, DEBO-0009, DEBO-0013, DEBO-0020.
+
+## Acceptance Criteria
+- Define a canonical mapping from each journal entry to a Neon Source, one or more SourceChunk rows, and canonical Memory rows; persist source/chunk IDs and workspace/user provenance. Add the required chunk relationship and explicit ungrounded state to the domain/schema contract without treating provider IDs as canonical IDs.
+- Atomically persist the journal mutation, canonical provenance/memory metadata, and a versioned outbox event using one Neon-compatible SQL statement/CTE or a transaction with proven rollback semantics. Do not call Supermemory inline after the canonical commit.
+- Dispatch outbox events through the accepted durable workflow boundary with stable operation/idempotency identity, bounded retries, dead-letter visibility, replay/reconciliation, and observable indexing status.
+- Persist the provider record ID mapping against the canonical memory ID. Provider indexing, update, and forget operations must be idempotent; do not assume undocumented provider idempotency support.
+- On journal content edits, update/supersede the same canonical derived memory and provider index without leaving the old text searchable. When content is cleared, invalidate the prior memory and enqueue provider deletion. A retry after a committed journal write must not create a second journal/source/chunk/memory projection.
+- Keep journal DELETE at HTTP 501 until the server-owned approval and verified deletion executor exist. When deletion is enabled, tombstone canonical records and enqueue provider/R2 erasure through an idempotent, auditable workflow.
+- Resolve every provider search hit to its canonical Neon memory/source/chunk record before exposing it to the agent. Citations must reference canonical source_chunks.id, verify same-workspace source ancestry, and never use a Supermemory document ID as a chunk ID.
+- Define and test whether journal entries in team workspaces are shared or user-private. If private, list/get/update queries must also enforce canonical user_id; personal workspaces remain strictly single-member.
+
+## Security
+Neon remains canonical for business state and provenance; R2 remains canonical for raw files; Supermemory remains derived retrieval state. Preserve workspace isolation, current membership checks, privacy deletion guarantees, exact source provenance, and fail-closed provider errors. Do not expose a success response that claims provider indexing completed when only an outbox event was persisted.
+
+## Tests
+- Inject provider failure after canonical commit; verify the API/outbox state is unambiguous and retry does not duplicate journal/source/chunk/memory records.
+- Verify repeated outbox delivery is idempotent across process restart and concurrent workers.
+- Update journal text, clear it, and verify old provider content is no longer searchable after the documented completion state.
+- Verify provider-ID mapping, canonical source/chunk ancestry, quote offsets and citation IDs.
+- Test cross-workspace, team-user visibility, malformed provider responses, deletion failure/retry and reconciliation.
+
+## Documentation
+docs/specs/memory-spec.md, docs/contracts/memory-provider.md, docs/architecture/system-overview.md, docs/operations/production-completion-checklist.md, and the memory evaluation plan remain aligned.
 
 ## Implementation Commit
 TBD

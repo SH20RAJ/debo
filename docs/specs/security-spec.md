@@ -194,3 +194,10 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 ## 8. Better Auth catch-all path canonicalization
 
 The web Better Auth catch-all MUST block the built-in `/api/auth/api-key/*` route family before invoking the plugin handler. Route containment MUST normalize percent-encoded path segments across nested encoding layers and MUST reject encoded path separators, malformed escapes, or encodings that do not reach a stable representation within a bounded number of decoding passes. A single decoding pass is insufficient: double-encoded aliases MUST NOT reach the plugin's user-owned CRUD handlers. Debo's workspace-scoped plural API-key routes remain the only supported key-management surface. Regression coverage MUST include nested encodings and encoded slash/backslash separators; repository tests must be executed before claiming the boundary is verified.
+
+## Checkpoint write-time authorization and revocation ordering
+
+- Every checkpoint thread registration, thread metadata update, and checkpoint append MUST be authorized against the user's current canonical workspace_members row at the final mutation boundary.
+- The current-membership predicate MUST be part of the same SQL statement as the final mutation, or a transaction with demonstrated row-lock/serialization semantics that orders a concurrent membership revocation against the write. A preflight membership SELECT followed by an unconditional INSERT/UPDATE is insufficient.
+- The immutable (thread_id, workspace_id, user_id) binding and checkpoint state identity checks remain mandatory. A stale preflight result, workspaces.owner_id alone, or a caller-supplied durability marker MUST NOT authorize a write.
+- If the configured Neon driver cannot provide the required transaction guarantee, implement the authorization and mutation as one conditional SQL statement/CTE or fail closed. Production graph construction remains unavailable until a native durable LangGraph saver and restart/concurrency/tenant-isolation tests pass.
