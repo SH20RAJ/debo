@@ -192,15 +192,16 @@ Status: [ ]
 Priority: P0
 
 ## Goal
-Create `@debo/storage` package providing S3-compatible, immutable, content-addressed pre-signed upload and download URLs for Cloudflare R2.
+Create `@debo/storage` package providing S3-compatible, immutable, tenant-scoped pre-signed upload and download URLs for Cloudflare R2.
 
 ## Context
-R2 is the canonical, immutable raw-source store under ADR-0010. The accepted key identity is a content hash, not a user filename. A reusable presigned PUT must not be able to overwrite an already accepted source object.
+R2 is the canonical, immutable raw-source store under ADR-0010. The accepted ADR's decision says cryptographically random object keys and uses the ambiguous placeholder `fileHash`; it does not define a SHA-256 content-addressed path. The current storage spec and key acceptance criteria below prescribe SHA-256 content addressing, so the key-path choice conflicts with the accepted ADR and is blocked until an accepted superseding/clarifying ADR chooses random per-source identity or deterministic SHA-256 identity. Do not implement or migrate the key path from this ticket alone. SHA-256 byte-integrity verification, conditional create and replay protection remain required whichever identity is chosen.
 
 ## Dependencies
 DEBO-0001, DEBO-0002.
 
 ## Acceptance Criteria
+**ADR gate:** The key-format criteria below are a target only; do not implement or mark the key path complete until an accepted superseding/clarifying ADR resolves ADR-0010. The independent R2 client, private access, conditional-create and byte-integrity work may proceed without selecting the path identity.
 - S3 client initialized using AWS SDK v3 with Cloudflare R2 endpoint.
 - `buildSourceStorageKey(workspaceId, sourceId, sha256Hex)` accepts only a 64-character lowercase SHA-256 hex digest and returns `workspaces/${workspaceId}/sources/${sourceId}/${sha256Hex}`; the original filename is metadata, never part of the object key.
 - `isSourceStorageKeyFor` validates the exact workspace/source namespace and digest segment; it rejects filename-based, traversal, extra-path, malformed, or mismatched keys.
@@ -1224,7 +1225,7 @@ Priority: P1
 Implement the authenticated web API that creates canonical source records, issues tenant-scoped R2 upload URLs, verifies completed uploads, and durably starts ingestion.
 
 ## Context
-`docs/contracts/http-api.md` currently describes `POST /api/sources/upload` and `POST /api/sources/{sourceId}/process`, but the audited `apps/web/src/app/api` tree contains no `sources` route directory or handlers. The storage package exposes low-level signing/key helpers, while the source schema and durable ingestion path remain incomplete. A contract entry is not evidence that an endpoint exists.
+`docs/contracts/http-api.md` currently describes `POST /api/sources/upload` and `POST /api/sources/{sourceId}/process`, but the audited `apps/web/src/app/api` tree contains no `sources` route directory or handlers. The storage package exposes low-level signing/key helpers, while the source schema and durable ingestion path remain incomplete. A contract entry is not evidence that an endpoint exists. The key-path decision is additionally blocked: ADR-0010 selects a cryptographically random object key, while the current storage spec prescribes SHA-256 content addressing. SHA-256 remains integrity metadata and must be verified against actual bytes, but no path identity may be implemented until an accepted superseding/clarifying ADR resolves the conflict.
 
 ## Dependencies
 DEBO-0005, DEBO-0006, DEBO-0007, DEBO-0020, DEBO-0021.
@@ -1233,7 +1234,7 @@ DEBO-0005, DEBO-0006, DEBO-0007, DEBO-0020, DEBO-0021.
 - Implement `POST /api/sources/upload` and `POST /api/sources/{sourceId}/process` under the canonical Next.js API route tree.
 - Require a verified interactive session and current member-or-higher `source.upload` capability; do not accept caller-supplied `workspaceId`, `userId`, `sourceId`, or `storageKey` as authority. Any future API-key/OAuth support requires a separately reviewed method/path scope policy.
 - Validate JSON shape, filename, MIME allowlist, configured plan/size limits, actual streamed bytes, and same-origin mutation protections before database or R2 side effects.
-- Create the canonical Source row first with a server-generated ID and lifecycle state; accept a strictly formatted expected SHA-256 only as an untrusted digest hint, derive the R2 key from canonical workspace/source IDs plus that digest, and keep the original filename in Neon metadata only. Validate it with `isSourceStorageKeyFor`; never sign an arbitrary caller-supplied object key. Independently stream/read the uploaded R2 bytes and verify the actual SHA-256 before accepting or processing the source.
+- Create the canonical Source row first with a server-generated ID and lifecycle state; accept a strictly formatted expected SHA-256 only as an untrusted integrity hint, independently verify the actual uploaded bytes, and derive the R2 object key using the identity policy selected by an accepted superseding/clarifying ADR for ADR-0010. Until that ADR is accepted, the key-path decision is blocked. Keep the original filename in Neon metadata only; never sign an arbitrary caller-supplied object key. Validate the final key with `isSourceStorageKeyFor`.
 - Issue a private, short-lived (maximum 900 seconds) PUT URL bound to the expected content type and a signed conditional-create header (`If-None-Match: *` or an R2-tested equivalent) so URL replay cannot overwrite an existing object. Do not expose bucket credentials. If conditional creation is not proven against the configured R2 API, fail closed rather than issue a reusable direct PUT.
 - The process route MUST resolve the source by both source ID and canonical workspace, verify current membership/ownership, exact persisted storage key, lifecycle state, and actual R2 object presence/size/checksum/content type before dispatch.
 - Transition source state and enqueue a versioned `source.created` event with stable idempotency identity through the accepted durable Trigger.dev boundary. Repeated process requests MUST return the same canonical job/result and MUST NOT create duplicate work.

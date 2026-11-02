@@ -714,7 +714,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Add IDOR, guessed-ID, forged-tenant, stale-membership, thread collision, provider metadata mismatch and concurrent workspace-switch tests.
 - [x] Make workspace switching conditional on the exact unexpired session and exactly one current target membership in the final SQL UPDATE; use RETURNING and fail closed on zero rows or ambiguous membership (regression tests authored; NOT RUN; PostgreSQL race behavior unverified).
 - [ ] Enforce server-side rate limits, payload/page ceilings, budgets and plan quotas.
-- [ ] Review upstream allowlists, SSRF/DNS rebinding, proxy headers, redirects, CORS and cross-origin credential leakage.
+- [ ] Review upstream allowlists, SSRF/DNS rebinding, proxy headers, redirects, CORS and cross-origin credential leakage. The gateway's `proxyToConfiguredService()` forwards caller `Cookie` and `Authorization` headers; `resolveTrustedOrigin()` currently performs HTTPS/public-host syntax checks but no exact per-service ownership allowlist. Verify the exact operator-controlled origin for every service (including `DEBO_WEB_APP_ORIGIN=https://ai.campusloop.space`), DNS/TLS and service identity before deployment; prove no credential reaches an unapproved origin. Reconcile `app.debo.life` code/Wrangler/architecture routing before advertising the alias.
 - [ ] Prevent private source text, secrets and third-party tokens from leaking into logs, errors, traces, source maps or client bundles.
 
 ## P1 — Better Auth session-cookie verification
@@ -786,7 +786,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 ## P1 — Ingestion, storage and document worker
 - [ ] Enforce server-side size/type/content-signature policy and defend against oversized/archive-bomb input.
 - [ ] Verify server-derived tenant-bound R2 keys, private bucket access and signed URL lifetime no longer than 15 minutes.
-- [ ] Preserve immutable raw-source identity: use a server-verified SHA-256 content-hash object key (never the filename), sign a conditional create (`If-None-Match: *` or R2-tested equivalent), and independently verify uploaded bytes before accepting/processing; test same-name/different-content, digest mismatch, and presigned-URL replay/overwrite against disposable R2.
+- [ ] Preserve immutable raw-source identity: use the object-key identity selected by an accepted superseding/clarifying ADR for ADR-0010 (which currently says cryptographically random key, while the storage spec/backlog currently prescribe SHA-256 content addressing); do not implement or mark the key path complete until that conflict is resolved. Regardless of key identity, independently verify SHA-256 of uploaded bytes, sign a conditional create (`If-None-Match: *` or R2-tested equivalent), and test same-name/different-content, digest mismatch, and presigned-URL replay/overwrite against disposable R2.
 - [ ] Confirm uploaded object presence, expected size/checksum and canonical source record before success.
 - [ ] Complete processing dispatch, typed failures, retry, idempotency, cancellation, user-visible retry and orphan cleanup.
 - [ ] Validate TS/Python worker contracts at runtime and authenticate internal worker calls.
