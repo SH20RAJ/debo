@@ -192,28 +192,34 @@ Status: [ ]
 Priority: P0
 
 ## Goal
-Create `@debo/storage` package providing S3-compatible pre-signed upload and download URLs for Cloudflare R2.
+Create `@debo/storage` package providing S3-compatible, immutable, content-addressed pre-signed upload and download URLs for Cloudflare R2.
 
 ## Context
-User files (PDFs, audio) are stored immutably in R2 with zero egress bandwidth fees.
+R2 is the canonical, immutable raw-source store under ADR-0010. The accepted key identity is a content hash, not a user filename. A reusable presigned PUT must not be able to overwrite an already accepted source object.
 
 ## Dependencies
 DEBO-0001, DEBO-0002.
 
 ## Acceptance Criteria
 - S3 client initialized using AWS SDK v3 with Cloudflare R2 endpoint.
-- `createPresignedUploadUrl(workspaceId, sourceId, fileName)` returns 15-minute PUT URL.
-- `createPresignedDownloadUrl(workspaceId, sourceId, storageKey)` returns 15-minute GET URL.
-- Storage key strictly follows namespace `workspaces/${workspaceId}/sources/${sourceId}/...`.
+- `buildSourceStorageKey(workspaceId, sourceId, sha256Hex)` accepts only a 64-character lowercase SHA-256 hex digest and returns `workspaces/${workspaceId}/sources/${sourceId}/${sha256Hex}`; the original filename is metadata, never part of the object key.
+- `isSourceStorageKeyFor` validates the exact workspace/source namespace and digest segment; it rejects filename-based, traversal, extra-path, malformed, or mismatched keys.
+- `R2StorageService.getSignedUploadUrl` returns a maximum-900-second PUT capability that binds the expected content type and a conditional create (`If-None-Match: *`, or an equivalent primitive proven against the selected R2 API). The signed request MUST NOT permit a second PUT to overwrite an existing object.
+- `R2StorageService.getSignedDownloadUrl` is called only after canonical source/workspace lookup and exact key validation by the authorized service boundary.
+- The expected SHA-256 is an untrusted client hint until the uploaded object bytes are independently verified; a source MUST NOT be accepted or processed before the actual object digest matches.
+- If conditional creation or byte-integrity verification cannot be proven against the configured R2 API, direct presigned PUT MUST remain disabled/fail closed.
 
 ## Security
-Zero public bucket access; pre-signed URLs time-limited to 900 seconds.
+Zero public bucket access. Presigned URLs are bearer capabilities and may be reused until expiry; a short TTL alone does not make a PUT immutable. Never let a reusable URL overwrite an accepted raw source. Do not trust filenames or client-provided hashes as proof of object identity. Preserve workspace/source binding and a maximum 900-second TTL.
 
 ## Tests
-- Unit test for key generation and signature structure.
+- Unit tests for strict digest parsing, content-addressed key generation, exact tenant/source validation, and same-name/different-content keys.
+- Verify that the PUT signature includes the expected content type and conditional-create header.
+- Disposable-R2 integration test proves first PUT succeeds, URL replay/overwrite fails, and mismatched uploaded bytes are rejected before source acceptance.
+- Verify that download signing rejects invalid or mismatched persisted keys at the authorized service boundary.
 
 ## Documentation
-`docs/specs/storage-spec.md` verified.
+`docs/specs/storage-spec.md` and `docs/contracts/http-api.md` verified.
 
 ## Implementation Commit
 TBD
@@ -222,7 +228,6 @@ TBD
 TBD
 
 ---
-
 # DEBO-0007 — Source & Media Relational Ingestion Tables
 
 Status: [ ]
@@ -1228,8 +1233,8 @@ DEBO-0005, DEBO-0006, DEBO-0007, DEBO-0020, DEBO-0021.
 - Implement `POST /api/sources/upload` and `POST /api/sources/{sourceId}/process` under the canonical Next.js API route tree.
 - Require a verified interactive session and current member-or-higher `source.upload` capability; do not accept caller-supplied `workspaceId`, `userId`, `sourceId`, or `storageKey` as authority. Any future API-key/OAuth support requires a separately reviewed method/path scope policy.
 - Validate JSON shape, filename, MIME allowlist, configured plan/size limits, actual streamed bytes, and same-origin mutation protections before database or R2 side effects.
-- Create the canonical Source row first with a server-generated ID and lifecycle state; derive the R2 key from canonical workspace/source IDs and a content hash. Validate it with `isSourceStorageKeyFor`; never sign an arbitrary caller-supplied object key.
-- Issue a private, short-lived (maximum 900 seconds) PUT URL bound to the expected content type and supported integrity/size constraints. Do not expose bucket credentials.
+- Create the canonical Source row first with a server-generated ID and lifecycle state; accept a strictly formatted expected SHA-256 only as an untrusted digest hint, derive the R2 key from canonical workspace/source IDs plus that digest, and keep the original filename in Neon metadata only. Validate it with `isSourceStorageKeyFor`; never sign an arbitrary caller-supplied object key. Independently stream/read the uploaded R2 bytes and verify the actual SHA-256 before accepting or processing the source.
+- Issue a private, short-lived (maximum 900 seconds) PUT URL bound to the expected content type and a signed conditional-create header (`If-None-Match: *` or an R2-tested equivalent) so URL replay cannot overwrite an existing object. Do not expose bucket credentials. If conditional creation is not proven against the configured R2 API, fail closed rather than issue a reusable direct PUT.
 - The process route MUST resolve the source by both source ID and canonical workspace, verify current membership/ownership, exact persisted storage key, lifecycle state, and actual R2 object presence/size/checksum/content type before dispatch.
 - Transition source state and enqueue a versioned `source.created` event with stable idempotency identity through the accepted durable Trigger.dev boundary. Repeated process requests MUST return the same canonical job/result and MUST NOT create duplicate work.
 - Return HTTP 202 only after durable dispatch is accepted. If the durable adapter or object verification is unavailable, fail closed with a safe 503/409/404 response; never report processing as started.
@@ -1243,7 +1248,7 @@ R2 signing helpers are low-level primitives, not authorization boundaries. Every
 - Authenticated owner/admin/member upload succeeds only within the active canonical workspace; viewer/guest and unsupported credentials fail closed.
 - Forged workspace/user/source/storage-key fields cannot widen scope.
 - Missing, malformed, oversized, wrong-MIME, or content-length-underreported requests are rejected before side effects.
-- Cross-workspace source IDs, mismatched storage keys, missing objects, size/checksum/content-type mismatches, and stale membership are rejected.
+- Cross-workspace source IDs, mismatched storage keys, missing objects, size/checksum/content-type mismatches, malformed hashes, same-name/different-content uploads, presigned-URL replay/overwrite, and stale membership are rejected.
 - Concurrent/repeated process calls dispatch one durable job and preserve a stable response.
 - Trigger.dev outage or enqueue ambiguity is reconciled without false 202 or duplicate work.
 - PostgreSQL/R2 integration tests exercise authorization and object verification; mocks alone do not establish production readiness.
