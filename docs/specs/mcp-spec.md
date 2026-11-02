@@ -14,6 +14,21 @@ This document is normative. The Debo MCP server MUST conform to the pinned MCP s
 8. **Protocol compliance:** wire behavior MUST follow the pinned official spec/SDK rather than hand-written approximations.
 9. **2026-07-28 HTTP methods:** `/mcp` is POST-only. GET and DELETE requests MUST return `405 Method Not Allowed` with `Allow: POST`; GET MUST NOT return a metadata JSON object or open the removed standalone GET stream. The separate `/health` endpoint may use GET.
 
+## 1A. MCP 2026-07-28 modern wire conformance
+
+The selected baseline is the modern stateless protocol, not the 2025 `initialize` era.
+
+- Modern Streamable HTTP MUST NOT require or emit `initialize`, `notifications/initialized`, or `Mcp-Session-Id`. The modern method registry does not include legacy `ping`.
+- Every modern request carries the reserved per-request `_meta` envelope as defined by the pinned specification. Client metadata is descriptive and MUST NOT be used as Debo identity or authorization.
+- Modern request POSTs MUST include `MCP-Protocol-Version: 2026-07-28` and `Mcp-Method`; `Mcp-Name` is required for methods whose body binds a tool name, resource URI, or task identifier. The server MUST validate the standard headers against the JSON-RPC body before dispatch. A mismatch MUST return HTTP 400 and JSON-RPC `-32020` (`HeaderMismatch`).
+- Implement `server/discover` for capability discovery. A modern-only client pinned to 2026-07-28 MUST be able to use the server without a legacy fallback.
+- Cacheable `tools/list`, `prompts/list`, `resources/list`, and `resources/read` results MUST include `ttlMs` and `cacheScope`; absent an explicit policy, use `ttlMs: 0` and `cacheScope: "private"`.
+- The 2026-07-28 Streamable HTTP revision defines no client-to-server notifications. If a notification POST is accepted, respond HTTP 202 with an empty body; do not serialize a JSON-RPC response.
+- Use the official SDK v2 modern serving entries: `createMcpHandler(factory)` for HTTP and `serveStdio(factory)` for stdio. A hand-constructed SDK server defaults to the legacy era unless the modern entry is explicitly selected.
+- Legacy compatibility, if retained, MUST be a separately negotiated/tested path and MUST NOT be labelled as modern 2026-07-28 behavior.
+
+Primary references: https://blog.modelcontextprotocol.io/posts/2026-07-28/ and https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/migration/support-2026-07-28.md.
+
 ## 2. Tool Output Security
 
 - Tool outputs containing user source material MUST be clearly delimited as untrusted source data before entering model context. Source-controlled opening/closing tags matching the selected delimiter MUST be escaped before wrapping, including case and whitespace variants, so payload text cannot terminate or nest the server-owned boundary.

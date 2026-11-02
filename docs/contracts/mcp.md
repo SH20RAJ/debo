@@ -85,3 +85,18 @@ The destructive `debo_forget_memory` operation is unavailable and is not adverti
 - The in-process rate limiter MUST bound its identity-bucket map (default maximum 10,000), prune expired buckets when capacity is needed, and never evict active buckets. When all slots are active, requests from new identities MUST fail closed with HTTP 429 until a bucket expires.
 - This limiter is per process, not distributed; production ingress must also apply shared/edge limits.
 - Source preview is available only when both R2 storage and a canonical source lookup are configured. The lookup resolves `sources.id` together with the authenticated `workspace_id`, requires `status = ready`, and uses only the row's `raw_storage_key`. The dispatcher independently checks row identity, workspace and the exact `workspaces/{workspaceId}/sources/{sourceId}/{safeFilename}` namespace. Caller-supplied filenames are rejected; missing, non-ready, mismatched or malformed rows fail closed before signing. Responses expose only the canonical source ID and short-lived preview URL, not caller-controlled source titles. The production app wires the lookup to Neon/Drizzle; source preview remains unavailable when R2 credentials are not configured.
+
+
+## 5. MCP 2026-07-28 modern wire contract
+
+The selected remote protocol is the modern stateless 2026-07-28 era.
+
+- A modern request MUST NOT depend on `initialize`, `notifications/initialized`, or `Mcp-Session-Id`. The modern transport does not use the legacy `ping` method.
+- Modern Streamable HTTP request POSTs carry `MCP-Protocol-Version` and `Mcp-Method`; `Mcp-Name` is required when the method binds a tool name, resource URI, or task identifier. The server MUST compare these headers to the JSON-RPC body before dispatch and reject mismatch with HTTP 400 / `-32020`.
+- The reserved `_meta` envelope carries protocol/client metadata per the official specification. It is never a source of Debo identity, workspace, role, or authorization.
+- `server/discover` provides capability discovery. Modern-only clients pinned to 2026-07-28 MUST work without a legacy handshake fallback.
+- Cacheable list/read results carry `ttlMs` and `cacheScope`; conservative defaults are zero TTL and private scope.
+- A modern notification POST, if accepted, receives HTTP 202 with an empty body; it does not receive a JSON-RPC response.
+- The official SDK v2 HTTP entry is `createMcpHandler(factory)`; the stdio entry is `serveStdio(factory)`. Custom legacy-shaped JSON-RPC code and a response that merely labels itself 2026-07-28 do not establish conformance.
+- Test with the official v2 client/transport, including a pinned modern client, header/body mismatch, discovery, cache hints, stdio, auth, scopes, and tenant isolation. If legacy compatibility is retained, test it as a separate negotiated era.
+

@@ -772,35 +772,53 @@ Status: [ ]
 Priority: P0
 
 ## Goal
-Build and deploy standalone MCP Server in `apps/mcp` using `@modelcontextprotocol/sdk`.
+Implement the official MCP TypeScript SDK v2 in `apps/mcp` for the pinned MCP 2026-07-28 modern protocol, with remote Streamable HTTP and local stdio transports.
 
 ## Context
-Exposes Debo memory over Streamable HTTP (MCP 2026-07-28) and stdio per ADR-0007; legacy HTTP+SSE is not the remote transport.
+ADR-0007 and `docs/specs/mcp-spec.md` select the official SDK v2 and MCP 2026-07-28. The current custom `DeboMcpServer` is not protocol-conformant: it labels a legacy `initialize` handler as 2026-07-28, has no `server/discover`, ignores modern standard routing headers, and exposes no stdio transport. Neither MCP package manifest nor `bun.lock` currently contains the official SDK. Existing tests assert the retired `initialize` handshake and therefore do not prove modern interoperability.
+
+The official 2026-07-28 revision is stateless: it removes `initialize`/`initialized` and `Mcp-Session-Id`; requests carry per-request metadata, and Streamable HTTP uses `MCP-Protocol-Version`, `Mcp-Method`, and applicable `Mcp-Name` headers. The official SDK v2 serving entries are `createMcpHandler(factory)` for HTTP and `serveStdio(factory)` for stdio. A hand-constructed SDK server defaults to the legacy era unless the modern serving entry is explicitly selected.
+
+Primary references rechecked 2026-11-02:
+- https://blog.modelcontextprotocol.io/posts/2026-07-28/
+- https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/migration/support-2026-07-28.md
 
 ## Dependencies
 DEBO-0004, DEBO-0008.
 
 ## Acceptance Criteria
-- Server supports Streamable HTTP at `/mcp` and local stdio transport. `/mcp` accepts POST only; GET and DELETE return HTTP 405 with `Allow: POST`.
-- Authenticates API key via SHA-256 hash lookup in Neon DB.
-- Implements tools handshake and capability discovery.
+- Use the accepted official `@modelcontextprotocol/server` v2 package. The remote entry MUST use `createMcpHandler(factory)` (or a documented official equivalent) and create request-scoped server instances; local stdio MUST use `serveStdio(factory)`. Do not substitute another hand-written JSON-RPC transport.
+- Serve MCP 2026-07-28 as the modern stateless protocol. Modern requests MUST NOT require or emit `initialize`, `notifications/initialized`, or `Mcp-Session-Id`. The modern method registry MUST NOT expose legacy-only `ping`.
+- Implement `server/discover` for capability discovery and emit the SDK/spec-required server identity metadata. A modern-only pinned client MUST interoperate without falling back to the 2025 handshake.
+- Validate the modern per-request `_meta` envelope and standard Streamable HTTP headers. Require `MCP-Protocol-Version` and `Mcp-Method` on modern request POSTs; require `Mcp-Name` for methods whose body binds a tool name, resource URI, or task identifier. Header values MUST agree with the JSON-RPC body. Mismatch MUST return HTTP 400 with JSON-RPC `-32020` (`HeaderMismatch`) before dispatch.
+- Emit `ttlMs` and `cacheScope` on cacheable `tools/list`, `prompts/list`, `resources/list`, and `resources/read` results. Use conservative defaults unless a reviewed cache policy is configured.
+- Follow modern notification semantics: do not implement the retired client-to-server notification handshake; any accepted modern notification POST MUST return HTTP 202 with an empty body, never a JSON-RPC response.
+- Preserve POST-only `/mcp` behavior; GET and DELETE MUST return 405 with `Allow: POST`. Keep `/health` separate.
+- Preserve Debo's canonical auth resolver, exact-one current membership requirement, API-key scope checks at discovery and dispatch, tenant-scoped data queries, output bounds, untrusted-source delimiters, safe source previews, generic errors, no-store/nosniff headers, 1 MiB actual streamed-body limit, authentication before body parsing, and fail-closed write/destructive tools.
+- Retain only explicitly reviewed legacy compatibility if required. Legacy traffic MUST be negotiated/detected by the official SDK and tested separately; it MUST NOT be advertised or recorded as 2026-07-28 modern behavior.
+- Production ingress MUST enforce shared/edge rate limits in addition to the process-local bounded limiter. Do not treat the in-memory limiter as a global quota.
 
 ## Security
-Rate limited to 60 req/min; tenant scoped to API key's workspace.
+The official SDK is the protocol boundary, not the authorization authority. Resolve every request to a verified Debo principal and current canonical membership before tool/resource dispatch. Never trust client `_meta`, `Mcp-Name`, or other routing headers as identity or permission. Validate header/body agreement before dispatch, preserve workspace scoping, and keep all write tools disabled until the approval ledger and real idempotent executor are verified.
 
 ## Tests
-- Protocol test connecting via MCP Inspector.
+- Exercise modern HTTP in-process using `createMcpHandler` and the official `StreamableHTTPClientTransport`; include a client pinned to 2026-07-28 and an auto-negotiating client.
+- Prove modern requests work without `initialize` and without a session header; prove `server/discover` returns the supported capabilities and modern server identity metadata.
+- Reject missing/malformed/mismatched `MCP-Protocol-Version`, `Mcp-Method`, and applicable `Mcp-Name` before dispatch with the specified 400 / `-32020` behavior.
+- Verify cache hints on every cacheable list/read response.
+- Verify notification POST behavior is HTTP 202 with no body and that legacy-only `initialize`/`ping` are not dispatched as modern methods.
+- Spawn the stdio server through `serveStdio(factory)` and run official SDK client interoperability tests.
+- Preserve auth, API-key scope, duplicate-membership denial, cross-workspace isolation, source-preview storage-key checks, body-size/auth-before-parse, rate-limit, generic-error, and disabled-write-tool regression coverage.
+- Run the pinned official SDK compatibility suite and repository test/typecheck/lint/build gates; add protocol conformance evidence to the exact main SHA. Mock-only tests do not replace official client/server interoperability.
 
 ## Documentation
-`docs/mcp/README.md` verified.
+`docs/adr/ADR-0007-mcp.md`, `docs/specs/mcp-spec.md`, `docs/contracts/mcp.md`, `docs/research/mcp-sdk.md`, and the production completion checklist MUST remain aligned.
 
 ## Implementation Commit
 TBD
 
 ## Verification Commit
 TBD
-
----
 
 # DEBO-0023 — Standard Memory & Source MCP Tools
 
