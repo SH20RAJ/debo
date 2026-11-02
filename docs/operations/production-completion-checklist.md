@@ -1,3 +1,13 @@
+## Latest audit run — OAuth consent-generation binding (2026-11-02)
+
+- Audited live main at 867f7f775962b0b3bd142bab11731ebf4836c4ee; 24 commits ahead of the application implementation baseline and 0 behind. No runtime source, package manifest or lockfile changed in the baseline comparison.
+- **P1 authorization-code gap:** oauth_authorization_codes has no consent_id; CreateAuthorizationCodeParams and both GET/POST authorization call sites omit the consent ID. Code redemption checks code/client/redirect/PKCE/expiry but not consent generation; token issuance reselects the current consent. A code from a revoked generation can therefore be exchanged after same-scope re-consent.
+- **P1 refresh-rotation gap:** refreshTokens() checks the original consent before consumption, updates the old token in a separate statement, then calls issueTokens(), which reselects the current consent. Revoke/regrant after consumption can bind replacement tokens to a newer generation.
+- Existing tests cover stale consent before refresh preflight and concurrent replay with mocked storage, not the post-consumption interleaving or authorization-code revoke/regrant. PostgreSQL race tests are NOT RUN.
+- The two corresponding OAuth checklist requirements remain open. Canonical ticket DEBO-0030 and its dependency-graph row now own implementation sequencing; no duplicate checklist requirement was added.
+- Required boundary: code rows bind a non-null exact consent ID and are invalidated on revocation; code exchange and token insertion retain that ID. Refresh consumption and replacement insertion must be one Neon-compatible statement using the original consent ID. A failure must not consume the old token without a replacement.
+- Bun 1.4.2 is prescribed but unavailable; Docker, psql and a local checkout are absent. bun install --frozen-lockfile, all Bun gates, PostgreSQL race/migration tests, browser tests, CI and deployment tests are NOT RUN. No database/provider or deployment was accessed.
+- Checklist product counts remain 21 [x], 0 [v], 134 [ ], 0 [!], 0 [~] = 155. Estimates: implementation 6.10–6.77%; production readiness 0–0.003%. Library utilization: No.
 ## Latest audit run — canonical journal projection and checkpoint write authorization (2026-11-02)
 
 - Audited live main SHA 43a3ea0079a7f4673d0462e1ace1f15e0c713ad3; 21 commits ahead of application baseline f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713, 0 behind. Ten recent commit diffs and the full 11-file baseline comparison reviewed; no application runtime, manifest or lockfile changes.

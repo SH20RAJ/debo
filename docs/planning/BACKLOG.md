@@ -1090,3 +1090,48 @@ TBD
 
 ## Verification Commit
 TBD
+
+---
+
+# DEBO-0030 — OAuth Consent-Generation-Bound Codes & Refresh Rotation
+
+Status: [ ]
+Priority: P1
+
+## Goal
+Prevent authorization codes and refresh-token rotations from crossing a user's explicit OAuth consent generations.
+
+## Context
+The current oauth_authorization_codes schema has no consent_id. CreateAuthorizationCodeParams and both authorization-route call sites omit the consent row ID. Code consumption checks the code, client, redirect URI, PKCE and expiry but not the consent generation; issueTokens() then resolves whichever consent row is current. A code issued under a revoked consent generation can therefore be exchanged after the same scopes are re-granted. Refresh rotation has a second gap: refreshTokens() checks the old token's consent ID, consumes the old row in one UPDATE, then calls issueTokens(), which reselects the current consent ID. A revoke/regrant between consumption and replacement insertion can mint under the newer generation.
+
+## Dependencies
+DEBO-0003, DEBO-0004, DEBO-0005.
+
+## Acceptance Criteria
+- Add a non-null consent_id binding to each authorization-code row, backed by a database foreign key that invalidates unredeemed codes when the exact consent generation is revoked. Reconcile the migration chain and Drizzle snapshot before applying schema changes.
+- GET authorization MUST capture the exact current consent row ID; POST consent MUST retain the ID returned by the grant operation. OAuthCodeService.createAuthorizationCode() MUST require that ID and MUST NOT create a code without a current canonical consent.
+- Code consumption MUST atomically verify the exact consent ID and that the same row still grants every requested scope while consuming the unexpired, unused code. A code from an earlier generation MUST fail after revoke/regrant even when scopes are identical.
+- Code exchange MUST pass the consumed code's consent ID into token issuance. issueTokens() MUST accept an expected consent ID and MUST NOT silently substitute a newer row.
+- Refresh rotation MUST bind the replacement to the original token row's consent ID. Consume the old refresh row and insert the replacement row in one Neon-compatible conditional SQL statement/CTE; a newer consent generation MUST never be substituted after preflight or consumption.
+- If the atomic rotation statement fails, neither the old token consumption nor the replacement insertion may commit. Preserve the existing single-winner behavior for concurrent refresh replay.
+- Preserve client authentication, exact client ID, redirect URI, PKCE S256, scope subset, workspace/user membership, token hash-only storage, expiry and RFC 7009 revocation boundaries.
+
+## Security
+Consent revocation is a generation change, not merely a scope comparison. A code or refresh token authorized by an earlier consent ID MUST remain invalid after re-consent, even when the granted scope set is identical. No stale credential may inherit a later grant.
+
+## Tests
+- Create an authorization code under consent A; revoke A and re-grant identical scopes as consent B; code redemption MUST fail.
+- Race code redemption against consent revocation; no token may be issued without the exact original consent ID.
+- Pause refresh after preflight/consume, revoke consent A, grant B, then resume; no replacement token may be minted under B.
+- Inject a replacement-insert failure; the old refresh token MUST remain unconsumed if the atomic statement rolls back.
+- Run concurrent refresh replay against PostgreSQL; exactly one complete old-consume/new-insert pair may commit.
+- Run migration/backfill and FK cascade tests against the pinned Neon-compatible PostgreSQL path.
+
+## Documentation
+docs/specs/security-spec.md, docs/architecture/oauth2-provider.md, docs/operations/production-completion-checklist.md, and the OAuth provider tests remain aligned.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD
