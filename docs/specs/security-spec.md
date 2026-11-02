@@ -205,3 +205,13 @@ The web Better Auth catch-all MUST block the built-in `/api/auth/api-key/*` rout
 - The current-membership predicate MUST be part of the same SQL statement as the final mutation, or a transaction with demonstrated row-lock/serialization semantics that orders a concurrent membership revocation against the write. A preflight membership SELECT followed by an unconditional INSERT/UPDATE is insufficient.
 - The immutable (thread_id, workspace_id, user_id) binding and checkpoint state identity checks remain mandatory. A stale preflight result, workspaces.owner_id alone, or a caller-supplied durability marker MUST NOT authorize a write.
 - If the configured Neon driver cannot provide the required transaction guarantee, implement the authorization and mutation as one conditional SQL statement/CTE or fail closed. Production graph construction remains unavailable until a native durable LangGraph saver and restart/concurrency/tenant-isolation tests pass.
+
+
+## Worker event and run-inspection tenant boundaries
+
+- The internal worker bearer secret authenticates a calling service only. It MUST NOT be treated as a workspace, user, or resource-owner identity.
+- Event-envelope `workspaceId` and `userId` fields MUST be treated as untrusted assertions. Before any side effect, the worker MUST resolve the canonical source/connection from Neon, verify its workspace binding, and verify the actor's current active membership or an explicitly authorized server-owned service principal.
+- Worker event processing MUST bind idempotency to canonical workspace, actor, task, and bounded input. A caller MUST NOT choose another tenant by changing event metadata.
+- Run inspection MUST NOT retrieve a record by a globally unique or guessable idempotency key alone. The final lookup MUST include trusted tenant and actor/service authorization predicates; a caller-supplied workspace ID or shared service bearer alone is insufficient.
+- Run outputs and step results are private tenant data. Cross-tenant and nonexistent run IDs SHOULD be indistinguishable. The process-local development/test executor MUST remain unavailable in production; production run inspection requires a durable tenant-bound ledger and integration tests.
+- Add adversarial tests for forged event tenant/user fields, source/connection mismatch, revoked membership, guessed idempotency keys, cross-workspace run access, and output non-disclosure.

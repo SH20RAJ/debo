@@ -645,7 +645,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Bind refresh-token consumption and replacement issuance to the exact original consent ID; a revoke/regrant interleaving after old-token consumption MUST NOT mint replacement tokens under a newer consent generation; test the race against PostgreSQL.
 - [x] Bound developer OAuth client registration parsing and response caching; enforce field limits and keep `secretHash` out of client responses (source and tests authored; runtime verification remains open).
 
-- [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity.
+- [ ] Audit every API route, server action, MCP tool/resource, worker route, webhook, gateway proxy and scheduled job for server-derived identity. For `apps/worker`, the shared internal bearer is service identity only: event `workspaceId`/`userId` must be resolved against canonical source/connection and current membership, and `GET /runs` must never return a global record by idempotency key alone; bind run inspection to trusted tenant/actor and test guessed-key cross-tenant access.
 - [x] Require client authentication and client-bound token updates for OAuth revocation; regression tests are authored but runtime verification remains open.
 - [ ] Prove caller-controlled body/query/header workspace/user IDs cannot override verified session/API-key identity or canonical membership.
 - [ ] Verify Better Auth session expiration/rotation/revocation, cookie attributes, CSRF for mutations, origin checks, logout and API-key hashing/rotation.
@@ -752,7 +752,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Redact document-parser/provider exception details from HTTP responses; return stable error codes/correlation IDs and retain sanitized diagnostics server-side.
 
 ## P1 — Workflows, events and connectors
-- [ ] Wire a durable Trigger.dev adapter into the TypeScript worker event path and resolve canonical tenant identity/membership before processing; keep production readiness fail-closed until verified.
+- [ ] Wire a durable Trigger.dev adapter into the TypeScript worker event path; resolve canonical source/connection, tenant, and current membership before processing; bind run inspection to trusted tenant/actor rather than a global idempotency key; keep production readiness fail-closed until durable event and run-ledger isolation are verified.
 - [x] Bind in-memory TaskExecutor idempotency keys to workspace/user/task/canonical input; reject mismatched reuse and terminal failed-key replay (regression tests authored, not executed).
 - [ ] Replace/verify the Trigger.dev wrapper's process-local `runStep` cache with durable step-level idempotency; prove restart/retry behavior before enabling side-effecting workflows.
 - [ ] Verify deployed Trigger.dev 4.x use and remove stale v3 references from active code/specs.

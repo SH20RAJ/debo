@@ -744,16 +744,18 @@ Orchestrates file download from R2, dispatch to Docling, chunking, and memory in
 DEBO-0006, DEBO-0007, DEBO-0009, DEBO-0020.
 
 ## Acceptance Criteria
-- Triggered by `source.created` event.
-- Dispatches to Docling worker; receives parsed markdown and coordinates.
-- Chunks text into semantic paragraphs and generates vector embeddings.
-- Updates `Source.status` to `INDEXED`.
+- Triggered by a versioned `source.created` event with a bounded payload and mandatory idempotency key.
+- Before processing, resolve the canonical source row by `sourceId`, verify its `workspaceId`, owner/actor, active workspace membership, lifecycle state, and exact R2 storage key; event `workspaceId`/`userId` values are assertions and MUST NOT establish authority.
+- Dispatches to the Docling worker; receives parsed markdown and authentic source coordinates.
+- Chunks text into semantic paragraphs and generates vector embeddings through the canonical source/chunk/outbox path.
+- Updates `Source.status` to `INDEXED` only after durable artifacts and canonical rows are committed.
 
 ## Security
-Fails gracefully on malformed files with compensation cleanup.
+Fails gracefully on malformed files with compensation cleanup. A shared internal worker bearer authenticates the service caller only; it does not authorize arbitrary tenant/source claims. Revalidate current membership and source/connection ownership before side effects. Do not expose global run records by idempotency key alone.
 
 ## Tests
 - Pipeline test on a sample 5-page PDF document.
+- Forged workspace/user IDs, mismatched source/workspace, missing or revoked membership, replayed idempotency key, and cross-tenant run-inspection tests against the durable adapter.
 
 ## Documentation
 `docs/contracts/document-worker.md` verified.
@@ -1001,15 +1003,16 @@ Verifies that multi-tenant isolation is mathematically airtight before public la
 DEBO-0004, DEBO-0010, DEBO-0022.
 
 ## Acceptance Criteria
-- Test script provisions 5 distinct workspaces with overlapping mock memories.
-- Generates 10,000 aggressive search probes attempting cross-tenant exfiltration.
-- **Zero records leaked (0.00% leakage rate)**; any leak fails test immediately.
+- Test script provisions at least 5 distinct workspaces with overlapping mock memories, sources, connectors, and workflow/run records.
+- Generates 10,000 aggressive cross-tenant probes across memory search, source lookup, worker event ingestion, run inspection, connector access, and checkpoint/workflow reads.
+- Include forged event `workspaceId`/`userId`, source/connection mismatch, revoked membership, guessed idempotency keys, and key-only run lookup attempts.
+- **Zero records or private outputs leaked (0.00% leakage rate)**; any leak fails the test immediately.
 
 ## Security
-P0 blocking test gate for all production releases.
+P0 blocking test gate for all production releases. Internal service authentication MUST NOT be treated as tenant authorization; all worker events and run records require canonical tenant/actor binding.
 
 ## Tests
-- Automated execution in CI.
+- Automated execution in CI with PostgreSQL-backed authorization and cross-tenant run-ledger fixtures.
 
 ## Documentation
 `docs/security/threat-model.md` verified.
