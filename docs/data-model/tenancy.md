@@ -44,17 +44,17 @@ Personal Sources    Private Memory  Team Projects       Shared Tools
 
 ## 3. Role-Based Permissions Matrix
 
-| Permission Capability | Viewer | Member | Admin | Owner |
-|---|---|---|---|---|
-| Read Memories & Sources (`memory.read`) | Yes | Yes | Yes | Yes |
-| Query Ask Debo Agent (`agent.query`) | Yes | Yes | Yes | Yes |
-| Upload & Ingest Sources (`source.upload`) | No | Yes | Yes | Yes |
-| Create / Edit Notes (`notes.write`) | No | Yes | Yes | Yes |
-| Execute Standard Tools (`tools.execute`) | No | Yes | Yes | Yes |
-| Authorize Destructive Actions (`approval.grant`) | No | No | Yes | Yes |
-| Connect Integrations / OAuth (`connector.manage`) | No | No | Yes | Yes |
-| Invite / Manage Members (`members.manage`) | No | No | Yes | Yes |
-| Delete Workspace / Data Purge (`workspace.delete`) | No | No | No | Yes |
+| Permission Capability | Guest | Viewer | Member | Admin | Owner |
+|---|---|---|---|---|---|
+| Read Memories & Sources (`memory.read`) | Yes | Yes | Yes | Yes | Yes |
+| Query Ask Debo Agent (`agent.query`) | Yes | Yes | Yes | Yes | Yes |
+| Upload & Ingest Sources (`source.upload`) | No | No | Yes | Yes | Yes |
+| Create / Edit Notes (`notes.write`) | No | No | Yes | Yes | Yes |
+| Execute Standard Tools (`tools.execute`) | No | No | Yes | Yes | Yes |
+| Authorize Destructive Actions (`approval.grant`) | No | No | No | Yes | Yes |
+| Connect Integrations / OAuth (`connector.manage`) | No | No | No | Yes | Yes |
+| Invite / Manage Members (`members.manage`) | No | No | No | Yes | Yes |
+| Delete Workspace / Data Purge (`workspace.delete`) | No | No | No | No | Yes |
 
 ---
 

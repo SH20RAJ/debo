@@ -676,7 +676,7 @@ DEBO-0014, DEBO-0018.
 - API endpoint `POST /api/approvals/{id}/resolve` resumes graph with user decision.
 
 ## Security
-Approval token cryptographically signed; expires in 24 hours.
+Approval records and envelopes are cryptographically bound to the canonical approval and expire no more than 15 minutes after issuance; one-time atomic consumption and real idempotent execution remain separate acceptance gates.
 
 ## Tests
 - Integration test: verify graph pauses and resumes only upon approval grant.
@@ -973,6 +973,50 @@ P0 blocking test gate for all production releases.
 
 ## Documentation
 `docs/security/threat-model.md` verified.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD
+---
+
+# DEBO-0028 — Atomic Workspace Member Invitation & Role Grant Policy
+
+Status: [ ]
+Priority: P1
+
+## Goal
+Make workspace invitations and member creation safe against stale authorization, role escalation, duplicate rows, and concurrent plan-quota races.
+
+## Context
+`DeboWorkspaceService.inviteWorkspaceMember()` currently trusts `ctx.role`, accepts any `TenantRole`, performs separate plan/member-count/target-user/duplicate-membership reads, and then inserts a membership without rechecking the inviter in the mutation. The workspace-member schema has no lifecycle/status field even though the entity contract defines `INVITED -> ACTIVE -> REVOKED`. The method is exported, but no invitation route is currently exposed; do not expose one until this ticket is verified.
+
+## Dependencies
+DEBO-0004, DEBO-0005.
+
+## Acceptance Criteria
+- Reconcile the `WorkspaceMember` lifecycle contract with the schema; persist and enforce invitation/active/revoked state, or formally supersede the lifecycle contract before implementation.
+- Derive inviter identity from the verified server context and require exactly one current `(workspace_id,user_id)` membership with the required owner/admin capability in the same atomic mutation that creates the member row. A caller-supplied `TenantContext.role` or preflight SELECT alone MUST NOT authorize the write.
+- Define an explicit server-owned role-grant matrix. Reject missing/ambiguous policy and reject target roles not grantable by the actor; no implicit admin-to-owner escalation.
+- Preserve single-member personal workspaces and reject invitations to them.
+- Validate target-user eligibility and prevent duplicate `(workspace_id,user_id)` membership rows with a database unique constraint after reconciling existing duplicates.
+- Reserve the canonical workspace member quota atomically with the insert; concurrent requests MUST NOT exceed the plan limit, and failed inserts MUST NOT consume quota.
+- Do not expose a member-invitation API route until the service boundary and tests pass.
+
+## Security
+Recheck current membership and role at the mutation boundary; preserve tenant isolation, role hierarchy, CSRF/origin controls, and non-LLM authorization. No client-supplied user/workspace identity or role may override verified context or the server-owned grant policy.
+
+## Tests
+- Valid owner/admin grants under the approved matrix; admin-to-owner denial unless explicitly authorized.
+- Stale, revoked, downgraded, missing, and duplicate inviter memberships fail closed.
+- Personal-workspace invitations are denied.
+- Missing/inactive target user and duplicate membership are rejected.
+- Concurrent invitations at and above the member quota cannot over-allocate or create duplicate rows.
+- Invitation lifecycle transitions are enforced; PostgreSQL migration/uniqueness/concurrency tests run against the pinned Neon-compatible path.
+
+## Documentation
+`docs/specs/security-spec.md`, `docs/data-model/entities.md`, `docs/data-model/tenancy.md`, and `docs/operations/production-completion-checklist.md` remain aligned.
 
 ## Implementation Commit
 TBD

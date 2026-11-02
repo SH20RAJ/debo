@@ -47,7 +47,7 @@ This document defines the normative relational specifications for all core entit
 - **Soft/Hard Delete**: Soft-delete revokes access immediately.
 - **Indexes**: Unique compound index on `(workspace_id, user_id)`.
 - **Relationships**: `N:1` with `Workspace`, `N:1` with `User`.
-- **Security**: Role enum: `owner`, `admin`, `member`, `viewer`.
+- **Security**: Role enum: `owner`, `admin`, `member`, `viewer`, `guest` (guest is read-only).
 - **Retention**: Immutable audit history preserved in `AuditLog`.
 
 ### Permission

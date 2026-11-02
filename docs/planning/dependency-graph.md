@@ -41,6 +41,7 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
     D0025["DEBO-0025: Python Document Worker Container (Docling OCR)"]:::platform
     D0026["DEBO-0026: OpenTelemetry Distributed Tracing & LangSmith Setup"]:::platform
     D0027["DEBO-0027: Multi-Tenant Security & 10,000-Probe Audit Suite"]:::security
+    D0028["DEBO-0028: Atomic Workspace Member Invitation & Role Grant Policy"]:::security
     D0001 --> D0002
     D0001 --> D0003
     D0002 --> D0003
@@ -86,6 +87,8 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
     D0004 --> D0027
     D0010 --> D0027
     D0022 --> D0027
+    D0004 --> D0028
+    D0005 --> D0028
 ```
 
 ## Canonical ticket mapping
@@ -119,6 +122,7 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
 | DEBO-0025 | Python Document Worker Container (Docling OCR) | DEBO-0001 |
 | DEBO-0026 | OpenTelemetry Distributed Tracing & LangSmith Setup | DEBO-0005, DEBO-0012 |
 | DEBO-0027 | Multi-Tenant Security & 10,000-Probe Audit Suite | DEBO-0004, DEBO-0010, DEBO-0022 |
+| DEBO-0028 | Atomic Workspace Member Invitation & Role Grant Policy | DEBO-0004, DEBO-0005 |
 
 ## Reconciliation rules
 
