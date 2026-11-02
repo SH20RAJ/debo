@@ -880,36 +880,57 @@ Status: [ ]
 Priority: P0
 
 ## Goal
-Build `apps/document-worker` container running Python 3.11 and Docling.
+Build the isolated `apps/document-worker` service on the accepted Python 3.12 CPU baseline with Docling as the primary document-layout engine.
 
 ## Context
-Extracts clean Markdown, table structures, and bounding boxes from complex PDFs per ADR-0011.
+The accepted ADR-0011, system overview, and document-worker contract select Python 3.12 and Docling. The current Dockerfile uses `python:3.12-slim-bookworm`; the former Python 3.11 and mandatory CPU/CUDA dual-image wording in this ticket was stale. CUDA is not an accepted requirement and must not be added without a new ADR.
+
+The current implementation has open pre-enable security and provenance gaps:
+- Body-bearing FastAPI routes use route-level `Depends(verify_bearer_token)`; FastAPI parses JSON/multipart bodies before resolving route dependencies.
+- The Docling path can return an `ExtractionResult` with zero chunks, and the HTTP routes return `COMPLETED` without checking usable chunks.
+- The pypdf/text/regex paths and missing-Docling-provenance path can emit estimated or generic bounding boxes; the regex fallback can emit the placeholder `Document content extracted.`.
+- The readiness secret validator accepts internal whitespace even though Bearer parsing splits on whitespace.
+- Parser exceptions are returned verbatim in HTTP error details.
+
+These behaviors conflict with sections 8–11 of `docs/contracts/document-worker.md`. The existing production-completion checklist already records these gates; this ticket now carries them in the canonical backlog.
 
 ## Dependencies
 DEBO-0001.
 
 ## Acceptance Criteria
-- FastAPI / HTTP service exposing `POST /jobs/parse`.
-- Downloads raw PDF from pre-signed R2 URL.
-- Runs Docling conversion pipeline; returns layout manifest.
-- Dockerfile builds cleanly on CPU and CUDA base images.
+- Provide the internal FastAPI service and the `POST /jobs/parse` contract. Keep `/jobs/parse` fail-closed with HTTP 503 until SSRF-resistant R2 download/redirect/IP validation, tenant-bound storage-key verification, idempotency, and durable derived-artifact writes are implemented.
+- Use Docling as the primary parser per ADR-0011. The production grounded path must not silently downgrade to pypdf or regex extraction when Docling fails or is unavailable.
+- Return `COMPLETED` only when at least one non-empty structured chunk has authentic source-specific provenance. Zero-item Docling output, whitespace-only input, empty extraction, or missing provenance must return a typed failure such as `NO_EXTRACTABLE_CONTENT` or `PROVENANCE_UNAVAILABLE`.
+- Never synthesize `Document content extracted.`, generic bounding boxes, estimated PDF coordinates, or guessed artifact URLs. A non-Docling fallback may be used only as explicitly `UNGROUNDED` data excluded from factual synthesis, or must fail closed.
+- Preserve actual page/block/bounding-box or other source-specific locations required by `docs/memory/source-grounding.md`; normalize Docling coordinate conventions without inventing coordinates.
+- Run on the accepted Python 3.12 CPU container baseline. Do not add a CUDA image/runtime requirement without an accepted ADR.
+- The outer ASGI boundary MUST validate the internal Bearer credential before FastAPI reads/decodes JSON, calls `request.form()`, parses multipart data, or performs Pydantic validation. Route-level `Depends(verify_bearer_token)` alone is insufficient.
+- Enforce actual streamed byte limits at the ASGI boundary for JSON and multipart bodies, including multipart framing. Content-Length is only an early-rejection hint. Unauthorized oversized/malformed requests must be rejected without consuming/parsing their bodies.
+- Use one strict secret validator for readiness and request authentication: at least 32 UTF-8 bytes, no whitespace, and exactly representable as one Bearer credential. Readiness must return 503 for any secret that authentication would reject.
+- Return stable sanitized error codes and correlation IDs. Never expose raw exception messages, stack traces, filesystem paths, credentials, upstream URLs, or internal runtime details; redact diagnostics before server-side logging.
+- Preserve zero public ingress and private Docker-network communication. Workspace/source IDs in a request are data, not proof of tenant identity; the trusted dispatcher must bind them to the canonical source/workspace before persistence or artifact publication.
 
 ## Security
-Zero public ingress; communicates exclusively over private Docker network with worker.
+No public ingress; private service-to-service authentication is mandatory but does not replace canonical tenant/source binding by the trusted dispatcher. Preserve bounded streaming, pre-parse authentication, SSRF resistance, source provenance, sanitized errors, and fail-closed behavior.
 
 ## Tests
-- Parsing benchmark test on sample financial PDF with complex tables.
+- Prove unauthorized malformed and oversized JSON/multipart requests are rejected before body parsing; prove authenticated requests cannot exceed actual streamed byte budgets.
+- Prove readiness and authentication reject the same invalid secrets, including secrets containing spaces, tabs, or newlines.
+- Test zero-item Docling output, whitespace-only text, empty PDFs, missing page/block provenance, and unavailable Docling; none may return grounded `COMPLETED`.
+- Assert no placeholder text, generic/estimated coordinates, or synthetic artifact URLs can be emitted as grounded output.
+- Test sanitized client errors and redacted server diagnostics.
+- Run real Docling fixtures for multi-column text, tables, page coordinates, and reading order; compare extracted chunks and provenance to reviewed fixtures.
+- Verify the CPU Docker build, non-root execution, readiness/auth parity, resource bounds, and private-network deployment configuration.
+- Keep `/jobs/parse` returning typed 503 until real R2 download and durable artifact persistence are implemented and integration-tested.
 
 ## Documentation
-`docs/contracts/document-worker.md` verified.
+`docs/adr/ADR-0011-document-processing.md`, `docs/contracts/document-worker.md`, `docs/memory/source-grounding.md`, and the production completion checklist must remain aligned.
 
 ## Implementation Commit
 TBD
 
 ## Verification Commit
 TBD
-
----
 
 # DEBO-0026 — OpenTelemetry Distributed Tracing & LangSmith Setup
 
