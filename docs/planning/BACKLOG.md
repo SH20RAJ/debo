@@ -684,15 +684,22 @@ Guarantees that agents cannot execute external mutations or destructive deletion
 DEBO-0014, DEBO-0018.
 
 ## Acceptance Criteria
-- Action proposal creates an `Approval` record with `PENDING` status.
-- Graph pauses using `interrupt()`.
+- Action proposal creates an `Approval` record with `PENDING` status only after deterministic server authorization and durable persistence.
+- Approval issuance derives `agentRunId` from server-owned graph/workflow context and verifies exact workspace/user/thread binding; never accept a caller-supplied run ID. The current approval column is free text and has no FK to a canonical durable run record.
+- Graph pauses using `interrupt()` and resumes only from the canonical persisted checkpoint after a valid decision.
 - API endpoint `POST /api/approvals/{id}/resolve` resumes graph with user decision.
+- A single server-owned action registry binds each approved tool to its actual handler, strict runtime schema, risk tier, role/connection policy, stable idempotency semantics and durable ambiguous-result reconciliation. A boolean such as `idempotentExecutorRegistered: true` is not proof that a real executor is registered.
+- The approval service atomically consumes the canonical record before dispatch; the executor receives only persisted arguments and the stable idempotency key. No policy may be enabled unless its handler is present in the same registry and passes provider retry/reconciliation gates.
 
 ## Security
 Approval records and envelopes are cryptographically bound to the canonical approval and expire no more than 15 minutes after issuance; one-time atomic consumption and real idempotent execution remain separate acceptance gates.
 
 ## Tests
 - Integration test: verify graph pauses and resumes only upon approval grant.
+- Reject a policy that asserts `idempotentExecutorRegistered: true` without a matching registered handler or strict schema.
+- Prove policy risk/role/connection metadata cannot drift from the executor registry.
+- Reject caller-supplied, unknown, cross-workspace, cross-user or thread-mismatched run IDs.
+- Verify one-time consumption, concurrent replay, provider timeout/unknown-result recovery, durable idempotency and no duplicate side effects after restart.
 
 ## Documentation
 `docs/agents/permissions.md` verified.

@@ -1,3 +1,13 @@
+## Latest audit run — approval policy/executor registry binding
+
+- Reviewed live `main` at `48b97320a214bd8f87dae526b0c561c3842ac644`; compared with implementation baseline: 32 commits ahead, 0 behind, 23 changed files. The ten newest diffs are documentation/status/planning/specification changes; no runtime source, package manifest or lockfile changed.
+- `ApprovalToolPolicy.idempotentExecutorRegistered: true` is only a declarative boolean. `ApprovalLedgerService` receives no executor registry and does not dispatch; the separate `ActionExecutor` intentionally rejects all non-read risk tiers. Do not enable a production policy until a shared server-owned registry binds policy to an actual handler and durable idempotency/ambiguous-result recovery.
+- `agentRunId` is currently a free-text approval field with no canonical durable run FK. Derive it from server-owned graph/workflow context and prove workspace/user/thread binding before issuance.
+- Exact-head check-runs = 0, combined status contexts = 0, Actions runs filtered by head SHA = 0; branch object reports unprotected main and no repository rulesets. Runtime lacks Bun, Docker, psql and a local checkout; all prescribed repository and integration gates are NOT RUN.
+- Checklist accounting remains 20 implemented-unverified, 0 verified, 140 open, 0 blocked, 0 superseded = 160. Implementation estimate 2.7–3.1%; production readiness 0–0.001%. Library utilization: **No**. No verification credit was awarded.
+
+---
+
 ## 2026-11-03 — Audit round 49: identity credential separation and runtime compatibility
 
 - **Live Git review first:** audited `refs/heads/main` at `340ff20d738d649abef377dda000f1df8ef9b278` (latest commit: `docs(audit): require immutable content-addressed R2 uploads`, parent `721abc1b09f58c9e46aa59a0db9e0ac849f676e0`). Compared against implementation baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`: 30 commits ahead, 0 behind, 23 changed files. Reviewed the ten newest commits and full baseline diff. The changes are documentation/specification/planning/status plus one blank-line-only Python test edit; no application runtime source, package manifest, or lockfile changed.
@@ -732,10 +742,10 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 
 ## P0 — Approval lifecycle and real action execution
 - [x] Add canonical Neon approval lifecycle schema and migration with user/workspace/action/risk bindings, canonical parameter hash, expiry, state, idempotency key and lifecycle-event table (source only; migration not applied or runtime-verified).
-- [ ] Issue approval IDs only after deterministic authorization and durable persistence.
+- [ ] Issue approval IDs only after deterministic authorization, durable persistence, and a server-derived canonical run binding. The current `agentRunId` input is only syntax-validated/free text and has no FK to a durable run record; derive it from trusted graph/workflow context and verify workspace/user/thread ownership.
 - [ ] Cryptographically bind approval to user, workspace, registered action, risk tier, exact parameters, record ID and expiry.
 - [ ] Atomically consume approval exactly once before side effects; reject replay, expiry, altered parameters and concurrent double consumption.
-- [ ] Implement registered server-side executors with strict runtime schemas, server-owned risk classification and connection/role checks.
+- [ ] Implement registered server-side executors with strict runtime schemas, server-owned risk classification and connection/role checks. `ApprovalToolPolicy.idempotentExecutorRegistered: true` is only a declarative boolean, not proof of registration: bind policy to an actual handler in one server-owned registry and verify durable idempotency plus ambiguous-provider recovery. The current `ActionExecutor` intentionally rejects every non-read risk tier, and `ApprovalLedgerService` never dispatches.
 - [ ] Add idempotency/reconciliation for retries and upstream timeout/unknown-result cases to prevent duplicate external effects.
 - [ ] Audit issue, approve/reject/expire, execution start/result, retry, compensation and terminal failure as immutable records.
 - [ ] Test forged IDs/tokens, risk downgrade, role mismatch, replay, expiry, concurrency and partial provider failure.

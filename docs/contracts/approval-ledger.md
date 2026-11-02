@@ -9,7 +9,7 @@
 `tool_approvals` is the canonical approval record. A usable record MUST bind all of:
 
 - server-generated `app_*` ID and canonical `workspace_id`;
-- `requested_by`, `agent_run_id`, registered `tool_name` and server-owned `risk_tier`;
+- `requested_by`, a server-derived canonical `agent_run_id` bound to the same workspace/user/thread, registered `tool_name` and server-owned `risk_tier`; the current free-text run ID is not sufficient evidence of canonical run ownership;
 - exact action arguments plus the SHA-256 hash of their bounded canonical JSON representation;
 - a unique server-generated idempotency key;
 - server-generated expiry no more than 15 minutes after record creation;
@@ -36,12 +36,16 @@ The event log `tool_approval_events` is tenant-bound to the exact approval row a
 
 `ApprovalLedgerService` in `@debo/agent` provides server-only issuance, resolution, lazy expiry and atomic consumption primitives:
 
-- Risk tier and minimum roles come only from an injected server-owned tool policy registry. Policies are rejected unless they declare a registered idempotent executor; no client payload may supply risk, roles, IDs, expiry, idempotency keys or event metadata.
+- Risk tier and minimum roles come only from an injected server-owned tool policy registry; no client payload may supply risk, roles, IDs, expiry, idempotency keys or event metadata.
+- **Current implementation limitation:** `ApprovalToolPolicy.idempotentExecutorRegistered: true` is a declarative boolean checked by the constructor, not proof that a real executor exists or is idempotent. The service receives no executor registry or handler. The separate `ActionExecutor` has independent handler/risk maps and intentionally rejects every non-read tier. This flag MUST NOT enable a production policy.
+- Before any policy is enabled, bind the policy to an actual server-owned executor registry entry containing the strict input schema, risk/role/connection policy, handler and durable idempotency/reconciliation contract. Prove retry, restart and ambiguous-provider outcomes with integration tests; idempotency cannot be inferred from a function's presence.
+- `IssueApprovalInput.agentRunId` is currently only syntax-validated and persisted as free text; the schema has no FK to a canonical durable run record. The current graph state has a thread ID but no canonical agent-run record. Derive run identity from trusted server-side graph/workflow context and prove workspace/user/thread binding; never accept it from a client.
+- `ApprovalLedgerService` remains persistence-only. After atomic consumption, orchestration must dispatch only the stored canonical arguments with the stable idempotency key and persist execution-start, success, failure and ambiguous-result reconciliation records.
 - Every state transition, including lazy expiry, includes a canonical workspace scope and the current role/membership predicate in the SQL statement. Lazy expiry reuses the role required by the initiating resolve or consume operation.
 - Issuance and its `issued` event are one statement. Approval/rejection and its event are one conditional UPDATE + INSERT statement. Consumption and its `consumed` event are one conditional UPDATE + INSERT statement.
 - Consumption matches the persisted approval ID, workspace, requesting user, registered tool, server-owned risk tier, canonical parameter hash, approved status and unexpired lifetime. It returns the stored arguments only after re-hashing them; inconsistent stored arguments fail closed after consumption and MUST NOT be executed.
 - The repository uses the Neon HTTP driver. It deliberately avoids interactive transactions; each state transition and event append must remain a single SQL statement.
-- The service returns no signed token and never dispatches a tool. It is not yet wired into the graph, an authenticated approval endpoint, or a real executor. No production tool policy is enabled by this change.
+- The service returns no signed token and never dispatches a tool. It is not yet wired into the graph, an authenticated approval endpoint, or a real write executor. No production tool policy is enabled. The boolean executor flag is not an implementation substitute; all external/destructive writes remain disabled.
 
 ## Compatibility and fail-closed behavior
 
