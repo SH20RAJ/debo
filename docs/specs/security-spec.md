@@ -24,6 +24,8 @@ This document is a normative specification using RFC 2119 language.
 
 ---
 
+**Credential membership cardinality:** Session, first-party API-key, OAuth bearer, MCP signed-token, and custom credential resolution MUST require exactly one current `workspace_members` row for the exact `(workspace_id,user_id)` pair before deriving a role or dispatching tenant-scoped work. Zero rows MUST deny; more than one MUST fail closed as an integrity conflict. Resolvers MUST NOT use unordered `LIMIT 1` to choose a role. The database `UNIQUE(workspace_id,user_id)` constraint is required, but resolver-side fail-closed behavior remains mandatory until duplicate data is reconciled and the migration is verified against PostgreSQL.
+
 ## 2. Input Sanitization & Threat Defense
 
 - Ingested files, emails, and web clips MUST be stripped of malicious control characters and wrapped in XML data delimiters before being presented to model contexts. Source-controlled opening/closing tags matching the chosen delimiter MUST be escaped before wrapping, including case and whitespace variants, so payload text cannot terminate or nest the server-owned boundary.
