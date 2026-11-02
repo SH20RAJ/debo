@@ -44,6 +44,7 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
     D0028["DEBO-0028: Atomic Workspace Member Invitation & Role Grant Policy"]:::security
     D0029["DEBO-0029: Canonical Journal-to-Memory Projection & Outbox"]:::memory
     D0030["DEBO-0030: OAuth Consent-Generation-Bound Codes & Refresh Rotation"]:::security
+    D0031["DEBO-0031: Current-Role Credential Metadata Listing Authorization"]:::security
     D0001 --> D0002
     D0001 --> D0003
     D0002 --> D0003
@@ -98,6 +99,9 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
     D0003 --> D0030
     D0004 --> D0030
     D0005 --> D0030
+    D0003 --> D0031
+    D0004 --> D0031
+    D0005 --> D0031
 ```
 
 ## Canonical ticket mapping
@@ -134,6 +138,7 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
 | DEBO-0028 | Atomic Workspace Member Invitation & Role Grant Policy | DEBO-0004, DEBO-0005 |
 | DEBO-0029 | Canonical Journal-to-Memory Projection & Outbox | DEBO-0007, DEBO-0009, DEBO-0013, DEBO-0020 |
 | DEBO-0030 | OAuth Consent-Generation-Bound Codes & Refresh Rotation | DEBO-0003, DEBO-0004, DEBO-0005 |
+| DEBO-0031 | Current-Role Authorization for Workspace Credential Metadata Listings | DEBO-0003, DEBO-0004, DEBO-0005 |
 
 ## Reconciliation rules
 

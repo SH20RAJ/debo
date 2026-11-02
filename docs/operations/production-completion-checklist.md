@@ -810,6 +810,9 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Verify repeatable migrations against clean PostgreSQL and a safe upgrade/rollback strategy.
 - [ ] Repair the ordered migration 0005/0006 chain and restore Drizzle snapshot ancestry: remove duplicate consent column/index/FK DDL, backfill existing API-key fields safely, explicitly revoke legacy sessions that cannot be reconstructed, and prove clean-install plus populated-database upgrade/rollback against PostgreSQL.
 
+## P2 — Workspace credential metadata listing authorization
+- [ ] Make workspace-wide API-key and OAuth-client metadata listing derive privilege from the current canonical workspace owner/admin predicate inside the database query or a transaction with proven authorization ordering. A request-time `TenantContext.role`, caller-supplied `ownerUserId`, or omitted owner filter MUST NOT widen visibility. Members see only their own records; viewers/guests and missing/duplicate memberships fail closed. Add role-demotion/revocation interleaving, forged service-context, cross-workspace, and no-secret-leak tests against PostgreSQL.
+
 ## P2 — Planning registry identity integrity
 - [ ] Reconcile or retire `docs/planning/TASKS.yaml`: its DEBO-0008/0009 IDs identify different work than canonical `docs/planning/BACKLOG.md`, and 15/17 task statuses are `verified` despite unmet Definition-of-Done criteria and null commit/PR evidence. Keep `docs/planning/dependency-graph.md` aligned with all canonical BACKLOG IDs, titles, and declared prerequisites; its prior 14-node graph reused stale IDs and omitted 13 of 27 tickets (remapped in audit round 33). Choose one canonical task registry; remap IDs, dependencies, statuses and verification SHAs before any automation consumes the YAML. Until then, treat TASKS.yaml as legacy/non-authoritative and never use its `verified` values as completion evidence.
 

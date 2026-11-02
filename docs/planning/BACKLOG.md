@@ -1153,3 +1153,47 @@ TBD
 
 ## Verification Commit
 TBD
+
+
+# DEBO-0031 — Current-Role Authorization for Workspace Credential Metadata Listings
+
+Status: [ ]
+Priority: P2
+
+## Goal
+Ensure workspace-wide API-key and OAuth-client metadata listing is authorized against current canonical ownership/membership at the database query boundary.
+
+## Context
+`GET /api/auth/api-keys` resolves a tenant context, but `DeboApiKeyService.listApiKeys()` chooses workspace-wide visibility from the request-time `ctx.role` and then queries by workspace ID without rechecking current owner/admin authority in the listing statement. `GET /api/oauth/clients` similarly maps a request-time owner/admin role to `ownerUserId = undefined`; `OAuthClientService.listClients(workspaceId, ownerUserId?)` treats an omitted owner filter as workspace-wide visibility without checking current membership. If a role is downgraded or revoked between context resolution and the list query, the request can retain workspace-wide metadata visibility. The service methods are also exported boundaries, so caller-supplied role/omitted filters must not grant broader visibility. Current responses exclude API-key hashes/plaintext and OAuth client secret hashes; this is metadata disclosure, not credential disclosure. No live race has been reproduced.
+
+## Dependencies
+DEBO-0003, DEBO-0004, DEBO-0005.
+
+## Acceptance Criteria
+- Replace role-only API-key listing visibility with an actor-aware service API. The query MUST derive current workspace-owner/admin authority from canonical ownership and/or exactly one current owner/admin membership in the same SQL statement or a transaction with proven locking/serialization semantics.
+- If the actor is not a current workspace owner/admin, the query MUST restrict API-key rows to the authenticated actor's canonical `reference_id`. Viewer/guest roles MUST be denied. Missing or duplicate membership MUST fail closed when membership is the authority. A caller-supplied `TenantContext.role` MUST NOT widen the query.
+- Replace `OAuthClientService.listClients(workspaceId, ownerUserId?)` with an actor-aware listing boundary. An omitted `ownerUserId` MUST NOT itself authorize workspace-wide enumeration. The database query MUST verify current owner/admin authority; ordinary members may list only clients whose canonical `ownerUserId` matches the authenticated actor.
+- Preserve canonical workspace predicates, the accepted workspace-owner semantics, exact-one membership behavior, member-owned visibility, viewer/guest denial, no-store/nosniff headers, and exclusion of API-key hashes/plaintext and OAuth `secretHash`.
+- Keep route-level role checks as early rejection only; the database query remains the authoritative visibility boundary.
+- Add tests for role downgrade/revocation between context resolution and query, forged service contexts, omitted-owner-filter calls, missing/duplicate memberships, member-owned listing, cross-workspace isolation, and secret/hash non-disclosure.
+- Run PostgreSQL integration tests for the authorization ordering; mocked query tests alone do not prove revocation/concurrency behavior.
+
+## Security
+Workspace-wide credential metadata is privileged even when secret material is removed. Authorization MUST be derived from current canonical owner/admin state at the query boundary. A stale request snapshot, caller-supplied role, or broad optional filter MUST NOT grant workspace-wide visibility.
+
+## Tests
+- Owner/admin current membership lists workspace metadata.
+- A demoted/revoked admin is restricted or denied when revocation precedes the listing statement.
+- Ordinary members see only their own API keys and OAuth clients.
+- Viewer/guest, missing membership, duplicate membership, forged role, and omitted owner-filter service calls fail closed.
+- No key hash, plaintext API key, or OAuth secret hash is returned.
+- Cross-workspace IDs cannot widen listing scope; PostgreSQL tests exercise role-revocation ordering.
+
+## Documentation
+`docs/specs/security-spec.md`, `docs/contracts/http-api.md`, and `docs/operations/production-completion-checklist.md` MUST remain aligned.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD
