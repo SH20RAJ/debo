@@ -1,24 +1,76 @@
 import { NextResponse } from 'next/server';
-import { getWorkspaceService, resolveTenantContext } from '@/lib/auth';
+import { getWorkspaceService, resolveTenantContext, resolveVerifiedBrowserSessionIdentity } from '@/lib/auth';
+import { DeboError } from '@debo/types';
 import { rejectCrossOriginSessionMutation } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/bounded-json';
 
 const MAX_WORKSPACE_BODY_BYTES = 16 * 1024;
 
+const WORKSPACE_DISCOVERY_HEADERS = {
+  'Cache-Control': 'no-store',
+  Pragma: 'no-cache',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+function workspaceDiscoveryErrorResponse(error: unknown): NextResponse {
+  const candidate =
+    error !== null && typeof error === 'object'
+      ? (error as { statusCode?: unknown; status?: unknown }).statusCode ??
+        (error as { status?: unknown }).status
+      : undefined;
+  const status =
+    typeof candidate === 'number' && [401, 403, 409, 503].includes(candidate)
+      ? candidate
+      : 500;
+  const message =
+    status === 401
+      ? 'Authentication required'
+      : status === 403
+        ? 'Workspace access denied'
+        : status === 409
+          ? 'Workspace membership is ambiguous'
+          : status === 503
+            ? 'Workspace service unavailable'
+            : 'Unable to load workspaces';
+  return NextResponse.json({ error: message }, { status, headers: WORKSPACE_DISCOVERY_HEADERS });
+}
+
 export async function GET(request: Request) {
   try {
-    const tenantCtx = await resolveTenantContext(request);
+    // Workspace discovery is session-scoped, not tenant-scoped. Do not require
+    // or mutate active_workspace_id; users must be able to recover from stale
+    // and ambiguous active workspace selections.
+    const identity = await resolveVerifiedBrowserSessionIdentity(request);
     const service = getWorkspaceService();
 
     if (!service) {
-      return NextResponse.json({ error: 'Workspace service unavailable' }, { status: 503 });
+      return NextResponse.json(
+        { error: 'Workspace service unavailable' },
+        { status: 503, headers: WORKSPACE_DISCOVERY_HEADERS },
+      );
     }
 
-    const workspaces = await service.getUserWorkspaces(tenantCtx.userId);
-    return NextResponse.json({ workspaces });
+    let workspaces;
+    try {
+      workspaces = await service.getUserWorkspaces(identity.userId);
+    } catch (error) {
+      if (
+        error !== null &&
+        typeof error === 'object' &&
+        typeof (error as { statusCode?: unknown }).statusCode === 'number'
+      ) {
+        throw error;
+      }
+      throw new DeboError({
+        code: 'DEGRADED_MODE',
+        message: 'Workspace service is unavailable',
+        statusCode: 503,
+      });
+    }
+
+    return NextResponse.json({ workspaces }, { headers: WORKSPACE_DISCOVERY_HEADERS });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unauthorized';
-    return NextResponse.json({ error: message }, { status: 401 });
+    return workspaceDiscoveryErrorResponse(error);
   }
 }
 

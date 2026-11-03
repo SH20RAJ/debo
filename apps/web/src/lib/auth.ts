@@ -133,12 +133,99 @@ export function hasBrowserSessionCredential(req: Pick<Request, 'headers'>): bool
   // Authorization values fall through to session-cookie authentication and
   // therefore must not suppress the origin guard.
   const authorization = (req.headers.get('authorization') || req.headers.get('Authorization') || '').trim();
-  if (authorization.startsWith('Bearer ')) {
-    const token = authorization.replace(/^Bearer\s+/i, '').trim();
+  const bearerMatch = authorization.match(/^Bearer\s+(.+)$/i);
+  if (bearerMatch) {
+    const token = bearerMatch[1]!.trim();
     if (token.startsWith('debo_live_') || token.startsWith('debo_oat_')) return false;
   }
 
   return true;
+}
+
+export interface VerifiedBrowserSessionIdentity {
+  sessionId: string;
+  userId: string;
+}
+
+/**
+ * Resolves an interactive browser identity through Better Auth itself. Cookie
+ * presence is only a routing hint: getSession verifies the cookie and forces a
+ * database-backed lookup so a stale cookie cache cannot authorize discovery.
+ */
+export async function resolveVerifiedBrowserSessionIdentity(
+  req: Request,
+  authInstance?: ReturnType<typeof getAuth> | null,
+): Promise<VerifiedBrowserSessionIdentity> {
+  if (!hasBrowserSessionCredential(req)) {
+    throw new DeboError({
+      code: 'UNAUTHENTICATED',
+      message: 'Interactive browser session required',
+      statusCode: 401,
+    });
+  }
+
+  let auth = authInstance;
+  if (auth === undefined) {
+    try {
+      auth = getAuth();
+    } catch {
+      auth = null;
+    }
+  }
+  if (!auth || !auth.api || typeof auth.api.getSession !== 'function') {
+    throw new DeboError({
+      code: 'DEGRADED_MODE',
+      message: 'Authentication service is unavailable',
+      statusCode: 503,
+    });
+  }
+
+  let verified: unknown;
+  try {
+    verified = await auth.api.getSession({
+      headers: req.headers,
+      query: { disableCookieCache: true },
+    });
+  } catch {
+    throw new DeboError({
+      code: 'DEGRADED_MODE',
+      message: 'Authentication service is unavailable',
+      statusCode: 503,
+    });
+  }
+
+  const verifiedRecord =
+    verified !== null && typeof verified === 'object'
+      ? verified as Record<string, unknown>
+      : undefined;
+  const session =
+    verifiedRecord?.session !== null && typeof verifiedRecord?.session === 'object'
+      ? verifiedRecord.session as Record<string, unknown>
+      : undefined;
+  const user =
+    verifiedRecord?.user !== null && typeof verifiedRecord?.user === 'object'
+      ? verifiedRecord.user as Record<string, unknown>
+      : undefined;
+  const sessionId = session?.id;
+  const sessionUserId = session?.userId;
+  const userId = user?.id;
+  if (
+    typeof sessionId !== 'string' ||
+    !sessionId.trim() ||
+    typeof sessionUserId !== 'string' ||
+    !sessionUserId.trim() ||
+    typeof userId !== 'string' ||
+    !userId.trim() ||
+    sessionUserId !== userId
+  ) {
+    throw new DeboError({
+      code: 'UNAUTHENTICATED',
+      message: 'Authentication required: invalid or expired session',
+      statusCode: 401,
+    });
+  }
+
+  return { sessionId, userId };
 }
 
 /**

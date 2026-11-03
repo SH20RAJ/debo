@@ -101,6 +101,21 @@ export class DeboWorkspaceService {
       .where(eq(workspaceMembers.userId, userId))
       .orderBy(desc(workspaces.createdAt));
 
+    const seenWorkspaceIds = new Set<string>();
+    for (const row of rows) {
+      const workspaceId = row.member.workspaceId;
+      if (
+        row.member.userId !== userId ||
+        row.ws.id !== workspaceId ||
+        seenWorkspaceIds.has(workspaceId)
+      ) {
+        throw new ConflictError(
+          'Workspace membership is ambiguous or inconsistent; membership records must be reconciled.',
+        );
+      }
+      seenWorkspaceIds.add(workspaceId);
+    }
+
     return rows.map(r => ({
       workspace: {
         id: r.ws.id,

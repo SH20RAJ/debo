@@ -27,7 +27,7 @@ If `active_workspace_id` is missing, the server may auto-select a workspace only
 - Duplicate membership rows for one workspace MUST fail closed; the handler MUST NOT hide ambiguity with an arbitrary `LIMIT 1` or response-only deduplication.
 - A verified session with no memberships returns an empty list; this endpoint does not create a workspace or replace atomic signup/workspace provisioning.
 - All responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`.
-- **Current implementation gap:** the existing handler calls `resolveTenantContext()` before `getUserWorkspaces()`, so it does not satisfy the absent/ambiguous-active-workspace requirement. DEBO-0033 owns the correction; do not advertise recovery as working until session verification and tests pass.
+- **Implementation on current main:** `GET /api/workspaces` requires an interactive browser cookie, resolves identity through Better Auth `auth.api.getSession({ headers, query: { disableCookieCache: true } })`, and never calls the active-tenant resolver or mutates the session. The service returns only rows for that verified user and fails with HTTP 409 on duplicate/inconsistent membership rows. Success and error responses carry `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`. Regression tests cover verified-session invocation, cookie-cache bypass, machine-credential rejection, invalid/mismatched sessions, empty membership lists, and duplicate membership detection; repository tests have not yet been run.
 
 ### `POST /api/workspaces/switch`
 - Requires a valid session credential; API keys and OAuth bearer tokens are not accepted for workspace switching.
