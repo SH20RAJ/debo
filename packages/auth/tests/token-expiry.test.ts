@@ -87,13 +87,16 @@ describe('signed token expiration and claim validation', () => {
     ).rejects.toThrow(/no whitespace/);
 
     const now = Date.now();
-    const token = await signPayload({
-      workspaceId: 'wsp_whitespace',
-      userId: 'usr_whitespace',
-      role: 'member',
-      iat: now,
-      exp: now + 60_000,
-    }, whitespaceSecret);
+    const token = await signPayload(
+      {
+        workspaceId: 'wsp_whitespace',
+        userId: 'usr_whitespace',
+        role: 'member',
+        iat: now,
+        exp: now + 60_000,
+      },
+      whitespaceSecret,
+    );
     expect(await verifySignedToken(token, whitespaceSecret)).toBeNull();
   });
 

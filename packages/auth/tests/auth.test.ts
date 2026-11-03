@@ -40,9 +40,9 @@ describe('@debo/auth engine', () => {
       expect(() => createDeboAuth({} as any, { secret: ' '.repeat(32) })).toThrow(
         /no whitespace/,
       );
-      expect(() => createDeboAuth({} as any, { secret: 'x'.repeat(16) + ' ' + 'y'.repeat(15) })).toThrow(
-        /no whitespace/,
-      );
+      expect(() =>
+        createDeboAuth({} as any, { secret: 'x'.repeat(16) + ' ' + 'y'.repeat(15) }),
+      ).toThrow(/no whitespace/);
     } finally {
       if (previousBetterAuthSecret === undefined) {
         delete process.env.BETTER_AUTH_SECRET;

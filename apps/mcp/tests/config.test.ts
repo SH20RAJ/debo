@@ -14,8 +14,14 @@ describe('MCP runtime configuration', () => {
 
   it('rejects whitespace-only and embedded-whitespace secrets without falling back', () => {
     const sharedSecret = 'shared-internal-secret-that-is-at-least-32-chars';
-    expect(() => requireMcpAuthSecret({ DEBO_MCP_AUTH_SECRET: ' '.repeat(32) })).toThrow(/no whitespace/);
-    expect(() => requireMcpAuthSecret({ DEBO_MCP_AUTH_SECRET: 'x'.repeat(16) + ' ' + 'y'.repeat(16) })).toThrow(/no whitespace/);
+    expect(() =>
+      requireMcpAuthSecret({ DEBO_MCP_AUTH_SECRET: ' '.repeat(32) }),
+    ).toThrow(/no whitespace/);
+    expect(() =>
+      requireMcpAuthSecret({
+        DEBO_MCP_AUTH_SECRET: 'x'.repeat(16) + ' ' + 'y'.repeat(16),
+      }),
+    ).toThrow(/no whitespace/);
     expect(() => requireMcpAuthSecret({
       DEBO_MCP_AUTH_SECRET: ' '.repeat(32),
       DEBO_INTERNAL_AUTH_SECRET: sharedSecret,
