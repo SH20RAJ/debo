@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'bun:test';
-import type { DeboDatabase } from '@debo/db';
+import { PgDialect, type DeboDatabase } from '@debo/db';
 import {
   ApprovalLedgerService,
   type ApprovalToolPolicyRegistry,
@@ -66,6 +66,24 @@ describe('@debo/agent durable approval ledger primitives', () => {
     expect(result.parametersHash).toBe(hash);
     expect(result.workspaceId).toBe(actor.workspaceId);
     expect(fake.statements).toHaveLength(1);
+  });
+
+  it('requires exactly one current workspace membership in the same approval statement', async () => {
+    const fake = dbWithRows([row()]);
+    const ledger = new ApprovalLedgerService(fake.db, policies);
+    await ledger.issueApproval(actor, {
+      agentRunId: 'run_123',
+      toolName: 'delete_resource',
+      parameters,
+      ttlMs: 60_000,
+    });
+
+    const query = new PgDialect().sqlToQuery(fake.statements[0] as never).sql;
+    expect(query).toMatch(/SELECT count\\(\\*\\)\\s+FROM workspace_members wm_count/);
+    expect(query).toMatch(/\\)\\s*=\\s*1/);
+    expect(query).toMatch(/FROM workspace_members wm_role/);
+    expect(query).not.toContain('owner_id');
+    expect(query).not.toMatch(/\\bOR\\s+EXISTS\\b/);
   });
 
   it('fails closed for unknown tools before touching the database', async () => {

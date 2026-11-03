@@ -296,19 +296,24 @@ function lifecycleRecord(row: ApprovalSqlRow): ApprovalLifecycleRecord {
 }
 
 function membershipPredicate(actor: ApprovalActorContext, requiredRole: ApprovalRole) {
+  // Authorization must use exactly one canonical membership row in the same
+  // statement as the approval transition. workspace.owner_id alone is not a
+  // membership and must not bypass missing or ambiguous membership records.
   return sql`(
-    EXISTS (
-      SELECT 1 FROM workspaces w
-      WHERE w.id = ${actor.workspaceId} AND w.owner_id = ${actor.userId}
-    )
-    OR EXISTS (
-      SELECT 1 FROM workspace_members wm
-      WHERE wm.workspace_id = ${actor.workspaceId}
-        AND wm.user_id = ${actor.userId}
+    (
+      SELECT count(*)
+      FROM workspace_members wm_count
+      WHERE wm_count.workspace_id = ${actor.workspaceId}
+        AND wm_count.user_id = ${actor.userId}
+    ) = 1
+    AND EXISTS (
+      SELECT 1 FROM workspace_members wm_role
+      WHERE wm_role.workspace_id = ${actor.workspaceId}
+        AND wm_role.user_id = ${actor.userId}
         AND CASE ${requiredRole}
-          WHEN 'member' THEN wm.role IN ('member', 'admin', 'owner')
-          WHEN 'admin' THEN wm.role IN ('admin', 'owner')
-          WHEN 'owner' THEN wm.role = 'owner'
+          WHEN 'member' THEN wm_role.role IN ('member', 'admin', 'owner')
+          WHEN 'admin' THEN wm_role.role IN ('admin', 'owner')
+          WHEN 'owner' THEN wm_role.role = 'owner'
           ELSE false
         END
     )
