@@ -218,11 +218,13 @@ export class JournalRepository {
     const [updated] = await this.db
       .update(journalEntries)
       .set(updateValues)
-      .where(and(
+      .where(
+        and(
           eq(journalEntries.id, id),
           eq(journalEntries.workspaceId, ctx.workspaceId),
           eq(journalEntries.userId, ctx.userId),
-        ))
+        ),
+      )
       .returning();
 
     if (!updated) {
