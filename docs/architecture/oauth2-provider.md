@@ -82,6 +82,11 @@ The OAuth/OIDC endpoints fail closed when the RS256 key pair or public JWKS conf
 - `GET /oauth/authorize`: Interactive User Consent UI.
 - `POST /api/auth/oauth2/authorize`: User consent submission. This browser-session mutation MUST enforce a same-origin `Origin`, or a same-origin `Referer` only when `Origin` is absent, before session resolution or body parsing; PKCE and OAuth `state` remain mandatory independent protections. This route-specific check does not blanket-wrap the token, revocation, or discovery protocol endpoints.
 
+#### Consent-screen application identity
+
+The interactive consent screen MUST identify the actual registered OAuth client and the exact resource context being authorized. It MUST render the canonical `oauth_clients` name and description returned by a server-side lookup bound to the validated `client_id`; it MUST NOT synthesize an application name from the client ID or trust display metadata supplied only by query parameters. The screen MUST show the exact validated redirect URI host/origin and the active workspace name, in addition to the requested scopes. A registered `website_url` is developer-supplied metadata and MUST be labelled unverified unless domain ownership has been independently proven. Missing, mismatched, or unavailable client/redirect/workspace metadata MUST prevent consent-code issuance. The consent UI MUST NOT expose client secrets or `secret_hash`; unverified remote logos MUST NOT be loaded as trusted identity signals.
+
+
 ### 3. Token Exchange & Revocation
 - `POST /api/auth/oauth2/token`: Code-to-token or refresh-token exchange.
 - `POST /api/auth/oauth2/revoke`: Revokes access or refresh tokens.

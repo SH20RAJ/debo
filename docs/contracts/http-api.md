@@ -162,6 +162,8 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 - Authorization-code issuance and consent submission MUST require an interactive Better Auth browser-session cookie. Authorization and x-api-key credentials MUST be rejected, even if a session cookie is also present; API keys and OAuth access tokens are not interactive user consent.
 - POST /api/auth/oauth2/authorize MUST accept application/json only and enforce a 16 KiB actual streamed-byte limit. Content-Length is an early-rejection hint only.
 - Consent responses, including authorization-code redirects and consent redirect targets, MUST use Cache-Control: no-store and X-Content-Type-Options: nosniff.
+- The consent screen MUST use server-authoritative registered client metadata bound to the validated `client_id`, exact `redirect_uri`, requested scopes, and active workspace. It MUST show the registered application name/description, exact redirect host/origin, active workspace name, and requested scopes; it MUST NOT synthesize identity from the client ID.
+- A developer-supplied website URL MUST be labelled unverified unless domain ownership is proven. Missing or mismatched metadata MUST prevent code issuance. Any metadata lookup response MUST exclude `secretHash`, client secrets, and unrelated tenant/member data and MUST be private/no-store.
 
 
 ## 8. OAuth developer client management

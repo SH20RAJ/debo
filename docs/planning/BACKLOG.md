@@ -1323,3 +1323,51 @@ TBD
 
 ## Verification Commit
 TBD
+
+
+# DEBO-0034 — OAuth Consent Screen Application Identity & Redirect Disclosure
+
+Status: [ ]
+Priority: P2
+
+## Goal
+Ensure users can identify the registered OAuth application, exact authorization-code destination, and active workspace before granting scopes.
+
+## Context
+`apps/web/src/app/oauth/authorize/page.tsx` initializes `clientInfo` by setting `name: clientId.replace(/^client_/, 'App ')`. Despite its comment saying it attempts to fetch public client metadata, it performs no request. The UI renders this synthetic label and a generic “your Debo Memory Workspace” message; it does not show the registered client name/description/website, exact redirect URI host, or active workspace name. The canonical `oauth_clients` record already stores name, description, logo URL, and website URL, but the consent page does not obtain those fields. The current client-list endpoint is tenant-authenticated and is not an appropriate public consent-metadata boundary. Website/logo URLs are syntax-checked as HTTPS but domain ownership is not verified.
+
+Accepted ADR-0019 requires the interactive consent screen to present application metadata and the active workspace. Without that information, a user can be induced to approve scopes without understanding which registered application or redirect destination receives the authorization code. This is a consent-transparency/phishing risk, not evidence of a token-forgery or consent-bypass exploit: the POST handler still revalidates client, redirect URI, scopes, PKCE and state, and the user must explicitly approve.
+
+## Dependencies
+DEBO-0005, DEBO-0030.
+
+## Acceptance Criteria
+- Resolve the canonical OAuth client record server-side using the exact validated `client_id`; never synthesize its display name from the client ID or trust query-only display metadata.
+- Bind the displayed metadata to the exact redirect URI and requested scope set that the authorization endpoint validates and the consent POST revalidates.
+- Display the registered application name and description, exact redirect URI host/origin, active workspace name, and requested scopes before approval.
+- Display a registered website URL only as developer-supplied/unverified unless an independent domain-ownership verification mechanism proves control. Do not show a verified-publisher badge without that proof.
+- Do not load an unverified remote logo as a trusted identity signal. A metadata response MUST exclude client secrets, `secretHash`, private workspace/member fields, and unrelated tenant data.
+- Missing, mismatched, or unavailable client/redirect/workspace metadata MUST fail closed; no authorization code may be issued.
+- Preserve interactive Better Auth session-only consent, same-origin mutation checks, PKCE S256, exact redirect validation, state, scope allowlisting, consent-generation binding, and no-store/nosniff responses.
+- Add component/route tests for synthetic-ID regression, registered metadata display, redirect-origin disclosure, active-workspace disclosure, unverified website labeling, missing/mismatched metadata, secret non-disclosure, and invalid requests. Add browser-level coverage for the actual consent-to-code flow.
+
+## Security
+The consent page is an authorization decision boundary. A user MUST NOT be asked to approve access while the application identity, code destination, or active workspace is hidden or replaced with a synthetic label. Developer-provided metadata is not a verified identity claim.
+
+## Tests
+- A registered client displays its canonical name/description rather than a client-ID-derived label.
+- A request to an alternate registered redirect URI shows that exact destination.
+- The active workspace shown is the same workspace bound to the resulting consent/token record.
+- Missing client metadata, invalid redirect, client/redirect mismatch, and workspace lookup failure fail closed.
+- Website URLs are explicitly marked unverified until domain ownership verification exists; unverified logos are not rendered as trusted identity.
+- No secret hash, client secret, owner email, or unrelated workspace metadata reaches the consent page.
+- Browser integration proves the displayed client/redirect/workspace/scopes match the authorization code that is ultimately issued.
+
+## Documentation
+Keep ADR-0019, `docs/architecture/oauth2-provider.md`, `docs/specs/security-spec.md`, `docs/contracts/http-api.md`, and the production completion checklist aligned.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD

@@ -47,6 +47,7 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
     D0031["DEBO-0031: Current-Role Credential Metadata Listing Authorization"]:::security
     D0032["DEBO-0032: Authenticated Source Upload & Processing API"]:::platform
     D0033["DEBO-0033: Workspace Discovery Without Active Tenant Context"]:::security
+    D0034["DEBO-0034: OAuth Consent Screen Application Identity & Redirect Disclosure"]:::security
     D0001 --> D0002
     D0001 --> D0003
     D0002 --> D0003
@@ -111,6 +112,8 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
     D0021 --> D0032
     D0004 --> D0033
     D0005 --> D0033
+    D0005 --> D0034
+    D0030 --> D0034
 ```
 
 ## Canonical ticket mapping
@@ -150,6 +153,7 @@ classDef security fill:#991b1b,stroke:#ef4444,stroke-width:2px,color:#fef2f2;
 | DEBO-0031 | Current-Role Authorization for Workspace Credential Metadata Listings | DEBO-0003, DEBO-0004, DEBO-0005 |
 | DEBO-0032 | Authenticated Source Upload & Processing API | DEBO-0005, DEBO-0006, DEBO-0007, DEBO-0020, DEBO-0021 |
 | DEBO-0033 | Workspace Discovery Without Active Tenant Context | DEBO-0004, DEBO-0005 |
+| DEBO-0034 | OAuth Consent Screen Application Identity & Redirect Disclosure | DEBO-0005, DEBO-0030 |
 
 ## Reconciliation rules
 

@@ -116,6 +116,10 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - Recognized OAuth authorization query parameters MUST reject duplicate values rather than silently choosing one.
 - OAuth consent JSON MUST be parsed with an actual streamed-byte ceiling of 16 KiB; Content-Length alone is insufficient. Non-JSON bodies MUST be rejected.
 - Responses carrying authorization codes or consent redirect targets MUST use no-store and nosniff headers.
+- The consent UI MUST display the canonical registered client name and description from a server-side lookup bound to the validated client ID; it MUST NOT derive an application identity from the client ID or caller-controlled query metadata.
+- Before consent, the UI MUST show the exact validated redirect URI host/origin, the active workspace name, and every requested scope. The metadata and redirect target MUST be bound to the same validated authorization request that the POST handler revalidates.
+- A registered website URL is unverified developer-supplied metadata unless domain ownership has been independently proven; the UI MUST label it accordingly and MUST NOT present it as a verified publisher identity. Unverified remote logos MUST NOT be loaded as trusted identity signals.
+- Missing, mismatched, or unavailable client/redirect/workspace metadata MUST fail closed and MUST NOT result in authorization-code issuance. No client secret, `secretHash`, or unrelated workspace/member metadata may be returned to the consent UI.
 
 
 ## 9. OAuth developer client registration
