@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { sql, type SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { ForbiddenError } from '@debo/types';
 import { DeboApiKeyService, sha256Hex } from '../src/index';
 
 const dialect = new PgDialect();
@@ -43,6 +44,7 @@ function makeFixture(options: {
   lastRequest?: Date | null;
   workspacePlan?: 'free' | 'pro' | 'enterprise';
   storedRateLimitMax?: number;
+  duplicateMemberships?: boolean;
 } = {}) {
   const rawKey = 'debo_live_atomic_rate_limit_test_key';
   const workspacePlan = options.workspacePlan ?? 'free';
@@ -66,6 +68,9 @@ function makeFixture(options: {
     updatedAt: new Date(),
   };
   const member = { id: 'wmb_atomic', workspaceId: 'wsp_atomic', userId: 'usr_member', role: 'member' };
+  const memberships = options.duplicateMemberships
+    ? [member, { ...member, id: 'wmb_atomic_duplicate', role: 'owner' }]
+    : [member];
   let admissionSql = '';
   let admissionParams: unknown[] = [];
   let counterExpression = '';
@@ -73,10 +78,10 @@ function makeFixture(options: {
     select: () => ({
       from: (table: unknown) => ({
         where: (_condition: unknown) => ({
-          limit: async () => {
+          limit: async (limit: number) => {
             const name = tableName(table);
             if (name === 'api_keys') return [{ ...row }];
-            if (name === 'workspace_members') return [member];
+            if (name === 'workspace_members') return memberships.slice(0, limit);
             if (name === 'workspaces') return [{ id: 'wsp_atomic', plan: workspacePlan }];
             return [];
           },
@@ -140,6 +145,16 @@ describe('API-key rate-limit atomicity', () => {
     expect(query).toContain('enabled');
     expect(query).toContain('workspace_members');
     expect(query).toContain('exists');
+  });
+
+  it('rejects API-key authentication when canonical membership rows are duplicated', async () => {
+    const fixture = makeFixture({ duplicateMemberships: true });
+    fixture.row.key = await sha256Hex(fixture.rawKey);
+
+    await expect(new DeboApiKeyService(fixture.db).verifyApiKey(fixture.rawKey))
+      .rejects.toBeInstanceOf(ForbiddenError);
+    expect(fixture.admissionSql.toLowerCase()).toContain('select count(*)');
+    expect(fixture.admissionSql).toMatch(/\)\s*=\s*1/);
   });
 
   it('rejects when a concurrent request consumes the final slot after preflight', async () => {

@@ -1,12 +1,11 @@
 import type { TenantContext, TenantRole } from '@debo/types';
 import { ROLE_HIERARCHY } from '@debo/permissions';
-import { and, eq } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
-import { workspaceMembers } from '@debo/db';
 import { DeboApiKeyService } from './api-keys';
 import { normalizeStoredApiKeyScopes } from './api-key-scope-policy';
 import { sha256Hex, timingSafeEqualStrings } from './hash';
 import { verifySignedToken } from './tokens';
+import { findExactlyOneWorkspaceMembership } from './membership';
 
 export interface McpAuthContext extends TenantContext {
   /** Present only for first-party API-key credentials; undefined means a non-API-key credential. */
@@ -28,7 +27,7 @@ export interface McpAuthResolverOptions {
   /** Static key fixtures must still be checked against canonical membership. */
   apiKeys?: McpAuthApiKeyRecord[];
   lookupKeyHash?: (hash: string) => Promise<TenantContext | null>;
-  /** Resolves current canonical membership and returns the database-owned role. */
+  /** Must return null unless exactly one current canonical membership exists; returns the database-owned role. */
   lookupCanonicalIdentity?: (candidate: TenantContext) => Promise<TenantContext | null>;
   /** A custom credential resolver; its identity is still checked against canonical membership. */
   customResolver?: (authHeader: string | null) => Promise<TenantContext | null>;
@@ -82,16 +81,11 @@ export function createMcpAuthResolver(options: McpAuthResolverOptions) {
       }
 
       if (options.db) {
-        const [member] = await options.db
-          .select()
-          .from(workspaceMembers)
-          .where(
-            and(
-              eq(workspaceMembers.workspaceId, candidate.workspaceId),
-              eq(workspaceMembers.userId, candidate.userId),
-            ),
-          )
-          .limit(1);
+        const member = await findExactlyOneWorkspaceMembership(
+          options.db,
+          candidate.workspaceId,
+          candidate.userId,
+        );
 
         if (!member || !isTenantRole(member.role)) {
           return null;

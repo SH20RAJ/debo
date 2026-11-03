@@ -7,6 +7,7 @@ import { userSessions, workspaceMembers } from '@debo/db';
 import { DeboApiKeyService } from './api-keys';
 import { OAuthTokenService } from './oauth/token-service';
 import { getRequiredOAuthScopesForRequest } from './oauth/scope-policy';
+import { findExactlyOneWorkspaceMembership } from './membership';
 import { apiKeyScopeAllows, getRequiredApiKeyScopeForRequest } from './api-key-scope-policy';
 
 export interface ResolveAuthOptions {
@@ -192,17 +193,10 @@ export class DeboAuthMiddleware {
     let member: typeof workspaceMembers.$inferSelect | undefined;
 
     if (activeWorkspaceId) {
-      const [m] = await this.db
-        .select()
-        .from(workspaceMembers)
-        .where(
-          and(
-            eq(workspaceMembers.workspaceId, activeWorkspaceId),
-            eq(workspaceMembers.userId, session.userId),
-          ),
-        )
-        .limit(1);
-      member = m;
+      member = await findExactlyOneWorkspaceMembership(this.db, activeWorkspaceId, session.userId) ?? undefined;
+      if (!member) {
+        throw new ForbiddenError('Active workspace membership is missing or ambiguous');
+      }
     } else {
       // Never select an arbitrary tenant from an unordered membership query.
       // Auto-select only when the authenticated user has exactly one membership.

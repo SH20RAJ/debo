@@ -878,7 +878,20 @@ describe('@debo/auth engine', () => {
         userId: 'usr_session',
         role: 'viewer',
       });
-      expect(fixture.membershipQueryLimit).toBe(1);
+      expect(fixture.membershipQueryLimit).toBe(2);
+      expect(fixture.sessionUpdateCount).toBe(0);
+    });
+
+    it('rejects duplicate rows for an explicitly selected workspace', async () => {
+      const fixture = createSessionFixture([
+        { workspaceId: 'wsp_team', userId: 'usr_session', role: 'member' },
+        { workspaceId: 'wsp_team', userId: 'usr_session', role: 'admin' },
+      ], 'wsp_team');
+
+      await expect(fixture.middleware.resolveTenantContext(fixture.request)).rejects.toThrow(
+        /membership is missing or ambiguous/i,
+      );
+      expect(fixture.membershipQueryLimit).toBe(2);
       expect(fixture.sessionUpdateCount).toBe(0);
     });
 
@@ -1040,6 +1053,33 @@ describe('@debo/auth engine', () => {
         userId: 'usr_charlie',
         role: 'member',
       });
+    });
+
+    it('rejects signed tokens when canonical membership is duplicated', async () => {
+      let membershipLimit = 0;
+      const mockDb: any = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: async (limit: number) => {
+                membershipLimit = limit;
+                return [
+                  { workspaceId: 'ws_alpha', userId: 'usr_charlie', role: 'member' },
+                  { workspaceId: 'ws_alpha', userId: 'usr_charlie', role: 'owner' },
+                ].slice(0, limit);
+              },
+            }),
+          }),
+        }),
+      };
+      const token = await createSignedToken(
+        { workspaceId: 'ws_alpha', userId: 'usr_charlie', role: 'owner' },
+        TEST_SECRET,
+      );
+      const mcpResolver = createMcpAuthResolver({ secret: TEST_SECRET, db: mockDb });
+
+      expect(await mcpResolver(`Bearer ${token}`)).toBeNull();
+      expect(membershipLimit).toBe(2);
     });
 
     it('accepts viewer as canonical read-only membership for signed MCP identities', async () => {

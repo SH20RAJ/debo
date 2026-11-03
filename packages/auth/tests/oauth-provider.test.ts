@@ -26,6 +26,53 @@ import {
 describe('@debo/auth OAuth 2.0 & OIDC Provider', () => {
   const TEST_JWT_SECRET = 'super-secret-oauth-test-key-32-chars-long';
 
+  describe('OAuth token membership cardinality', () => {
+    it('rejects access tokens when the canonical membership is duplicated', async () => {
+      const rawToken = 'debo_oat_duplicate_membership';
+      const now = new Date();
+      const tokenRecord = {
+        id: 'oauth_token_duplicate',
+        accessTokenHash: await sha256Hex(rawToken),
+        refreshTokenHash: null,
+        clientId: 'client_duplicate',
+        userId: 'usr_duplicate',
+        workspaceId: 'wsp_duplicate',
+        scope: 'memory:read',
+        consentId: 'consent_duplicate',
+        expiresAt: new Date(now.getTime() + 60_000),
+        refreshExpiresAt: null,
+        revokedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      let membershipLimit = 0;
+      const mockDb: any = {
+        select: () => ({
+          from: (table: unknown) => ({
+            where: () => ({
+              limit: async (limit: number) => {
+                if (table === oauthTokens) return [tokenRecord];
+                if (table === workspaceMembers) {
+                  membershipLimit = limit;
+                  return [
+                    { id: 'wmb_duplicate_1', workspaceId: 'wsp_duplicate', userId: 'usr_duplicate', role: 'member' },
+                    { id: 'wmb_duplicate_2', workspaceId: 'wsp_duplicate', userId: 'usr_duplicate', role: 'owner' },
+                  ].slice(0, limit);
+                }
+                if (table === oauthConsents) throw new Error('Consent lookup must not run for ambiguous membership.');
+                return [];
+              },
+            }),
+          }),
+        }),
+      };
+
+      const result = await new OAuthTokenService(mockDb).verifyAccessToken(rawToken);
+      expect(result).toBeNull();
+      expect(membershipLimit).toBe(2);
+    });
+  });
+
   describe('OAuth consent revocation atomicity', () => {
     it('revokes tokens and deletes consent in one tenant-scoped SQL statement', async () => {
       const executed: Array<{ sql: string; params: unknown[] }> = [];

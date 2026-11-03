@@ -45,7 +45,8 @@ This document defines the normative relational specifications for all core entit
 - **Tenant Scope**: Scoped to `workspace_id`.
 - **Lifecycle**: `INVITED` -> `ACTIVE` -> `REVOKED`.
 - **Soft/Hard Delete**: Soft-delete revokes access immediately.
-- **Indexes**: Unique compound index on `(workspace_id, user_id)`.
+- **Required index**: Unique compound index on `(workspace_id, user_id)`.
+- **Current implementation gap**: The checked-in schema and migrations currently define only non-unique indexes for this pair. Credential resolvers therefore fail closed unless exactly one row is returned; add the database uniqueness constraint only after duplicate-row reconciliation and migration verification.
 - **Relationships**: `N:1` with `Workspace`, `N:1` with `User`.
 - **Security**: Role enum: `owner`, `admin`, `member`, `viewer`, `guest` (guest is read-only).
 - **Retention**: Immutable audit history preserved in `AuditLog`.

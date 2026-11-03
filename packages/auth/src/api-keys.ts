@@ -10,6 +10,7 @@ import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { DeboDatabase } from '@debo/db';
 import { apiKeys, workspaceMembers, workspaces } from '@debo/db';
 import { sha256Hex } from './hash';
+import { findExactlyOneWorkspaceMembership } from './membership';
 import { assertPlanLimit, getPlanQuotas, isPlanType, type PlanType } from './plans';
 import {
   apiKeyScopeAllows,
@@ -91,15 +92,23 @@ function assertApiKeyAdminContext(ctx: TenantContext): void {
 
 function currentWorkspaceAdminPredicate(ctx: TenantContext) {
   return sql`(
-    EXISTS (
-      SELECT 1 FROM workspaces w
-      WHERE w.id = ${ctx.workspaceId} AND w.owner_id = ${ctx.userId}
-    )
-    OR EXISTS (
-      SELECT 1 FROM workspace_members wm
-      WHERE wm.workspace_id = ${ctx.workspaceId}
-        AND wm.user_id = ${ctx.userId}
-        AND wm.role IN ('admin', 'owner')
+    (
+      SELECT count(*)
+      FROM workspace_members wm_cardinality
+      WHERE wm_cardinality.workspace_id = ${ctx.workspaceId}
+        AND wm_cardinality.user_id = ${ctx.userId}
+    ) = 1
+    AND (
+      EXISTS (
+        SELECT 1 FROM workspaces w
+        WHERE w.id = ${ctx.workspaceId} AND w.owner_id = ${ctx.userId}
+      )
+      OR EXISTS (
+        SELECT 1 FROM workspace_members wm
+        WHERE wm.workspace_id = ${ctx.workspaceId}
+          AND wm.user_id = ${ctx.userId}
+          AND wm.role IN ('admin', 'owner')
+      )
     )
   )`;
 }
@@ -193,21 +202,15 @@ export class DeboApiKeyService {
     }
 
     // The workspace owner or a current admin/owner member can manage keys.
-    const [member] = await this.db
-      .select()
-      .from(workspaceMembers)
-      .where(
-        and(
-          eq(workspaceMembers.workspaceId, ctx.workspaceId),
-          eq(workspaceMembers.userId, ctx.userId),
-        ),
-      )
-      .limit(1);
+    const member = await findExactlyOneWorkspaceMembership(this.db, ctx.workspaceId, ctx.userId);
+    if (!member) {
+      throw new ForbiddenError('API key creation requires exactly one current workspace membership.');
+    }
 
     const hasCurrentAdminRole =
       workspace.ownerId === ctx.userId ||
-      member?.role === 'admin' ||
-      member?.role === 'owner';
+      member.role === 'admin' ||
+      member.role === 'owner';
     if (!hasCurrentAdminRole) {
       throw new ForbiddenError('API key creation requires current workspace admin access.');
     }
@@ -321,15 +324,33 @@ export class DeboApiKeyService {
     }
     const effectiveRateLimit = getPlanQuotas(workspace.plan).apiKeyRateLimitRpm;
 
-    // Workspace-wide key metadata is privileged. Ordinary members may inspect
-    // only keys created by their canonical user identity.
+    // The request context is only a snapshot. Re-evaluate current membership
+    // cardinality and admin authority in the same query that selects key rows.
+    // The own-key branch remains available to ordinary members.
+    const exactlyOneMembership = sql`(
+      SELECT count(*)
+      FROM ${workspaceMembers}
+      WHERE ${workspaceMembers.workspaceId} = ${ctx.workspaceId}
+        AND ${workspaceMembers.userId} = ${ctx.userId}
+    ) = 1`;
+    const currentAdminAuthority = sql`(
+      EXISTS (
+        SELECT 1 FROM ${workspaces} w
+        WHERE w.id = ${ctx.workspaceId} AND w.owner_id = ${ctx.userId}
+      )
+      OR EXISTS (
+        SELECT 1 FROM ${workspaceMembers} wm
+        WHERE wm.workspace_id = ${ctx.workspaceId}
+          AND wm.user_id = ${ctx.userId}
+          AND wm.role IN ('admin', 'owner')
+      )
+    )`;
     const canListWorkspaceKeys = ctx.role === 'owner' || ctx.role === 'admin';
-    const whereClause = canListWorkspaceKeys
-      ? eq(apiKeys.workspaceId, ctx.workspaceId)
-      : and(
-          eq(apiKeys.workspaceId, ctx.workspaceId),
-          eq(apiKeys.referenceId, ctx.userId),
-        );
+    const whereClause = and(
+      eq(apiKeys.workspaceId, ctx.workspaceId),
+      exactlyOneMembership,
+      or(eq(apiKeys.referenceId, ctx.userId), currentAdminAuthority),
+    );
 
     const rows = await this.db
       .select()
@@ -501,20 +522,15 @@ export class DeboApiKeyService {
       throw new ForbiddenError('Workspace has an unsupported plan; API key rotation is disabled.');
     }
 
-    const [member] = await this.db
-      .select()
-      .from(workspaceMembers)
-      .where(
-        and(
-          eq(workspaceMembers.workspaceId, ctx.workspaceId),
-          eq(workspaceMembers.userId, ctx.userId),
-        ),
-      )
-      .limit(1);
+    const member = await findExactlyOneWorkspaceMembership(this.db, ctx.workspaceId, ctx.userId);
+    if (!member) {
+      throw new ForbiddenError('API key rotation requires exactly one current workspace membership.');
+    }
 
     if (
       workspace.ownerId !== ctx.userId &&
-      (!member || (member.role !== 'admin' && member.role !== 'owner'))
+      member.role !== 'admin' &&
+      member.role !== 'owner'
     ) {
       throw new ForbiddenError('API key rotation requires current workspace admin access.');
     }
@@ -753,12 +769,12 @@ export class DeboApiKeyService {
           WHERE w.id = ${apiKeys.workspaceId}
             AND w.plan = ${workspace.plan}
         )`,
-        sql`EXISTS (
-          SELECT 1
+        sql`(
+          SELECT count(*)
           FROM ${workspaceMembers}
           WHERE ${workspaceMembers.workspaceId} = ${apiKeys.workspaceId}
             AND ${workspaceMembers.userId} = ${apiKeys.referenceId}
-        )`,
+        ) = 1`,
         or(
           eq(apiKeys.rateLimitEnabled, false),
           isNull(apiKeys.lastRequest),
@@ -789,14 +805,11 @@ export class DeboApiKeyService {
         throw new UnauthorizedError('API key is no longer valid');
       }
 
-      const [currentMember] = await this.db
-        .select()
-        .from(workspaceMembers)
-        .where(and(
-          eq(workspaceMembers.workspaceId, keyRecord.workspaceId),
-          eq(workspaceMembers.userId, keyRecord.referenceId),
-        ))
-        .limit(1);
+      const currentMember = await findExactlyOneWorkspaceMembership(
+        this.db,
+        keyRecord.workspaceId,
+        keyRecord.referenceId,
+      );
 
       if (!currentMember) {
         throw new ForbiddenError(
@@ -830,14 +843,11 @@ export class DeboApiKeyService {
 
     // Re-read the canonical role after the atomic admission update. The EXISTS
     // predicate also prevents admission if membership was already revoked.
-    const [member] = await this.db
-      .select()
-      .from(workspaceMembers)
-      .where(and(
-        eq(workspaceMembers.workspaceId, keyRecord.workspaceId),
-        eq(workspaceMembers.userId, keyRecord.referenceId),
-      ))
-      .limit(1);
+    const member = await findExactlyOneWorkspaceMembership(
+      this.db,
+      keyRecord.workspaceId,
+      keyRecord.referenceId,
+    );
 
     if (!member) {
       throw new ForbiddenError(

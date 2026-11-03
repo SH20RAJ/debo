@@ -1,5 +1,5 @@
 import type { DeboDatabase } from '@debo/db';
-import { oauthConsents, oauthTokens, users, workspaceMembers } from '@debo/db';
+import { oauthConsents, oauthTokens, users } from '@debo/db';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { ROLE_HIERARCHY } from '@debo/permissions';
 import type { TenantContext, TenantRole } from '@debo/types';
@@ -8,6 +8,7 @@ import { generateRandomToken, signRs256Jwt, verifyRs256Jwt } from './crypto';
 import type { OAuthPublicSigningJwk } from './crypto';
 import type { IdTokenPayload, TokenResponse, UserInfoResponse, OAuthScope } from './types';
 import { SUPPORTED_SCOPES } from './types';
+import { findExactlyOneWorkspaceMembership } from '../membership';
 
 const ACCESS_TOKEN_TTL_MS = 60 * 60 * 1000;
 const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -81,13 +82,9 @@ export class OAuthTokenService {
 
   /** Issues opaque access/refresh tokens and an externally verifiable RS256 OIDC ID token. */
   async issueTokens(params: IssueTokensParams): Promise<TokenResponse> {
-    const [membership] = await this.db
-      .select()
-      .from(workspaceMembers)
-      .where(and(eq(workspaceMembers.workspaceId, params.workspaceId), eq(workspaceMembers.userId, params.userId)))
-      .limit(1);
+    const membership = await findExactlyOneWorkspaceMembership(this.db, params.workspaceId, params.userId);
     if (!membership || typeof membership.role !== 'string' || !VALID_TENANT_ROLES.includes(membership.role)) {
-      throw new Error('User no longer has valid membership in the target workspace');
+      throw new Error('User no longer has exactly one valid membership in the target workspace');
     }
     const scopes = params.scope.split(/\s+/).filter(Boolean);
     if (scopes.length === 0 || new Set(scopes).size !== scopes.length ||
@@ -194,13 +191,9 @@ export class OAuthTokenService {
     if (!existing.consentId || currentConsentId !== existing.consentId) {
       throw new Error('Refresh token consent is missing, changed, or no longer grants all scopes');
     }
-    const [membership] = await this.db
-      .select()
-      .from(workspaceMembers)
-      .where(and(eq(workspaceMembers.workspaceId, existing.workspaceId), eq(workspaceMembers.userId, existing.userId)))
-      .limit(1);
+    const membership = await findExactlyOneWorkspaceMembership(this.db, existing.workspaceId, existing.userId);
     if (!membership || typeof membership.role !== 'string' || !VALID_TENANT_ROLES.includes(membership.role)) {
-      throw new Error('Refresh token owner no longer belongs to the workspace');
+      throw new Error('Refresh token owner no longer has exactly one valid workspace membership');
     }
 
     const [consumed] = await this.db
@@ -238,11 +231,7 @@ export class OAuthTokenService {
       .limit(1);
     if (!record || record.expiresAt.getTime() <= Date.now()) return null;
 
-    const [membership] = await this.db
-      .select()
-      .from(workspaceMembers)
-      .where(and(eq(workspaceMembers.workspaceId, record.workspaceId), eq(workspaceMembers.userId, record.userId)))
-      .limit(1);
+    const membership = await findExactlyOneWorkspaceMembership(this.db, record.workspaceId, record.userId);
     const roleValue = membership?.role;
     if (!membership || typeof roleValue !== 'string' || !VALID_TENANT_ROLES.includes(roleValue)) return null;
 

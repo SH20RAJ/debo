@@ -44,7 +44,10 @@ function row(id: string, referenceId: string): TestApiKeyRow {
   };
 }
 
-function listDb(rows: TestApiKeyRow[]) {
+function listDb(
+  rows: TestApiKeyRow[],
+  options: { currentUserId: string; adminAuthorized: boolean },
+) {
   let whereSql = '';
   const dialect = new PgDialect();
   const db = {
@@ -71,11 +74,11 @@ function listDb(rows: TestApiKeyRow[]) {
               whereSql = dialect.sqlToQuery(sql`select * from api_keys where ${condition as any}`).sql;
               return {
                 async orderBy() {
-                  // Simulate the database predicate so the service's independent
-                  // response filter is also exercised by the same fixture.
-                  return whereSql.includes('reference_id')
-                    ? rows.filter((candidate) => candidate.referenceId === 'usr_member')
-                    : rows;
+                  // Simulate the current-membership/admin predicates and the
+                  // service's independent response filter.
+                  return options.adminAuthorized
+                    ? rows
+                    : rows.filter((candidate) => candidate.referenceId === options.currentUserId);
                 },
               };
             },
@@ -93,10 +96,14 @@ function listDb(rows: TestApiKeyRow[]) {
 }
 
 describe('API-key list visibility', () => {
-  const rows = [row('key_member', 'usr_member'), row('key_other', 'usr_other')];
+  const rows = [
+    row('key_member', 'usr_member'),
+    row('key_other', 'usr_other'),
+    row('key_admin', 'usr_admin'),
+  ];
 
   it('limits ordinary members to their own keys in SQL and in the returned records', async () => {
-    const fixture = listDb(rows);
+    const fixture = listDb(rows, { currentUserId: 'usr_member', adminAuthorized: false });
     const service = new DeboApiKeyService(fixture.db);
     const ctx: TenantContext = {
       workspaceId: 'wsp_test',
@@ -108,11 +115,13 @@ describe('API-key list visibility', () => {
 
     expect(fixture.whereSql).toContain('workspace_id');
     expect(fixture.whereSql).toContain('reference_id');
+    expect(fixture.whereSql.toLowerCase()).toContain('select count(*)');
+    expect(fixture.whereSql).toMatch(/\)\s*=\s*1/);
     expect(result.map((key) => key.id)).toEqual(['key_member']);
   });
 
   it('allows workspace-wide enumeration only for owner/admin contexts', async () => {
-    const fixture = listDb(rows);
+    const fixture = listDb(rows, { currentUserId: 'usr_admin', adminAuthorized: true });
     const service = new DeboApiKeyService(fixture.db);
     const ctx: TenantContext = {
       workspaceId: 'wsp_test',
@@ -123,8 +132,26 @@ describe('API-key list visibility', () => {
     const result = await service.listApiKeys(ctx);
 
     expect(fixture.whereSql).toContain('workspace_id');
-    expect(fixture.whereSql).not.toContain('reference_id');
-    expect(result.map((key) => key.id)).toEqual(['key_member', 'key_other']);
+    expect(fixture.whereSql).toContain('reference_id');
+    expect(fixture.whereSql).toContain('owner_id');
+    expect(fixture.whereSql.toLowerCase()).toContain("role in ('admin', 'owner')");
+    expect(result.map((key) => key.id)).toEqual(['key_member', 'key_other', 'key_admin']);
+  });
+
+  it('does not trust a stale admin role after canonical membership is downgraded', async () => {
+    const fixture = listDb(rows, { currentUserId: 'usr_admin', adminAuthorized: false });
+    const service = new DeboApiKeyService(fixture.db);
+    const ctx: TenantContext = {
+      workspaceId: 'wsp_test',
+      userId: 'usr_admin',
+      role: 'admin',
+    };
+
+    const result = await service.listApiKeys(ctx);
+
+    expect(fixture.whereSql).toContain('owner_id');
+    expect(fixture.whereSql.toLowerCase()).toContain("role in ('admin', 'owner')");
+    expect(result.map((key) => key.id)).toEqual(['key_admin']);
   });
 
   it('requires member-or-higher authorization before the HTTP list handler runs', async () => {
