@@ -71,11 +71,18 @@ export class JournalRepository {
     if (!ctx.workspaceId) {
       throw new UnauthorizedError('workspaceId is required');
     }
+    if (!ctx.userId) {
+      throw new UnauthorizedError('userId is required');
+    }
 
     const rows = await this.db
       .select()
       .from(journalEntries)
-      .where(and(eq(journalEntries.id, id), eq(journalEntries.workspaceId, ctx.workspaceId)))
+      .where(and(
+        eq(journalEntries.id, id),
+        eq(journalEntries.workspaceId, ctx.workspaceId),
+        eq(journalEntries.userId, ctx.userId),
+      ))
       .limit(1);
 
     if (rows.length === 0) {
@@ -112,6 +119,9 @@ export class JournalRepository {
     if (!ctx.workspaceId) {
       throw new UnauthorizedError('workspaceId is required');
     }
+    if (!ctx.userId) {
+      throw new UnauthorizedError('userId is required');
+    }
 
     const limit = options.limit ?? 50;
     const offset = options.offset ?? 0;
@@ -145,6 +155,7 @@ export class JournalRepository {
       .where(
         and(
           eq(journalEntries.workspaceId, ctx.workspaceId),
+          eq(journalEntries.userId, ctx.userId),
           createdBeforeDate ? lt(journalEntries.createdAt, createdBeforeDate) : undefined,
           cursorDate && options.cursor
             ? or(
@@ -183,6 +194,9 @@ export class JournalRepository {
     if (!ctx.workspaceId) {
       throw new UnauthorizedError('workspaceId is required');
     }
+    if (!ctx.userId) {
+      throw new UnauthorizedError('userId is required');
+    }
 
     const existing = await this.getEntry(ctx, id);
     if (!existing) {
@@ -204,7 +218,11 @@ export class JournalRepository {
     const [updated] = await this.db
       .update(journalEntries)
       .set(updateValues)
-      .where(and(eq(journalEntries.id, id), eq(journalEntries.workspaceId, ctx.workspaceId)))
+      .where(and(
+          eq(journalEntries.id, id),
+          eq(journalEntries.workspaceId, ctx.workspaceId),
+          eq(journalEntries.userId, ctx.userId),
+        ))
       .returning();
 
     if (!updated) {
@@ -229,10 +247,17 @@ export class JournalRepository {
     if (!ctx.workspaceId) {
       throw new UnauthorizedError('workspaceId is required');
     }
+    if (!ctx.userId) {
+      throw new UnauthorizedError('userId is required');
+    }
 
     const result = await this.db
       .delete(journalEntries)
-      .where(and(eq(journalEntries.id, id), eq(journalEntries.workspaceId, ctx.workspaceId)))
+      .where(and(
+        eq(journalEntries.id, id),
+        eq(journalEntries.workspaceId, ctx.workspaceId),
+        eq(journalEntries.userId, ctx.userId),
+      ))
       .returning({ id: journalEntries.id });
 
     return result.length > 0;

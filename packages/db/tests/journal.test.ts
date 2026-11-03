@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { PgDialect } from '../src';
 import type { TenantContext } from '@debo/types';
 import { JournalRepository } from '../src/journal';
 
@@ -25,14 +26,23 @@ describe('@debo/db JournalRepository', () => {
     await expect(
       repo.getEntry({ workspaceId: '', userId: '', role: 'member' }, 'jrn_1'),
     ).rejects.toThrow('workspaceId is required');
+    await expect(
+      repo.getEntry({ workspaceId: ctx.workspaceId, userId: '', role: 'member' }, 'jrn_1'),
+    ).rejects.toThrow('userId is required');
 
     await expect(
       repo.listEntries({ workspaceId: '', userId: '', role: 'member' }),
     ).rejects.toThrow('workspaceId is required');
+    await expect(
+      repo.listEntries({ workspaceId: ctx.workspaceId, userId: '', role: 'member' }),
+    ).rejects.toThrow('userId is required');
 
     await expect(
       repo.deleteEntry({ workspaceId: '', userId: '', role: 'member' }, 'jrn_1'),
     ).rejects.toThrow('workspaceId is required');
+    await expect(
+      repo.deleteEntry({ workspaceId: ctx.workspaceId, userId: '', role: 'member' }, 'jrn_1'),
+    ).rejects.toThrow('userId is required');
   });
 
   it('rejects malformed or mixed journal keyset cursors before querying the database', async () => {
@@ -88,6 +98,70 @@ describe('@debo/db JournalRepository', () => {
     expect(orderByArgs).toHaveLength(2);
     expect(capturedLimit).toBe(25);
     expect(capturedOffset).toBe(0);
+  });
+
+  it('scopes every journal read and mutation to the canonical workspace and user', async () => {
+    const row = {
+      id: 'jrn_owned',
+      workspaceId: ctx.workspaceId,
+      userId: ctx.userId,
+      title: 'Private entry',
+      contentJson: [],
+      contentText: 'Private',
+      sourceId: null,
+      tags: [],
+      createdAt: new Date('2026-11-04T00:00:00.000Z'),
+      updatedAt: new Date('2026-11-04T00:00:00.000Z'),
+    };
+    const conditions: unknown[] = [];
+    const mockDb: any = {
+      select: () => ({
+        from: () => ({
+          where: (condition: unknown) => {
+            conditions.push(condition);
+            return {
+              limit: async () => [row],
+              orderBy: () => ({
+                limit: () => ({
+                  offset: async () => [row],
+                }),
+              }),
+            };
+          },
+        }),
+      }),
+      update: () => ({
+        set: () => ({
+          where: (condition: unknown) => {
+            conditions.push(condition);
+            return { returning: async () => [row] };
+          },
+        }),
+      }),
+      delete: () => ({
+        where: (condition: unknown) => {
+          conditions.push(condition);
+          return { returning: async () => [{ id: row.id }] };
+        },
+      }),
+    };
+    const repo = new JournalRepository(mockDb);
+
+    await repo.getEntry(ctx, row.id);
+    await repo.listEntries(ctx);
+    await repo.updateEntry(ctx, row.id, { title: 'Updated privately' });
+    await repo.deleteEntry(ctx, row.id);
+
+    // updateEntry performs an ownership-scoped lookup and repeats ownership
+    // in the final UPDATE, so five predicates must be captured.
+    expect(conditions).toHaveLength(5);
+    for (const condition of conditions) {
+      const query = new PgDialect().sqlToQuery(condition as never);
+      expect(query.sql).toContain('"journal_entries"."workspace_id"');
+      expect(query.sql).toContain('"journal_entries"."user_id"');
+      expect(query.params).toContain(ctx.workspaceId);
+      expect(query.params).toContain(ctx.userId);
+    }
   });
 
   it('creates, retrieves, and maps journal entries correctly with mock db', async () => {
