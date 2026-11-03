@@ -79,11 +79,11 @@ describe('@debo/agent durable approval ledger primitives', () => {
     });
 
     const query = new PgDialect().sqlToQuery(fake.statements[0] as never).sql;
-    expect(query).toMatch(/SELECT count\\(\\*\\)\\s+FROM workspace_members wm_count/);
-    expect(query).toMatch(/\\)\\s*=\\s*1/);
+    expect(query).toMatch(/SELECT count\(\*\)\s+FROM workspace_members wm_count/);
+    expect(query).toMatch(/\)\s*=\s*1/);
     expect(query).toMatch(/FROM workspace_members wm_role/);
     expect(query).not.toContain('owner_id');
-    expect(query).not.toMatch(/\\bOR\\s+EXISTS\\b/);
+    expect(query).not.toMatch(/\bOR\s+EXISTS\b/);
   });
 
   it('fails closed for unknown tools before touching the database', async () => {
