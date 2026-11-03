@@ -98,6 +98,9 @@ function makeFixture(options: {
             admissionSql = rendered.sql;
             admissionParams = rendered.params;
             counterExpression = dialect.sqlToQuery(sql`${values.requestCount}`).sql;
+            if (options.duplicateMemberships) {
+              return [];
+            }
             if (options.denyAsConcurrentLimit) {
               row.requestCount = planRateLimit;
               row.lastRequest = new Date();

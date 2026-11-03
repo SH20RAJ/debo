@@ -841,8 +841,8 @@ export class DeboApiKeyService {
       throw new Error('API key state changed during request admission; retry authentication.');
     }
 
-    // Re-read the canonical role after the atomic admission update. The EXISTS
-    // predicate also prevents admission if membership was already revoked.
+    // Re-read the canonical role after the atomic admission update. The exact-one
+    // predicate prevents admission when membership is missing, revoked, or duplicated.
     const member = await findExactlyOneWorkspaceMembership(
       this.db,
       keyRecord.workspaceId,

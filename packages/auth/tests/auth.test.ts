@@ -195,7 +195,7 @@ describe('@debo/auth engine', () => {
             String(table);
 
           return {
-            where: () => {
+            where: (condition: any) => {
               if (fields && fields.count) {
                 return [{ count: apiKeysTable.length }];
               }
@@ -205,8 +205,23 @@ describe('@debo/auth engine', () => {
                 if (tableName === 'api_keys') return apiKeysTable;
                 return [];
               };
+              const membershipParams =
+                tableName === 'workspace_members' && condition
+                  ? (new PgDialect().sqlToQuery(condition).params as unknown[])
+                  : [];
               return {
-                limit: (n: number) => getItems().slice(0, n),
+                limit: (n: number) => {
+                  const items = getItems();
+                  const scopedItems =
+                    tableName === 'workspace_members' && membershipParams.length >= 2
+                      ? items.filter(
+                          (item: any) =>
+                            item.workspaceId === membershipParams[0] &&
+                            item.userId === membershipParams[1],
+                        )
+                      : items;
+                  return scopedItems.slice(0, n);
+                },
                 orderBy: () => getItems(),
               };
             },
