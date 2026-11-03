@@ -24,7 +24,7 @@ These are product goals and architectural responsibilities, not a claim that eve
 
 ## Current status
 
-As of **31 October 2026**, the project is in **Production Build / Post-Phase-16 Hardening**. Historical roadmap phases and the presence of source files do not establish release readiness.
+As of **3 November 2026**, the project is in **Production Build / Post-Phase-16 Hardening**. Historical roadmap phases and the presence of source files do not establish release readiness.
 
 | Area | Current assessment |
 |---|---|
@@ -42,7 +42,7 @@ See [PROJECT_STATUS.md](PROJECT_STATUS.md) for the latest audit record and [the 
 
 ### How much is done?
 
-**Latest whole-project audit estimates: 12–14% implementation completion and 0–0.005% production readiness.** These are low-confidence engineering estimates, not measured test coverage or objectively calculated metrics; the evidence and limitations are maintained in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Latest whole-project audit estimates: 2.3–2.7% implementation completion and 0–0.001% production readiness (3 November 2026).** These are confidence-weighted engineering estimates, not measured metrics. The canonical checklist has 20 implemented-unverified requirements, 0 verified, and 142 open out of 162; the raw implemented-unverified ratio is 12.35%, not a verified completion rate. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for evidence and limitations.
 
 The implementation estimate reflects source that exists, not verified end-to-end functionality. Recent audits also confirmed that the Trigger.dev wrapper uses process-local step caching rather than durable step execution, the worker remains fail-closed in production, and connector sync can return a hard-coded 12-record success in the development/test executor. The database also lacks composite workspace/source/chunk constraints across source, memory, citation, and journal records, while the Docling-first parser path bypasses its declared 500-page limit. Authentication-secret validation, workspace/API-key quota atomicity, workspace provisioning, OAuth rotation (including an in-flight refresh/consent-generation race and authorization codes that are not bound to the consent generation that issued them), and production image provenance also remain unresolved. These are source-level implementation and release risks—not evidence of a live compromise. Production Compose now fails earlier on missing configuration and uses real healthcheck paths, but still references mutable image tags without repository-owned MCP image build/provenance evidence. A tenant-scoped Neon state-snapshot adapter and migration do not establish native LangGraph saver support or atomic whole-graph semantics and have not been applied or integration-tested against Neon. The memory path lacks a canonical Neon memory writer and durable journal-to-provider outbox: journal persistence and Supermemory writes are separate, and retries are not idempotent. Production readiness remains effectively unverified: reproducible install/test/typecheck/lint/build and current-main CI evidence are absent, and approval/execution, authentication/tenant isolation, multi-store privacy, model/citation evaluation, provider/workflow integration, and deployment checks remain release blockers.
 
@@ -86,11 +86,11 @@ MCP server ── authorized context for compatible AI clients
 | Agent-to-UI protocol | AG-UI | Events and streaming between agent and UI |
 | Database | Neon PostgreSQL, Drizzle | Canonical business data, permissions, provenance, audit |
 | Raw file storage | Cloudflare R2 | Original source objects |
-| Memory retrieval | Debo MemoryProvider abstraction, Supermemory integration | Derived retrieval/index state |
-| Background jobs | Trigger.dev 4.x | Durable workflow orchestration |
+| Memory retrieval | Debo MemoryProvider abstraction, custom Supermemory HTTP adapter | Derived retrieval/index state; end-to-end provider behavior remains unverified |
+| Background jobs | Trigger.dev 4.x adapter | Workflow integration exists, but process-local step caching is not production durability |
 | Document processing | Python, Docling | Document layout and extraction |
-| External AI clients | Official TypeScript MCP SDK | Tools and resources under server-side authorization |
-| Integrations | Composio and Nango | External actions and data synchronization |
+| External AI clients | Custom MCP JSON-RPC server; official TypeScript SDK v2 migration remains open (DEBO-0022) | Tools/resources under server-side authorization; modern SDK v2 conformance is not established |
+| Integrations | Custom Composio/Nango HTTP adapters | Provider-specific action/sync behavior remains partially integrated and unverified |
 
 Neon owns canonical Debo business state; R2 owns original binary sources; memory providers hold derived retrieval/index state. External integration providers are not the source of truth for Debo permissions or business entities.
 
@@ -102,19 +102,20 @@ apps/
   mcp/               Model Context Protocol server
   worker/            TypeScript worker
   document-worker/   Python document-processing service
-  docs/              Documentation application
   gateway/           Cloudflare edge gateway
 packages/
   agent/             LangGraph graphs, nodes, safety and tools
-  ai/                Model and embedding utilities
   auth/              Authentication and identity utilities
+  citations/         Citation parsing and source-span validation
+  config/            Shared runtime configuration
   connectors/        External service integrations
   db/                Drizzle schemas and migrations
   memory/            Memory-provider interfaces and adapters
   mcp/               MCP tools and resources
   permissions/       Authorization and policy logic
+  types/             Shared domain types and contracts
   storage/            Object-storage integration
-  ui/                 Debo-owned component and generated-UI code
+  ui/                 Debo-owned UI components; generative renderer disabled/opt-in
   workflows/          Background workflow definitions
 docs/
   architecture/      System boundaries and designs
