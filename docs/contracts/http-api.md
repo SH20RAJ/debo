@@ -18,6 +18,17 @@ If `active_workspace_id` is missing, the server may auto-select a workspace only
 
 ## 2. Core Endpoints
 
+### `GET /api/workspaces`
+
+- Requires a verified interactive Better Auth browser session. First-party API keys and OAuth bearer tokens are not accepted.
+- The handler MUST resolve the verified session/user independently of `active_workspace_id`; it MUST NOT call a tenant resolver that requires an active workspace.
+- The server derives the user ID from the verified session and returns only that user's current workspace memberships, with the workspace ID/name and role needed by the workspace selector. Caller-supplied user/workspace identifiers are ignored or rejected.
+- The endpoint MUST work when `active_workspace_id` is null, stale, or ambiguous. It MUST NOT auto-select a workspace or mutate the session.
+- Duplicate membership rows for one workspace MUST fail closed; the handler MUST NOT hide ambiguity with an arbitrary `LIMIT 1` or response-only deduplication.
+- A verified session with no memberships returns an empty list; this endpoint does not create a workspace or replace atomic signup/workspace provisioning.
+- All responses use `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`.
+- **Current implementation gap:** the existing handler calls `resolveTenantContext()` before `getUserWorkspaces()`, so it does not satisfy the absent/ambiguous-active-workspace requirement. DEBO-0033 owns the correction; do not advertise recovery as working until session verification and tests pass.
+
 ### `POST /api/workspaces/switch`
 - Requires a valid session credential; API keys and OAuth bearer tokens are not accepted for workspace switching.
 - Accepts `targetWorkspaceId` as a non-empty string. The server derives the user and session IDs from the verified session record, never from request fields.

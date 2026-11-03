@@ -1,3 +1,133 @@
+## 2026-11-03 — Audit round 54: workspace discovery requires an active tenant
+
+### Live repository state
+
+- Starting `main`: `a4f2141a37fe283582d32e194f235df5e71f5179`.
+- Application implementation baseline: `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`.
+- Baseline comparison: **35 commits ahead, 0 behind, 25 changed files**.
+- Inspected the ten newest commits and their individual diffs. They are documentation/status/specification/planning changes, plus one blank-line-only Python test change. No runtime implementation, package manifest or lockfile changes are present.
+- The current main ref was re-read after inspection. No application edits were made.
+
+### New P2 — Workspace listing cannot recover an ambiguous or stale active tenant
+
+**Source files**
+
+- `apps/web/src/app/api/workspaces/route.ts`
+- `apps/web/src/app/api/workspaces/switch/route.ts`
+- `apps/web/src/lib/auth.ts`
+- `packages/auth/src/middleware.ts`
+- `packages/auth/src/workspace.ts`
+
+The current GET handler does:
+
+```typescript
+const tenantCtx = await resolveTenantContext(request);
+const workspaces = await service.getUserWorkspaces(tenantCtx.userId);
+```
+
+The security specification correctly requires tenant resolution to fail closed when `active_workspace_id` is absent and the user has multiple memberships. It also requires a stale/non-member active workspace to be rejected. However, the only route that calls `getUserWorkspaces()` first calls the same active-tenant resolver.
+
+The only workspace-switch route is independent of active tenant selection, but it requires `targetWorkspaceId`. The live `apps/web/src/app/api` tree has only `workspaces/route.ts` and `workspaces/switch/route.ts`; no alternate workspace discovery route exists.
+
+**Result:** a session with multiple memberships and no usable active workspace cannot retrieve the list of target IDs needed to call the switch endpoint. The GET handler also maps resolver errors to HTTP 401, conflating an ambiguous/stale tenant selection with an invalid session.
+
+This is a source-confirmed recovery/availability defect, not a cross-tenant data disclosure. The workspace service already queries membership rows by user ID; the route is using the wrong identity boundary for a list operation that must work before a tenant is selected.
+
+**Required behavior**
+
+1. Authenticate an interactive Better Auth session independently of `active_workspace_id`, using the canonical server-side session verification path. Do not trust cookie presence or raw cookie equality.
+2. Derive `userId` only from the verified session; do not accept user/workspace IDs from request parameters or body.
+3. List only current memberships for that user, including the canonical workspace ID/name and role required by the switch UI.
+4. Work when `active_workspace_id` is null, stale, or ambiguous. Do not auto-select or mutate the session during GET.
+5. Fail closed on duplicate membership rows for the same workspace; do not deduplicate using an arbitrary `LIMIT 1`.
+6. Deny API-key and OAuth bearer credentials for this session-discovery endpoint.
+7. Return `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff`.
+8. Return an empty list for a verified session with no memberships; this does not authorize an unreviewed workspace bootstrap path.
+
+**Related existing blocker:** the Better Auth signed-cookie verification gap remains open. The existing signup hook can also swallow personal-workspace provisioning failures, while workspace creation currently requires tenant resolution. A zero-membership account therefore has no safe recovery path. Do not weaken tenant resolution to work around either issue; fix the session-verification and atomic signup/provisioning boundaries under their existing work.
+
+**Canonical ticket:** DEBO-0033 — Workspace Discovery Without Active Tenant Context. Dependencies: DEBO-0004 and DEBO-0005. Added to the canonical backlog, dependency graph, HTTP contract, security spec and completion checklist. No duplicate ticket was found.
+
+### Whole-project blockers revalidated
+
+- **P0:** migration 0005/0006 duplicate OAuth DDL, missing snapshot ancestry and populated-database backfills; main branch protection disabled; official MCP SDK v2/modern protocol integration absent.
+- **P1 identity/tenancy:** MCP shared internal-secret identity fallback; Better Auth/Drizzle peer mismatch; signed-cookie verification; non-atomic signup provisioning; exact-one membership; workspace invitation role-grant/atomicity; workspace creation quota/atomicity; current-role credential metadata listing.
+- **P1 data/storage:** authenticated source upload/process API absent; source/chunk/journal tenant-consistent composite relationships missing; R2 conditional immutable upload not verified; ADR-0010 random-key decision conflicts with the newer SHA-256 path specification.
+- **P1 execution:** worker event identity and document-worker pre-parse authentication/provenance; no native durable tenant-bound LangGraph saver; approval issuance/run binding/real idempotent executors incomplete; provider ambiguous-result recovery incomplete.
+- **P1 reasoning/privacy:** deterministic excerpt response rather than model-backed synthesis; citation/retrieval evaluations absent; journal-to-memory outbox/provenance incomplete; export remains journal-only; cross-store purge returns HTTP 501.
+- **P2 integrations/operations:** process-local workflow cache and connector registry; custom provider adapters and simulations; incomplete observability, backup/restore, deployment and end-to-end evidence.
+
+Previously recorded journal visibility/source ancestry, gateway upstream trust, production Better Auth trusted-origin hygiene, and invitation/executor findings were rechecked as existing blockers and were not counted as new findings.
+
+### GitHub release evidence
+
+At audited SHA `a4f2141a37fe283582d32e194f235df5e71f5179`:
+
+- Branch metadata: `protected: false`.
+- Repository rulesets: 0.
+- Exact-head check-runs: 0.
+- Combined status: `pending`, 0 status contexts.
+- Exact-head Actions workflow runs: 0.
+- Branch-protection detail endpoint: HTTP 403 to this integration; the branch object itself reports protection disabled.
+
+No successful exact-head CI is established.
+
+### Runtime and test gates
+
+Node.js v22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2 and Git 2.47.3 are present. Bun 1.4.2, Docker and psql are unavailable. No local repository checkout is mounted, and shell DNS cannot resolve github.com.
+
+| Gate | Result |
+|---|---|
+| `bun install --frozen-lockfile` | NOT RUN — Bun and local checkout unavailable |
+| `bun run test` | NOT RUN |
+| `bun run test:python` | NOT RUN — no local checkout |
+| `bun run typecheck` | NOT RUN |
+| `bun run lint` | NOT RUN |
+| `bun run build` | NOT RUN |
+| Workspace discovery/session/duplicate-membership tests | NOT RUN |
+| PostgreSQL migration/tenant-isolation tests | NOT RUN |
+| Browser/auth integration | NOT RUN |
+| R2, checkpoint restart/isolation, MCP interoperability | NOT RUN |
+| Provider/workflow recovery | NOT RUN |
+| Docker reproducibility and deployment smoke tests | NOT RUN |
+
+No live database, R2 bucket, provider or deployment was accessed. GitHub source inspection and documentation updates are not repository test passes.
+
+### Library utilization
+
+Current repository tree and lockfile inventory:
+
+- 18 `package.json` files: 17 Bun workspace records (root plus 16 app/package workspaces) and one standalone skill-template manifest.
+- 612 resolved lockfile entries.
+- 43 unique direct runtime dependencies: 13 internal `@debo/*`, 30 external.
+- 10 unique direct development dependencies across root/workspaces; 13 including the standalone skill template.
+- 8 Python requirements.
+
+Major technologies remain declared/imported but only partially integrated: Next.js/React, Better Auth, Drizzle/Neon, LangGraph JS, LangChain Core, Trigger.dev, AWS SDK/R2, Zod, FastAPI/Pydantic, Docling, BlockNote, Mantine and Radix. No repository tests ran and none is production verified. Planned-but-absent: official MCP SDK v2 (accepted ADR-0007), OpenUI Lang (proposed ADR-0018), CopilotKit, optional assistant-ui, official Composio/Nango/Supermemory SDKs, direct OpenAI/Anthropic/Google SDKs, unified `@debo/ai`, direct Sentry and direct Playwright/Stagehand.
+
+Custom MCP JSON-RPC, Neon snapshot checkpointer, Trigger.dev process-local step cache/compensation, in-memory ConnectorRegistry, custom provider HTTP adapters, connector-sync simulation, heuristic extraction/provenance, volatile degraded-memory fallback, worker placeholders and memory-consolidation no-op are not complete production integrations.
+
+**Have all listed libraries been completely utilized? No.** No dependency was added.
+
+### Checklist and completion estimates
+
+- Before this round: 20 implemented-unverified, 0 verified, 140 open, 0 blocked, 0 superseded = 160 top-level requirements.
+- Added one open DEBO-0033 requirement: 20 implemented-unverified, 0 verified, 141 open, 0 blocked, 0 superseded = 161.
+- Raw implemented-unverified ratio: 20/161 = 12.42%.
+
+| Measure | Estimate | Basis |
+|---|---:|---|
+| Whole-project implementation completion | **2.4–2.8%** | 20 implemented-unverified and 0 verified requirements; the added workspace-discovery requirement is open, and the current route prevents recovery when tenant selection is ambiguous/stale. |
+| Production readiness | **0–0.001%** | No verified requirements; unresolved P0 release/migration controls, auth/tenant and data-integrity blockers, no exact-head CI success and no deployment evidence. |
+
+These are engineering estimates, not measured metrics.
+
+### Changes and limitations
+
+This round changes documentation/specification/planning only. No application source, SQL migration, package manifest, lockfile, secret, live database/provider or deployment changed. No repository test, build or CI pass is claimed.
+
+---
+
 ## 2026-11-03 — Audit round 53: journal visibility and source ancestry remain unresolved
 
 - **Live Git review first:** confirmed `refs/heads/main` at `e061246f61bce252bfe2c797f2528245b222a1e4`, then compared it with application implementation baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713`: **34 commits ahead, 0 behind, 25 changed files**. Inspected the ten newest commits individually; they are documentation/status/specification/planning changes, plus one blank-line-only Python test edit. No application runtime source, package manifest, or lockfile changed.

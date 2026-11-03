@@ -661,6 +661,15 @@ Readiness remains **NOT VERIFIED**; no checklist item was promoted to verified.
 
 This is the persistent gap ledger to revisit on every production-audit run. It does not claim the repository is complete. Source presence, tests authored, tests executed, CI results, deployment health, and production evidence are different levels of proof.
 
+## Latest audit run — workspace discovery without active tenant (2026-11-03)
+
+- Audited live main `a4f2141a37fe283582d32e194f235df5e71f5179`; 35 commits ahead of application baseline, 0 behind, 25 changed files. The latest ten commits are documentation-only apart from one blank-line-only Python test edit; no runtime, manifest, or lockfile changes.
+- Found that `GET /api/workspaces` calls `resolveTenantContext()`, so it cannot list target memberships when active workspace selection is absent/ambiguous or stale. `POST /api/workspaces/switch` is independent of active tenant but requires a target ID, and no alternate list route exists.
+- Added DEBO-0033 and aligned the security spec, HTTP contract, dependency graph, and checklist. This is a P2 recovery/availability issue, not a cross-tenant disclosure.
+- Runtime: Node 22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3; Bun/Docker/psql/local checkout unavailable. Exact-head check-runs 0, combined status pending/0, Actions runs 0; branch metadata protected=false, rulesets 0.
+- Install/test/test:python/typecheck/lint/build and all integration/browser/security gates NOT RUN. No live database/provider/deployment. No verification credit awarded.
+- Checklist top-level accounting after this addition: 20 implemented-unverified, 0 verified, 141 open, 0 blocked, 0 superseded = 161. Implementation estimate 2.4–2.8%; production readiness 0–0.001%. **Have all listed libraries been completely utilized? No.**
+
 ## Latest audit run — OAuth token endpoint parsing
 
 - Reviewed live `main` at `0302e22915bb455bdb2d0477a5420161356dabaf`, recent commit history and the diffs since the supplied prior reference.
@@ -737,6 +746,7 @@ Never promote an item to [v] because a commit exists, tests were authored, or a 
 - [ ] Make `DeboWorkspaceService.createWorkspace()` atomic: the current `POST /api/workspaces` path inserts `workspaces` and `workspace_members` in separate statements after a preflight quota count. A failed owner-membership insert leaves an invisible owner-linked workspace that still consumes quota; concurrent creates can exceed the free-plan three-workspace limit. Use one Neon-compatible SQL statement/CTE (or a proven transaction) to serialize the per-user quota check and insert both workspace and exactly one owner membership; return success only when both rows exist. Test membership-insert failure rollback and concurrent creation at the quota boundary.
 
 ## P2 — Authorization model reconciliation
+- [ ] Make `GET /api/workspaces` a verified-session discovery endpoint independent of `active_workspace_id`; the current route calls `resolveTenantContext()` and cannot list target IDs when selection is absent/ambiguous or stale, while `POST /api/workspaces/switch` requires a target ID. Use canonical Better Auth session verification, list only current memberships, fail closed on duplicates, deny API-key/OAuth credentials, and return no-store/nosniff. Add null/stale/multiple-membership, tampered-session, duplicate-row and PostgreSQL tests (DEBO-0033).
 
 - [ ] Reconcile the canonical role enum/grant matrix: schema, permissions and security spec include `guest`, while accepted ADR-0015 and domain entities omit it. Resolve the conflict before modifying role checks or migrations.
 

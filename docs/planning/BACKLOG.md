@@ -1270,3 +1270,56 @@ TBD
 
 ## Verification Commit
 TBD
+
+
+# DEBO-0033 — Workspace Discovery Without Active Tenant Context
+
+Status: [ ]
+Priority: P2
+
+## Goal
+Allow an authenticated user to discover their current workspace memberships and recover an explicit workspace selection without requiring a previously selected active tenant.
+
+## Context
+`GET /api/workspaces` currently calls `resolveTenantContext()` before `DeboWorkspaceService.getUserWorkspaces(tenantCtx.userId)`. The canonical security spec correctly fails closed when `active_workspace_id` is absent and the user has multiple memberships, or when the active workspace is no longer a current membership. The GET handler therefore fails before it can list the workspaces needed for selection. The only switch route, `POST /api/workspaces/switch`, is independent of active workspace selection but requires a caller-supplied `targetWorkspaceId`; the current API tree has no other workspace-list endpoint. The route also maps resolver failures to HTTP 401, conflating ambiguous/stale tenant selection with an invalid session.
+
+The service already lists memberships by user ID. The missing boundary is a verified session-only identity resolver independent of the active tenant. The existing Better Auth signed-cookie verification gap is a prerequisite; cookie presence or raw cookie equality MUST NOT be substituted for verified session identity.
+
+## Dependencies
+DEBO-0004, DEBO-0005.
+
+## Acceptance Criteria
+- Fix/verify the canonical Better Auth session-cookie verification path under DEBO-0005 before relying on it for workspace discovery.
+- Make `GET /api/workspaces` require an interactive verified browser session and derive the user ID only from that server-verified session.
+- Do not call `resolveTenantContext()` or require `active_workspace_id` for this listing operation.
+- Return only current workspace memberships belonging to the verified user, including the workspace ID/name and role required by the selector. Ignore/reject caller-supplied identity fields.
+- Support null, stale, and ambiguous active workspace states without auto-selecting or mutating the session.
+- Return an empty list for a verified user with zero memberships. This ticket does not authorize a workspace bootstrap bypass; signup provisioning and any first-workspace recovery must remain atomic and server-owned.
+- Reject API-key and OAuth bearer credentials for this endpoint.
+- Fail closed if more than one membership row exists for the same workspace/user pair; do not use arbitrary `LIMIT 1` or response-only deduplication.
+- Return `Cache-Control: no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff` on success and error responses.
+- Distinguish invalid session (401), membership-integrity conflict (403/409), and database unavailability (503); do not map every resolver/service failure to 401.
+- Preserve the existing POST switch contract: the target must have exactly one current membership and the final session UPDATE must remain conditional on the exact session/user, unexpired session, and exactly-one membership predicate with RETURNING.
+
+## Security
+Workspace discovery is session-scoped, not tenant-scoped. It may enumerate only memberships belonging to the verified user. It MUST NOT trust request-supplied user/workspace IDs, select an arbitrary tenant, accept API-key/OAuth credentials, or weaken the fail-closed active-workspace resolver used by tenant-scoped resource routes.
+
+## Tests
+- A valid session with multiple memberships and null active workspace receives the exact current membership list.
+- A valid session with a stale active workspace receives only remaining current memberships.
+- A valid session with one membership lists it without mutating the active workspace.
+- A valid session with zero memberships receives an empty list and no workspace is created.
+- Tampered/expired/revoked Better Auth cookies fail authentication.
+- API-key and OAuth bearer credentials are rejected.
+- Duplicate membership rows fail closed; foreign-workspace IDs and caller-supplied user IDs cannot widen results.
+- Responses are no-store/nosniff on success and all error paths.
+- PostgreSQL integration tests cover membership revocation/duplicate ordering; mocks alone do not prove the boundary.
+
+## Documentation
+Keep `docs/specs/security-spec.md`, `docs/contracts/http-api.md`, `PROJECT_STATUS.md`, and the production audit aligned.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD
