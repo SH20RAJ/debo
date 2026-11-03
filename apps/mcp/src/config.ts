@@ -7,7 +7,7 @@ import { isStrongAuthSecret } from '@debo/auth';
 export function requireMcpAuthSecret(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  const secret = env.DEBO_MCP_AUTH_SECRET || env.DEBO_INTERNAL_AUTH_SECRET;
+  const secret = env.DEBO_MCP_AUTH_SECRET ?? env.DEBO_INTERNAL_AUTH_SECRET;
   if (!isStrongAuthSecret(secret)) {
     throw new Error(
       'MCP authentication is not configured: set DEBO_MCP_AUTH_SECRET or DEBO_INTERNAL_AUTH_SECRET to at least 32 UTF-8 bytes with no whitespace.',

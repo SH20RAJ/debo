@@ -26,6 +26,10 @@ describe('MCP runtime configuration', () => {
       DEBO_MCP_AUTH_SECRET: ' '.repeat(32),
       DEBO_INTERNAL_AUTH_SECRET: sharedSecret,
     })).toThrow(/no whitespace/);
+    expect(() => requireMcpAuthSecret({
+      DEBO_MCP_AUTH_SECRET: '',
+      DEBO_INTERNAL_AUTH_SECRET: sharedSecret,
+    })).toThrow(/32 UTF-8 bytes/);
   });
 
   it('prefers the dedicated MCP secret', () => {
