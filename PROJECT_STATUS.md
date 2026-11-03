@@ -1,3 +1,13 @@
+## 2026-11-03 — Round 66 follow-up: test-fixture alignment
+
+- **Exact main SHA at this audit-record refresh:** `327d3ba5bba39e2abdb8a10030e9671c1a653779`; this is the child of the round-66 audit-record commit `3e82374f284e61f010266993ed9a87db8135b11a`.
+- **Follow-up commit:** `327d3ba5bba39e2abdb8a10030e9671c1a653779` — https://github.com/SH20RAJ/debo/commit/327d3ba5bba39e2abdb8a10030e9671c1a653779.
+- Corrected the in-memory auth test database to honor workspace/user predicates when returning membership rows, so the new bounded two-row resolver does not mistake a different user's membership for a duplicate. The API-key duplicate-membership fixture now models the atomic admission predicate returning no row, and the nearby source comment now describes the exact-one count predicate rather than the removed EXISTS predicate.
+- This is a test-fixture/comment correction only; it does not change the security implementation in `df8edbabe56465c8e44150e5f6ba58c2f0be11f5`. Repository tests remain **NOT RUN** because Bun and a local checkout are unavailable. Do not interpret the fixture correction as a test pass.
+- The round-66 implementation findings, exact-one membership changes, library inventory, completion estimates and unresolved database-uniqueness migration blocker remain as recorded below. The documentation commit for this addendum will be a child of the exact main SHA above.
+
+---
+
 ## 2026-11-03 — Audit round 66: exact-one workspace membership across credential resolvers
 
 - **Live Git review first:** resolved `refs/heads/main` at `df8edbabe56465c8e44150e5f6ba58c2f0be11f5`, parent `e0c8fee8f4426d198bd5aac7847a72977ccc2ca5`. Compared implementation baseline `f761c5b4a068b902cc17fdfb4a0e65f6ff8a6713` with the starting main: **49 commits ahead, 0 behind, 36 changed paths**. Reviewed the ten newest commits and individual diffs before changing code. No package manifest or lockfile changes were present.
