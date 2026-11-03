@@ -10,6 +10,7 @@
 - Library utilization: **No**. 18 package manifests, 17 Bun workspace records, 612 lockfile package entries, 43 unique direct runtime dependencies, 10 unique development dependencies across Bun workspaces (13 including standalone template), and 8 Python requirements. Declared libraries are not counted as full integrations.
 - No dependency, lockfile, SQL migration, live provider, database or deployment changed.
 
+- Approval re-evaluation: atomic `ApprovalLedgerService` issue/resolve/consume SQL primitives exist, but they are not wired to a production route/graph or a real idempotent executor. Its `membershipPredicate()` still uses `owner_id OR EXISTS` and does not enforce exact-one membership; this remains a pre-enable P1 gap. The Neon checkpointer preflight has the same predicate shape and the final write remains separate.
 ---
 
 ## Latest audit run — whole-project production/security revalidation (2026-11-03, round 65)
