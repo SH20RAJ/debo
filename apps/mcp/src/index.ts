@@ -55,6 +55,6 @@ const app = Bun.serve({
   fetch: httpHandler,
 });
 
-console.log(`[debo-mcp] Official MCP Server listening on http://localhost:${app.port}`);
+console.log(`[debo-mcp] Custom MCP JSON-RPC adapter listening on http://localhost:${app.port} (official MCP SDK v2 integration pending)`);
 
 export default app;

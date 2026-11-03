@@ -202,23 +202,23 @@ function renderDocsHtml(): string {
       </div>
 
       <div class="card">
-        <span class="badge">Agent Runtime</span>
-        <h3>LangGraph JS Engine</h3>
-        <p>Deterministic cyclic StateGraph: plan &rarr; retrieve &rarr; reason &rarr; validate &rarr; respond with human-in-the-loop approval gates.</p>
+        <span class="badge">Agent Runtime — partial</span>
+        <h3>LangGraph JS StateGraph</h3>
+        <p>Graph scaffolding for planning, retrieval, validation, and response. Current reasoning is deterministic excerpt assembly; model-backed synthesis, native durable checkpointing, and the complete approval-to-execution lifecycle are not production-verified.</p>
         <code>@debo/agent</code>
       </div>
 
       <div class="card">
-        <span class="badge">Integration</span>
-        <h3>Official MCP 2026-07-28</h3>
-        <p>Streamable HTTP Model Context Protocol server exposing memory search, source retrieval, and prompt injection defenses.</p>
+        <span class="badge">MCP prototype</span>
+        <h3>Custom JSON-RPC adapter</h3>
+        <p>Read-only memory and source tools behind Debo authentication checks. The accepted official MCP TypeScript SDK v2 and 2026-07-28 modern protocol are not yet integrated or verified.</p>
         <code>mcp.debo.life</code>
       </div>
 
       <div class="card">
-        <span class="badge">Durable Execution</span>
-        <h3>Workflow Worker Service</h3>
-        <p>Asynchronous step memoization, exponential backoff retries, and compensation rollback pipelines.</p>
+        <span class="badge">Pre-production</span>
+        <h3>Trigger.dev task adapter</h3>
+        <p>Task wrappers and retry configuration exist, but step caching and compensation callbacks are process-local. Durable business-step recovery and the production worker event path remain unavailable.</p>
         <code>worker.debo.life</code>
       </div>
     </div>
