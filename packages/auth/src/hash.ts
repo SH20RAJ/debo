@@ -2,6 +2,21 @@
  * Timing-safe crypto utilities for Debo authentication
  */
 
+const MIN_AUTH_SECRET_BYTES = 32;
+
+/**
+ * Shared authentication-secret policy for Better Auth, signed bearer tokens,
+ * and the MCP server: at least 32 UTF-8 bytes and no whitespace.
+ */
+export function isStrongAuthSecret(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim() === value &&
+    !/\s/.test(value) &&
+    new TextEncoder().encode(value).byteLength >= MIN_AUTH_SECRET_BYTES
+  );
+}
+
 export async function sha256Hex(input: string): Promise<string> {
   const encoder = new TextEncoder();
   const data = encoder.encode(input);

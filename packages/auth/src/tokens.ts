@@ -1,6 +1,6 @@
 import type { TenantContext, TenantRole } from '@debo/types';
 import { ROLE_HIERARCHY } from '@debo/permissions';
-import { hmacSha256Hex, timingSafeEqualStrings } from './hash';
+import { hmacSha256Hex, isStrongAuthSecret, timingSafeEqualStrings } from './hash';
 
 export interface SignedTokenPayload {
   workspaceId: string;
@@ -10,16 +10,11 @@ export interface SignedTokenPayload {
   iat?: number;
 }
 
-const MIN_SECRET_BYTES = 32;
 const MAX_TOKEN_TTL_MS = 15 * 60 * 1000;
 const FUTURE_CLOCK_SKEW_MS = 60_000;
 const MAX_SIGNED_TOKEN_LENGTH = 8_192;
 const VALID_ROLES: readonly TenantRole[] = Object.keys(ROLE_HIERARCHY) as TenantRole[];
 const EXPECTED_PAYLOAD_KEYS = ['exp', 'iat', 'role', 'userId', 'workspaceId'];
-
-function hasStrongSecret(secret: string): boolean {
-  return typeof secret === 'string' && new TextEncoder().encode(secret).byteLength >= MIN_SECRET_BYTES;
-}
 
 function isNonEmptyBoundedString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= 256;
@@ -62,8 +57,8 @@ export async function createSignedToken(
   payload: SignedTokenPayload,
   secret: string,
 ): Promise<string> {
-  if (!hasStrongSecret(secret)) {
-    throw new Error('Signed token secret must contain at least 32 UTF-8 bytes');
+  if (!isStrongAuthSecret(secret)) {
+    throw new Error('Signed token secret must contain at least 32 UTF-8 bytes and no whitespace');
   }
   if (!isNonEmptyBoundedString(payload.workspaceId) || !isNonEmptyBoundedString(payload.userId)) {
     throw new Error('SignedTokenPayload requires bounded, non-empty workspaceId and userId');
@@ -107,7 +102,7 @@ export async function verifySignedToken(
   tokenOrHeader: string,
   secret: string,
 ): Promise<TenantContext | null> {
-  if (!hasStrongSecret(secret) || typeof tokenOrHeader !== 'string') {
+  if (!isStrongAuthSecret(secret) || typeof tokenOrHeader !== 'string') {
     return null;
   }
 

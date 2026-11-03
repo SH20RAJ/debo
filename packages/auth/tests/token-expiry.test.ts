@@ -77,6 +77,26 @@ describe('signed token expiration and claim validation', () => {
     expect(await verifySignedToken(extraClaim, TEST_SECRET)).toBeNull();
   });
 
+  it('rejects whitespace-only HMAC secrets for issuance and verification', async () => {
+    const whitespaceSecret = ' '.repeat(32);
+    await expect(
+      createSignedToken(
+        { workspaceId: 'wsp_whitespace', userId: 'usr_whitespace', role: 'member' },
+        whitespaceSecret,
+      ),
+    ).rejects.toThrow(/no whitespace/);
+
+    const now = Date.now();
+    const token = await signPayload({
+      workspaceId: 'wsp_whitespace',
+      userId: 'usr_whitespace',
+      role: 'member',
+      iat: now,
+      exp: now + 60_000,
+    }, whitespaceSecret);
+    expect(await verifySignedToken(token, whitespaceSecret)).toBeNull();
+  });
+
   it('rejects weak signing secrets and invalid lifetimes at issuance', async () => {
     await expect(
       createSignedToken({ workspaceId: 'wsp_weak', userId: 'usr_weak', role: 'member' }, 'short'),

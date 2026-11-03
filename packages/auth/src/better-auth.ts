@@ -5,6 +5,7 @@ import { generateUlid } from '@debo/types';
 import type { DeboDatabase } from '@debo/db';
 import * as schema from '@debo/db';
 import { workspaceMembers, workspaces } from '@debo/db';
+import { isStrongAuthSecret } from './hash';
 
 export interface DeboAuthConfig {
   secret?: string;
@@ -13,9 +14,9 @@ export interface DeboAuthConfig {
 
 export function createDeboAuth(db: DeboDatabase, config: DeboAuthConfig = {}): any {
   const secret = config.secret ?? process.env.BETTER_AUTH_SECRET ?? process.env.AUTH_SECRET;
-  if (!secret || secret.length < 32) {
+  if (!isStrongAuthSecret(secret)) {
     throw new Error(
-      'BETTER_AUTH_SECRET or AUTH_SECRET must be configured with at least 32 characters.',
+      'BETTER_AUTH_SECRET or AUTH_SECRET must contain at least 32 UTF-8 bytes and no whitespace.',
     );
   }
   const configuredBaseURL = config.baseURL ?? process.env.BETTER_AUTH_URL;

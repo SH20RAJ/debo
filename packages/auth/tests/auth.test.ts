@@ -14,6 +14,7 @@ import {
   DeboWorkspaceService,
   getPlanQuotas,
   hmacSha256Hex,
+  isStrongAuthSecret,
   sha256Hex,
   timingSafeEqualStrings,
   verifySignedToken,
@@ -34,7 +35,13 @@ describe('@debo/auth engine', () => {
         /BETTER_AUTH_SECRET or AUTH_SECRET must be configured/,
       );
       expect(() => createDeboAuth({} as any, { secret: 'short' })).toThrow(
-        /at least 32 characters/,
+        /at least 32 UTF-8 bytes and no whitespace/,
+      );
+      expect(() => createDeboAuth({} as any, { secret: ' '.repeat(32) })).toThrow(
+        /no whitespace/,
+      );
+      expect(() => createDeboAuth({} as any, { secret: 'x'.repeat(16) + ' ' + 'y'.repeat(15) })).toThrow(
+        /no whitespace/,
       );
     } finally {
       if (previousBetterAuthSecret === undefined) {
@@ -48,6 +55,15 @@ describe('@debo/auth engine', () => {
         process.env.AUTH_SECRET = previousAuthSecret;
       }
     }
+  });
+
+  it('applies the shared UTF-8 authentication-secret policy', () => {
+    expect(isStrongAuthSecret('x'.repeat(32))).toBe(true);
+    expect(isStrongAuthSecret('🔐'.repeat(8))).toBe(true);
+    expect(isStrongAuthSecret('x'.repeat(31))).toBe(false);
+    expect(isStrongAuthSecret(' '.repeat(32))).toBe(false);
+    expect(isStrongAuthSecret('x'.repeat(16) + ' ' + 'y'.repeat(15))).toBe(false);
+    expect(isStrongAuthSecret('x'.repeat(31) + '\n')).toBe(false);
   });
 
   it('creates deterministic TenantContext from valid identity', () => {

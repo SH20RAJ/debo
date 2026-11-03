@@ -33,6 +33,10 @@ This document is a normative specification using RFC 2119 language.
 
 **Database-enforced tenant ancestry:** Every workspace-owned parent/child relationship MUST prove that the child and parent belong to the same canonical workspace. Independent foreign keys to a parent ID and to `workspaces.id` are insufficient. SourceChunk, Memory, Citation, and journal-source relations MUST use composite foreign keys or equivalent database constraints; a citation's chunk MUST belong to its cited source. Application-level workspace filters remain mandatory but cannot substitute for relational integrity. Migrations MUST detect and explicitly reconcile existing mismatched rows before constraints are enabled; no silent tenant reassignment is permitted.
 
+## 1A. Authentication Secret Material
+
+`BETTER_AUTH_SECRET`, `AUTH_SECRET`, `DEBO_MCP_AUTH_SECRET`, and `DEBO_INTERNAL_AUTH_SECRET` MUST contain at least 32 UTF-8 bytes and MUST contain no whitespace. Authentication configuration MUST fail closed when a selected secret is invalid; an explicitly configured invalid dedicated secret MUST NOT silently fall back to another secret. HMAC token issuance and verification MUST use the same shared validation policy.
+
 ## 2. Input Sanitization & Threat Defense
 
 - Ingested files, emails, and web clips MUST be stripped of malicious control characters and wrapped in XML data delimiters before being presented to model contexts. Source-controlled opening/closing tags matching the chosen delimiter MUST be escaped before wrapping, including case and whitespace variants, so payload text cannot terminate or nest the server-owned boundary.
@@ -73,7 +77,7 @@ These primitives are not wired to an authenticated endpoint or a registered acti
 
 ## 5. MCP signed bearer identity
 
-HMAC verification establishes only that a token envelope was signed by a holder of the shared secret. Before any MCP tool or resource dispatch, the server MUST resolve the token's `(workspaceId, userId)` against current canonical Neon workspace membership and MUST derive the effective role from that membership record. A token-supplied role MUST NOT grant or preserve permissions after a role change or membership revocation. A secret-only verifier without a canonical membership lookup MUST reject signed tokens. Token issuers/verifiers MUST require a secret of at least 32 UTF-8 bytes, an exact bounded claim set, a valid role, and a lifetime no longer than 15 minutes.
+HMAC verification establishes only that a token envelope was signed by a holder of the shared secret. Before any MCP tool or resource dispatch, the server MUST resolve the token's `(workspaceId, userId)` against current canonical Neon workspace membership and MUST derive the effective role from that membership record. A token-supplied role MUST NOT grant or preserve permissions after a role change or membership revocation. A secret-only verifier without a canonical membership lookup MUST reject signed tokens. Token issuers/verifiers MUST require a secret of at least 32 UTF-8 bytes and no whitespace, an exact bounded claim set, a valid role, and a lifetime no longer than 15 minutes.
 
 ## 6. OAuth 2.0 and OpenID Connect token lifecycle
 
