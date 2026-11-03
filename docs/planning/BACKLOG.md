@@ -1274,16 +1274,14 @@ TBD
 
 # DEBO-0033 — Workspace Discovery Without Active Tenant Context
 
-Status: [ ]
+Status: [x]
 Priority: P2
 
 ## Goal
 Allow an authenticated user to discover their current workspace memberships and recover an explicit workspace selection without requiring a previously selected active tenant.
 
 ## Context
-`GET /api/workspaces` currently calls `resolveTenantContext()` before `DeboWorkspaceService.getUserWorkspaces(tenantCtx.userId)`. The canonical security spec correctly fails closed when `active_workspace_id` is absent and the user has multiple memberships, or when the active workspace is no longer a current membership. The GET handler therefore fails before it can list the workspaces needed for selection. The only switch route, `POST /api/workspaces/switch`, is independent of active workspace selection but requires a caller-supplied `targetWorkspaceId`; the current API tree has no other workspace-list endpoint. The route also maps resolver failures to HTTP 401, conflating ambiguous/stale tenant selection with an invalid session.
-
-The service already lists memberships by user ID. The missing boundary is a verified session-only identity resolver independent of the active tenant. The existing Better Auth signed-cookie verification gap is a prerequisite; cookie presence or raw cookie equality MUST NOT be substituted for verified session identity.
+The original gap was that `GET /api/workspaces` called `resolveTenantContext()` before listing memberships, so null/stale/ambiguous `active_workspace_id` prevented recovery. The route now uses Better Auth's server API with `disableCookieCache: true` and derives the user only from the returned verified session/user pair. It does not call the active-tenant resolver or mutate the session. The general tenant resolver's separate raw session-token lookup remains under DEBO-0005; this route-specific implementation does not close that broader work.
 
 ## Dependencies
 DEBO-0004, DEBO-0005.
@@ -1319,7 +1317,9 @@ Workspace discovery is session-scoped, not tenant-scoped. It may enumerate only 
 Keep `docs/specs/security-spec.md`, `docs/contracts/http-api.md`, `PROJECT_STATUS.md`, and the production audit aligned.
 
 ## Implementation Commit
-TBD
+`3f9eb4a8581d87e79488e143af4e4f1f0cfd7ea4` — https://github.com/SH20RAJ/debo/commit/3f9eb4a8581d87e79488e143af4e4f1f0cfd7ea4
+
+Implementation is merged but unverified: tests were authored; Bun/repository test gates were unavailable in this audit.
 
 ## Verification Commit
 TBD
