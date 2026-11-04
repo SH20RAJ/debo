@@ -1,16 +1,18 @@
-## Latest audit run — credential mutation cardinality and contract reconciliation (2026-11-04, round 70)
+## Latest audit run — migration sequencing and Better Auth session verification (2026-11-05, round 71)
 
-- Audited starting main SHA: cd361207161ee4d55988af615a8f6e54ca0fa286 (parent 9d96236568ca5f4a26d459675ccc6883fdb4be0a); 64 commits ahead/0 behind implementation baseline, 55 changed paths. The audited tip itself is documentation-only; no application code changed.
-- P1: API-key create/rotate and OAuth-client register/delete final SQL does not enforce exactly one canonical membership row, despite preflight/row-lock checks. workspace_members still lacks UNIQUE(workspace_id,user_id). No live exploit or PostgreSQL race was reproduced; the database tests were NOT RUN.
-- P2: OAuth-client workspace-wide listing still depends on request-time role and an omitted owner filter; DEBO-0031 remains open. API-key listing now has a current-membership SQL predicate, but direct service viewer/guest denial and PostgreSQL revocation-ordering tests remain open.
-- Reconciled the HTTP API contract: API-key creation requires current owner/admin authorization, matching the security spec and service. DEBO-0027 now covers credential-mutation membership-cardinality probes; DEBO-0031 context reflects the current partial API-key-list implementation.
+- Audited starting main SHA: `ed3264fb3597057c33a386bef43e1a4a03a28f0a` (parent `cd361207161ee4d55988af615a8f6e54ca0fa286`); 65 commits ahead/0 behind implementation baseline, 55 changed paths. Reviewed the ten newest commit diffs. The audited tip itself is documentation-only.
+- **P0 migration:** journal idx 5 applies 0005, which adds `oauth_tokens.consent_id`, its FK/index, and the unique consent tuple index. 0006 repeats those DDL operations unconditionally; sequential fresh migration stops on the duplicate column. The 0005 snapshot is absent and 0006 snapshot prevId skips from 0004. No PostgreSQL migration was run.
+- **P0 session authentication:** Better Auth 1.7.7 uses `setSignedCookie`; pinned better-call 1.4.0 appends an HMAC signature to the raw session token. The generic resolver only decodes the cookie and compares the signed wire value with raw `user_sessions.token`, so ordinary cookie sessions do not resolve. `GET /api/workspaces` uses Better Auth's verified API; generic tenant resolution and workspace switching still use the broken path. DEBO-0005 has been clarified.
+- **Existing migration safety:** 0006 also adds `api_keys.key`, `api_keys.reference_id`, and `user_sessions.token` as NOT NULL without backfill/default; populated legacy tables remain unsafe. Added DEBO-0035 for migration sequence, snapshot lineage, and safe populated-database upgrade.
+- Credential mutation exact-one membership, OAuth-client stale-role listing, Trigger.dev registration, canonical worker identity, connector ownership, native LangGraph saver, real approval executors, model-backed reasoning/evaluation, multi-store privacy export/erasure, observability and deployment blockers remain open.
 - Checklist accounting unchanged: 21 implemented-unverified, 0 verified, 141 open, 0 blocked, 0 superseded = 162. No checkbox was promoted.
-- Estimates: implementation 2.0–2.5%; production readiness 0–0.01%. These are confidence-weighted engineering estimates, not measured metrics; 21/162 = 12.96% is the raw implemented-unverified ratio, not verified completion.
-- Runtime: Node.js v22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3; Bun 1.4.2, Docker and psql unavailable; no local checkout; shell DNS cannot resolve github.com.
+- Estimates: implementation **1.8–2.2%**; production readiness **0–0.001%**. These are confidence-weighted estimates, not measured metrics; 21/162 = 12.96% is not verified completion.
+- Runtime: Node.js v22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3; Bun 1.4.2, Docker and psql unavailable; no local checkout.
 - Repository gates NOT RUN: frozen Bun install, TypeScript/Python tests, typecheck, lint, build, PostgreSQL, browser, security, integration, provider/workflow, LangGraph and deployment tests. No repository test/build/CI pass is claimed.
-- Exact-head GitHub evidence at audited SHA: protected=false; rulesets=0; check-runs=0; Actions runs=0; combined status has 0 contexts. No successful exact-head CI is established.
-- Library inventory: 18 package manifests, 17 Bun workspaces, 612 lockfile package entries, 43 unique direct runtime dependencies, 10 workspace dev dependencies (13 including standalone template), and 8 Python requirements. Have all listed libraries been completely utilized? No.
-- No application source, migration, dependency, lockfile, secret, live database/provider or deployment changed.
+- Exact-head GitHub evidence at audited SHA: protected=false; rulesets=0; check-runs=0; Actions runs=0; combined statuses=0. No successful exact-head CI is established.
+- Library inventory: 18 package manifests, 17 Bun workspace records, 612 lockfile packages, 43 unique direct runtime dependencies (13 internal, 30 external), 10 workspace dev dependencies (13 including standalone template), and 8 Python requirements. **Have all listed libraries been completely utilized? No.**
+- No application source, SQL migration, dependency, lockfile, secret, live database/provider, or deployment changed. Documentation/backlog updates only.
+
 ---
 ## Latest audit run — whole-project production/security revalidation (2026-11-03, round 67)
 

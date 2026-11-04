@@ -159,15 +159,17 @@ Priority: P0
 Implement `@debo/auth` session verification resolving `(userId, workspaceId, role)` context.
 
 ## Context
-All API route handlers and server actions require verified tenant identity before executing business logic.
+All API route handlers and server actions require verified tenant identity before executing business logic. The current generic cookie path is not verified correctly: Better Auth 1.7.7 issues the primary session cookie through `setSignedCookie`, and the pinned better-call 1.4.0 serializes `<raw-session-token>.<HMAC-signature>`; `DeboAuthMiddleware.resolveSessionIdentity()` only URL-decodes the cookie and compares the signed string to raw `user_sessions.token`. `resolveBrowserSessionTenantContext()` delegates to that resolver, and `POST /api/workspaces/switch` still uses it. The route-specific `GET /api/workspaces` helper correctly calls `auth.api.getSession({ headers, query: { disableCookieCache: true } })`, but that does not fix the generic path.
 
 ## Dependencies
 DEBO-0004.
 
 ## Acceptance Criteria
-- Session token parsed from cookie / authorization header.
-- Helper `resolveSession(req)` returns typed `SessionContext`.
-- Unauthenticated requests throw `AuthenticationError`.
+- Browser session cookies MUST be verified through Better Auth `auth.api.getSession({ headers, query: { disableCookieCache: true } })`; cookie presence is only a routing hint.
+- The resolver MUST derive `sessionId` and `userId` only from the verified Better Auth result, then resolve exactly one current canonical workspace membership and its database-owned role.
+- The generic `resolveTenantContext()` and `resolveBrowserSessionTenantContext()` paths, including `POST /api/workspaces/switch`, MUST use the same verified browser-session path; no route may compare the signed cookie wire value directly with raw `user_sessions.token`.
+- Preserve the explicit API-key and OAuth bearer policies; unsupported credentials MUST NOT become session identity.
+- Unauthenticated, expired, revoked, tampered, mismatched, or unavailable sessions fail closed with the appropriate 401/503 response.
 
 ## Security
 Non-LLM authorization authority; CSRF token validation on mutating endpoints.
@@ -1366,6 +1368,49 @@ The consent page is an authorization decision boundary. A user MUST NOT be asked
 
 ## Documentation
 Keep ADR-0019, `docs/architecture/oauth2-provider.md`, `docs/specs/security-spec.md`, `docs/contracts/http-api.md`, and the production completion checklist aligned.
+
+## Implementation Commit
+TBD
+
+## Verification Commit
+TBD
+
+
+# DEBO-0035 — Drizzle Migration Chain & Existing-Database Upgrade Safety
+
+Status: [ ]
+Priority: P0
+
+## Goal
+Make every committed Drizzle migration apply sequentially on a fresh database and upgrade populated legacy databases without fabricating credentials or silently losing canonical data.
+
+## Context
+The migration journal includes index 5, `0005_oauth_token_consent_binding`, but `meta/0005_snapshot.json` is absent and `0006_snapshot.json.prevId` points to the 0004 snapshot. Migration 0005 adds `oauth_tokens.consent_id`, its foreign key/index, and the unique consent tuple index. Migration 0006 repeats those DDL operations unconditionally, beginning with `ADD COLUMN oauth_tokens.consent_id`, so sequential application after 0005 fails on a duplicate column. Migration 0006 also adds `api_keys.key`, `api_keys.reference_id`, and `user_sessions.token` as NOT NULL without backfills/defaults; populated legacy tables cannot be upgraded safely by inventing replacement secrets. The deployment state of 0006 is unknown because no live database was accessed.
+
+## Dependencies
+DEBO-0003, DEBO-0004, DEBO-0005, DEBO-0030.
+
+## Acceptance Criteria
+- Establish migration deployment history from approved non-production release evidence before deciding whether an existing migration can be repaired or a new forward migration is required. Do not rewrite a migration that may already have been applied to a shared database without an explicit compatibility plan.
+- A clean disposable PostgreSQL database MUST apply every journal entry in order, including 0005 then 0006, without duplicate columns, constraints, or indexes.
+- Restore the Drizzle snapshot chain so every journal entry has the matching snapshot and each `prevId` points to the immediately preceding snapshot. Run the pinned Drizzle Kit generation and review the resulting diff; do not regenerate snapshots blindly.
+- Reconcile legacy `api_keys` and `user_sessions` rows explicitly. Any credential that cannot be safely backfilled from canonical non-secret material MUST be revoked/rotated through a documented user-safe process; never synthesize a valid API key or session token.
+- Preserve OAuth consent-generation binding, token revocation of orphaned consent rows, canonical unique indexes, foreign keys, approval constraints, and existing tenant ownership.
+- Add fresh-database and populated-fixture migration tests, failure/rollback tests, FK/index assertions, and a migration replay/idempotency check.
+- No live production database or provider may be accessed during implementation; verify against disposable PostgreSQL only.
+
+## Security
+A migration failure MUST NOT leave a partially upgraded auth schema or silently convert unknown legacy credentials into valid credentials. No migration may relax tenant, consent, approval, or credential constraints to make the sequence pass.
+
+## Tests
+- Apply the full journal to an empty disposable PostgreSQL database.
+- Apply the repair to populated fixtures containing legacy API-key and session rows.
+- Verify that invalid/ambiguous legacy credentials are revoked or safely rotated, not guessed.
+- Verify Drizzle snapshot lineage and that `drizzle-kit generate` produces no unexplained schema diff.
+- Re-run auth, OAuth consent/refresh, approval-ledger, and membership-integrity suites against the migrated schema.
+
+## Documentation
+Keep `docs/specs/data-spec.md`, `docs/specs/security-spec.md`, `docs/operations/production-build-audit-2026-10-25.md`, migration journal/snapshots, and `PROJECT_STATUS.md` aligned.
 
 ## Implementation Commit
 TBD
