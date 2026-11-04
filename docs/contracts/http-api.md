@@ -186,7 +186,7 @@ All other routes reject OAuth bearer tokens until an explicit resource-scope map
 
 - GET requires at least the `member` role; `viewer` and `guest` contexts are denied. Owners and admins may list all keys in the active workspace. Ordinary members may list only keys whose canonical creator (`referenceId`) matches their authenticated `userId`; both the database predicate and response mapping enforce this boundary.
 - Workspace-wide visibility MUST be derived from current canonical workspace-owner/admin authority inside the listing query or a transaction with proven authorization ordering. A request-time `TenantContext.role` or caller-supplied role MUST NOT widen the query. If the actor is not currently authorized for workspace-wide visibility, the database predicate MUST restrict rows to the actor's canonical `referenceId`; viewer/guest, missing membership, or duplicate membership MUST fail closed when membership is the authority.
-- Creation requires at least `member`; update, revoke, and rotation require current owner/admin authorization. Listing, updating, and revoking never expose key hashes or plaintext secrets.
+- Creation, update, revoke, and rotation require current workspace owner/admin authorization. The route's member-level context resolution is an early check only; the service and final database mutation predicate enforce the authoritative policy. Listing, updating, and revoking never expose key hashes or plaintext secrets.
 
 - Every response, including errors and one-time secret responses, MUST set Cache-Control: no-store, Pragma: no-cache, and X-Content-Type-Options: nosniff.
 - Mutation bodies MUST be application/json and MUST be capped at 16 KiB of actual streamed bytes; Content-Length is only an early-rejection hint.

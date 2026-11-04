@@ -1024,6 +1024,7 @@ DEBO-0004, DEBO-0010, DEBO-0022.
 ## Acceptance Criteria
 - Test script provisions at least 5 distinct workspaces with overlapping mock memories, sources, connectors, and workflow/run records.
 - Generates 10,000 aggressive cross-tenant probes across memory search, source lookup, worker event ingestion, run inspection, connector access, and checkpoint/workflow reads.
+- Include credential-mutation probes for API-key create/rotate and OAuth-client register/delete with missing/duplicate membership rows and concurrent role changes. Each final SQL mutation must enforce exact-one canonical membership cardinality plus the operation-specific role predicate; preflight reads or an EXISTS match alone are insufficient. Reconcile duplicates and verify UNIQUE(workspace_id,user_id) against disposable PostgreSQL before enabling the paths.
 - Include forged event `workspaceId`/`userId`, source/connection mismatch, revoked membership, guessed idempotency keys, and key-only run lookup attempts.
 - **Zero records or private outputs leaked (0.00% leakage rate)**; any leak fails the test immediately.
 
@@ -1189,7 +1190,7 @@ Priority: P2
 Ensure workspace-wide API-key and OAuth-client metadata listing is authorized against current canonical ownership/membership at the database query boundary.
 
 ## Context
-`GET /api/auth/api-keys` resolves a tenant context, but `DeboApiKeyService.listApiKeys()` chooses workspace-wide visibility from the request-time `ctx.role` and then queries by workspace ID without rechecking current owner/admin authority in the listing statement. `GET /api/oauth/clients` similarly maps a request-time owner/admin role to `ownerUserId = undefined`; `OAuthClientService.listClients(workspaceId, ownerUserId?)` treats an omitted owner filter as workspace-wide visibility without checking current membership. If a role is downgraded or revoked between context resolution and the list query, the request can retain workspace-wide metadata visibility. The service methods are also exported boundaries, so caller-supplied role/omitted filters must not grant broader visibility. Current responses exclude API-key hashes/plaintext and OAuth client secret hashes; this is metadata disclosure, not credential disclosure. No live race has been reproduced.
+`DeboApiKeyService.listApiKeys()` now includes an exact-one membership predicate and a current owner/admin authority predicate in the SQL selection. Its request-time role controls an additional response filter but cannot widen rows selected by SQL. The service still lacks an explicit member-or-higher guard for direct viewer/guest calls, and PostgreSQL revocation-ordering tests have not run. `GET /api/oauth/clients` remains incomplete: the route maps a request-time owner/admin role to ownerUserId = undefined; `OAuthClientService.listClients()` treats an omitted owner filter as workspace-wide visibility and queries only workspace/optional owner without current membership. A role downgrade/revocation between route resolution and query can retain workspace-wide metadata visibility. Both services are exported; caller-supplied broad filters must not grant visibility. Responses exclude API-key hashes/plaintext and OAuth client secretHash. No live race has been reproduced.
 
 ## Dependencies
 DEBO-0003, DEBO-0004, DEBO-0005.

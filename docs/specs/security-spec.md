@@ -190,6 +190,7 @@ HMAC verification establishes only that a token envelope was signed by a holder 
 - The preliminary workspace/member reads are advisory only. The final key insertion MUST be a conditional database statement that rechecks the canonical workspace plan and current owner/admin membership in the same statement that creates the credential.
 - If the conditional insert returns no row, the service MUST fail closed and MUST NOT report a key as created or return its secret as a successful result.
 - The current implementation still uses a separate active-key count preflight. This does **not** serialize concurrent key creation against the plan quota; a database-enforced quota reservation and PostgreSQL concurrency test remain open requirements.
+- The final mutation statements for API-key creation/rotation and OAuth-client registration/deletion MUST also fail closed unless exactly one canonical workspace_members row exists for the exact (workspace_id,user_id) pair. A preflight exact-one read alone is insufficient; cardinality must be enforced in the final statement or in a transaction with demonstrated serialization. The database UNIQUE(workspace_id,user_id) constraint remains required after existing duplicates are reconciled. This cardinality condition does not replace each operation's owner/admin/member role policy.
 
 ## API-key re-enablement safety gate
 

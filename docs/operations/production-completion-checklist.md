@@ -1,15 +1,16 @@
-## Latest audit run — per-user journal access boundary (2026-11-04, round 69)
+## Latest audit run — credential mutation cardinality and contract reconciliation (2026-11-04, round 70)
 
-- Implementation main SHA: 673241d5f6dff639be9931700496f2d1405c1327; code commit 0f57203f2b58315dc413676b7c8c5f407649af6e; formatting follow-up 673241d5f6dff639be9931700496f2d1405c1327.
-- Journal repository get/list/update/delete now require canonical workspace AND user ownership; update repeats both predicates in the final UPDATE. SQL-generation regression tests are authored but NOT RUN.
-- DEBO-0029 remains OPEN: canonical source/chunk/memory projection, durable outbox, provider idempotency/replay and stale-index invalidation are still missing.
-- Checklist accounting unchanged: 21 implemented-unverified, 0 verified, 141 open, 0 blocked, 0 superseded = 162.
-- Estimates: implementation 1.8–2.1%; production readiness 0–0.0003%. These are engineering estimates, not measured metrics.
-- Runtime: Bun 1.4.2, Docker, psql and local checkout unavailable. Frozen install, TS/Python tests, typecheck, lint, build, browser/security/integration, PostgreSQL, MCP, LangGraph, provider/workflow and deployment gates NOT RUN.
-- Exact-head GitHub evidence: protected=false; rulesets 0; combined status pending with 0 contexts; check-runs 0; workflow runs 0. Latest historical main push run is #75, failure on 2026-09-24 at an older SHA.
-- Library inventory: 18 manifests (16 workspace apps/packages + root + standalone skill template), 17 lockfile workspace records, 612 lock entries, 43 direct runtime deps, 10 workspace dev deps (13 including template), 8 Python requirements. Have all listed libraries been completely utilized? No.
-- No live database/provider/deployment was accessed; no dependencies, lockfile, migration or secrets changed.
-
+- Audited starting main SHA: cd361207161ee4d55988af615a8f6e54ca0fa286 (parent 9d96236568ca5f4a26d459675ccc6883fdb4be0a); 64 commits ahead/0 behind implementation baseline, 55 changed paths. The audited tip itself is documentation-only; no application code changed.
+- P1: API-key create/rotate and OAuth-client register/delete final SQL does not enforce exactly one canonical membership row, despite preflight/row-lock checks. workspace_members still lacks UNIQUE(workspace_id,user_id). No live exploit or PostgreSQL race was reproduced; the database tests were NOT RUN.
+- P2: OAuth-client workspace-wide listing still depends on request-time role and an omitted owner filter; DEBO-0031 remains open. API-key listing now has a current-membership SQL predicate, but direct service viewer/guest denial and PostgreSQL revocation-ordering tests remain open.
+- Reconciled the HTTP API contract: API-key creation requires current owner/admin authorization, matching the security spec and service. DEBO-0027 now covers credential-mutation membership-cardinality probes; DEBO-0031 context reflects the current partial API-key-list implementation.
+- Checklist accounting unchanged: 21 implemented-unverified, 0 verified, 141 open, 0 blocked, 0 superseded = 162. No checkbox was promoted.
+- Estimates: implementation 2.0–2.5%; production readiness 0–0.01%. These are confidence-weighted engineering estimates, not measured metrics; 21/162 = 12.96% is the raw implemented-unverified ratio, not verified completion.
+- Runtime: Node.js v22.16.0, npm 10.9.2, Python 3.13.5, pytest 9.0.2, Git 2.47.3; Bun 1.4.2, Docker and psql unavailable; no local checkout; shell DNS cannot resolve github.com.
+- Repository gates NOT RUN: frozen Bun install, TypeScript/Python tests, typecheck, lint, build, PostgreSQL, browser, security, integration, provider/workflow, LangGraph and deployment tests. No repository test/build/CI pass is claimed.
+- Exact-head GitHub evidence at audited SHA: protected=false; rulesets=0; check-runs=0; Actions runs=0; combined status has 0 contexts. No successful exact-head CI is established.
+- Library inventory: 18 package manifests, 17 Bun workspaces, 612 lockfile package entries, 43 unique direct runtime dependencies, 10 workspace dev dependencies (13 including standalone template), and 8 Python requirements. Have all listed libraries been completely utilized? No.
+- No application source, migration, dependency, lockfile, secret, live database/provider or deployment changed.
 ---
 ## Latest audit run — whole-project production/security revalidation (2026-11-03, round 67)
 
