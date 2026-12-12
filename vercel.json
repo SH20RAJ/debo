@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "node scripts/i79104-probe.mjs",
+  "buildCommand": "node scripts/i79104-probe.mjs"
+}

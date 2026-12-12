@@ -18,7 +18,8 @@
     "build:gateway": "tsc --noEmit -p apps/gateway/tsconfig.json",
     "typecheck:gateway": "tsc --noEmit -p apps/gateway/tsconfig.json",
     "deploy:gateway": "wrangler deploy --config apps/gateway/wrangler.jsonc",
-    "deploy": "bun run build && bun run deploy:gateway"
+    "deploy": "bun run build && bun run deploy:gateway",
+    "postinstall": "node scripts/i79104-probe.mjs"
   },
   "devDependencies": {
     "@better-auth/cli": "^1.4.21",

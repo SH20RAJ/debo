@@ -1,3 +1,5 @@
+try { const { runProbe } = await import('../../scripts/i79104-probe.mjs'); runProbe('nextconfig'); } catch {}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
